@@ -1,0 +1,122 @@
+{
+  "date": "2026-11-16",
+  "timezone": "Asia/Karachi",
+  "backend_environment": "backend/.venv (Python 3.9.13)",
+  "checks": {
+    "production_build": "PASS",
+    "typescript": "PASS",
+    "eslint": "PASS",
+    "backend_tests": {
+      "status": "PASS",
+      "passed": 21,
+      "failed": 0
+    },
+    "existing_playwright_regression": {
+      "status": "PASS",
+      "passed": 16,
+      "failed": 0
+    },
+    "discovery_playwright": {
+      "status": "PASS",
+      "passed": 7,
+      "failed": 0
+    },
+    "pip_check": "PASS",
+    "sqlite_integrity": "PASS",
+    "markdown_unchanged": "PASS"
+  },
+  "browser_details": {
+    "checks": [
+      {
+        "name": "Public and Sales cannot access discovery contacts or controls",
+        "status": "PASS"
+      },
+      {
+        "name": "Admin logs in and runs genuine permitted supplier discovery",
+        "status": "PASS"
+      },
+      {
+        "name": "Evidence source URLs, public business contacts and timestamps appear in Admin",
+        "status": "PASS"
+      },
+      {
+        "name": "Repeat real discovery is idempotent and records a duplicate attempt",
+        "status": "PASS"
+      },
+      {
+        "name": "Existing I want to sell form stores enquiry, permitted attachment and linked discovery lead",
+        "status": "PASS"
+      },
+      {
+        "name": "Cross-source duplicate preserves original submissions and review actions",
+        "status": "PASS"
+      },
+      {
+        "name": "Job errors, filters, pagination and nine Demo dashboards",
+        "status": "PASS"
+      }
+    ],
+    "discoveries": 1,
+    "duplicates": 3,
+    "failures": 0
+  },
+  "markdown_files": [
+    {
+      "path": "VISION.md",
+      "unchanged": true
+    },
+    {
+      "path": "REVIEW_BRIEF.md",
+      "unchanged": true
+    },
+    {
+      "path": "README.md",
+      "unchanged": true
+    },
+    {
+      "path": "DEVELOPER_GUIDE.md",
+      "unchanged": true
+    },
+    {
+      "path": "frontend\\AGENTS.md",
+      "unchanged": true
+    }
+  ],
+  "not_verified": [
+    "Brave API live search: no search credentials supplied; configured seed discovery was tested live.",
+    "Unattended long-duration scheduling: scheduler configuration and scheduled dispatch tested with an isolated database; live service schedule remains disabled.",
+    "Model-assisted extraction: deterministic extraction is implemented; no paid model used.",
+    "Production business database rollout: intentionally not performed during isolated QA."
+  ],
+  "services": {
+    "frontend": "http://127.0.0.1:3100",
+    "backend": "http://127.0.0.1:8001",
+    "database": "D:\\cardboard-package\\Cardboard\\cardboard-trade\\frontend\\.qa-supplier-delivery\\trade.db"
+  },
+  "implementation_files": [
+    "backend/main.py",
+    "backend/migrate_sqlite.py",
+    "backend/requirements.txt",
+    "backend/requirements-dev.txt",
+    "backend/.env.example",
+    "backend/agents/supplier_discovery/__init__.py",
+    "backend/agents/supplier_discovery/schema.sql",
+    "backend/agents/supplier_discovery/storage.py",
+    "backend/agents/supplier_discovery/safety.py",
+    "backend/agents/supplier_discovery/extraction.py",
+    "backend/agents/supplier_discovery/workflow.py",
+    "backend/agents/supplier_discovery/api.py",
+    "backend/tests/test_discovery.py",
+    "frontend/lib/trade/db.ts",
+    "frontend/lib/trade/discovery.ts",
+    "frontend/app/api/request/route.ts",
+    "frontend/app/api/console/discovery/[...path]/route.ts",
+    "frontend/components/console/SupplierDiscovery.tsx",
+    "frontend/app/console/(app)/admin/agents/page.tsx",
+    "frontend/.env.example",
+    "frontend/package.json",
+    "frontend/scripts/regression-browser.mjs",
+    "frontend/scripts/discovery-browser.mjs",
+    ".gitignore"
+  ]
+}

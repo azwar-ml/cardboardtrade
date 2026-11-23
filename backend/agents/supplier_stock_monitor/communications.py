@@ -83,15 +83,23 @@ def dispatch(message_id,actor,version,live_authorization=None):
         if count>=config.daily_limit:raise ValueError('Daily sending limit reached')
         if mail.config()['mode']!='mock' and (not mail.config()['live_ready'] or live_authorization!='SEND LIVE'):
             raise ValueError('Live delivery remains disabled')
+        if mail.config()['mode'] != 'mock':
+            from .drafts import contains_offer_price
+            if contains_offer_price(message['subject'], message['body']):
+                raise ValueError('Send priced offers through the authorized quote draft workflow')
+        from agents.operations.api import enforce_action
+        enforce_action(conn, 'commercial_outbound', 'stock-message:'+str(message_id), actor,
+                       [message['version'], request['version']])
         conn.execute("UPDATE stock_messages SET status='Dispatching',sent_at=?,version=version+1 WHERE id=?",(now(),message_id))
         audit(conn,actor,'Dispatch reserved',{'mode':mail.config()['mode']},request['id'],message_id)
     try:
         result=mail.MockOutbound().send(message,request['thread_token']) if mail.config()['mode']=='mock' else mail.ResendOutbound().send(message,request['thread_token'],live_authorization)
-    except Exception:
+    except Exception as exc:
+        reason=mail.failure_reason(exc)
         with connection() as conn:
-            conn.execute("UPDATE stock_messages SET status='Dispatch Uncertain',error='Provider unavailable or dispatch interrupted; reconcile provider/outbox before any retry' WHERE id=?",(message_id,))
-            audit(conn,actor,'Dispatch uncertain',{},request['id'],message_id)
-        raise ValueError('Dispatch failed or uncertain; operator reconciliation is required. No automatic resend occurred')
+            conn.execute("UPDATE stock_messages SET status='Dispatch Uncertain',error=? WHERE id=?",(reason,message_id))
+            audit(conn,actor,'Dispatch uncertain',{'reason':reason},request['id'],message_id)
+        raise ValueError('Dispatch failed or uncertain: '+reason+'. No automatic resend occurred')
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         conn.execute('UPDATE stock_messages SET status=?,provider_id=?,source_id=?,outbox_file=?,sent_at=?,error=NULL WHERE id=?',

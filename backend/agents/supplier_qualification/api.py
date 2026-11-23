@@ -96,7 +96,12 @@ class Review(StrictModel):
 def review(job_id: int, payload: Review, user=Depends(admin)):
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        previous = conn.execute('SELECT lead_id,review_status,review_note FROM qualification_jobs WHERE id=?', (job_id,)).fetchone()
+        previous = conn.execute("SELECT lead_id,review_status,review_note,reviewed_at FROM qualification_jobs WHERE id=? AND status='Completed'", (job_id,)).fetchone()
+        if not previous:
+            raise HTTPException(409, 'A completed evaluation is required')
+        from agents.operations.api import enforce_action
+        enforce_action(conn, 'supplier_qualification', job_id, user['id'],
+                       [previous['reviewed_at'], payload.status])
         changed = conn.execute("UPDATE qualification_jobs SET review_status=?,review_note=?,reviewed_by=?,reviewed_at=? WHERE id=? AND status='Completed'",
                               (payload.status, payload.note, user['email'], now(), job_id))
         if not changed.rowcount:
@@ -114,8 +119,13 @@ class Automation(StrictModel):
 
 
 @router.post('/automation')
-def automation(payload: Automation):
+def automation(payload: Automation, user=Depends(admin)):
     with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if payload.enabled:
+            from agents.operations.api import enforce_configuration
+            current=conn.execute('SELECT * FROM qualification_settings WHERE id=1').fetchone()
+            enforce_configuration(conn, 'qualification', user['id'], current, payload.model_dump(mode='json'))
         conn.execute('UPDATE qualification_settings SET auto_enabled=?,batch_size=? WHERE id=1', (payload.enabled, payload.batch_size))
     return {'enabled': payload.enabled, 'batch_size': payload.batch_size, 'source': 'saved evidence', 'search_requests': 0}
 

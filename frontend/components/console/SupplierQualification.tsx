@@ -1,5 +1,7 @@
 "use client";
 
+import SupplierPublicEvidence from "./SupplierPublicEvidence";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -321,6 +323,7 @@ export default function SupplierQualification() {
           Refresh
         </button>
       </PageHead>
+      <SupplierPublicEvidence />
       {error && (
         <div
           role="alert"

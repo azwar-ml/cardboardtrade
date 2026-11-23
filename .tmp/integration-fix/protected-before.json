@@ -1,0 +1,18 @@
+{
+  "DEVELOPER_GUIDE.md": "0c75a2638fb821911440c16c411bf99ef21eac6918586cbf2bafe269394fa241",
+  "README.md": "28dd0ecf7b3abdf552683d5ed693635a20993dbcd6993d5c0698c8ef165e31b1",
+  "REVIEW_BRIEF.md": "411e2a93ee93f857e9569e595daa24c6ea45a53ba796c36daa1fe1a0c892551a",
+  "VISION.md": "ca61a654496ebe5375641bb5a852034eddafdf128df6474bda5ec04dde5a8259",
+  ".pytest_cache\\README.md": "420e808d79a6c25d3cda0af33bc4782314a14949866682c68ce8149e89b66b70",
+  "backend\\.env": "624364c599aa9fd11774d1a4e78dab280865b84cb9f0c18871ab08571bdb20a3",
+  "backend\\.pytest_cache\\README.md": "420e808d79a6c25d3cda0af33bc4782314a14949866682c68ce8149e89b66b70",
+  "frontend\\AGENTS.md": "063098f6cb31bb44c6f8fbea25b3876de7ee1e5f7d00a50dbab506f6415eb7f0",
+  "frontend\\data\\trade.db.pre-discovery-1794832247135.bak": "0dbc5c0376bfa5bdb439ab891404567ace486f759ac32760993a5b03db005857",
+  "frontend\\data\\trade.db.pre-discovery-2026-11-16T13-33-30.531Z.bak": "f2813e48677ed53d2f81ffcbe40153ded17e625f37a352be5ec1d20b6021ed72",
+  "frontend\\data\\trade.db.pre-migration-20261116-133942.bak": "3bd6b26214b6c56b26baaa323070038c303879bd1449d807741a64518e45b3b3",
+  "frontend\\data\\trade.db.pre-migration-20261116-135202.bak": "2a8113b7f5e92bd5c4487eb6192b2aee39df42a14f83dd8ef37f2863317dcb99",
+  "frontend\\data\\trade.db.pre-migration-20261116-141031-930422.bak": "94644f66b164a216b38654ee70250fbeb05dd6d02087f9e8df6302200ce24d3c",
+  "frontend\\data\\trade.db.pre-migration-20261116.bak": "3bd6b26214b6c56b26baaa323070038c303879bd1449d807741a64518e45b3b3",
+  "frontend\\data\\trade.db.pre-qualification.bak": "83728dc96ab47c4270a4dfb24cbe9759b1c6d69fdabd3215d64c885456572370",
+  "frontend\\data\\trade.db.pre-real-e2e.bak": "d02fda2c910eab1187acee4840f138c61f5e808d6d58192aaeaf03cba8e23395"
+}

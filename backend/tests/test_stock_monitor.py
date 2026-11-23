@@ -22,6 +22,8 @@ from main import app
 def stock(database,monkeypatch):
     monkeypatch.setenv('STOCK_EMAIL_MODE','mock');monkeypatch.delenv('STOCK_INBOUND_AUTHORIZED',raising=False)
     qualification_migrate();catalog_migrate();storage.migrate()
+    from agents.supplier_stock_monitor.drafts import migrate as migrate_drafts
+    migrate_drafts()
     with storage.connection() as c:
         c.execute("INSERT INTO vendors(id,code,name,status,email) VALUES(1,'QA','QA Approved Supplier','active','supplier@fixture.invalid'),(2,'NO','Unapproved Supplier','prospect','other@fixture.invalid')")
         c.execute("INSERT INTO discovery_leads(id,company,name_key,linked_vendor_id,source_type,discovered_at,updated_at) VALUES(1,'QA Approved Supplier','qaapproved',1,'Website Submission',?,?)",(storage.now(),storage.now()))
@@ -38,6 +40,28 @@ def stock(database,monkeypatch):
 
 
 def client(role='admin'):return TestClient(app,cookies={'cp_session':role+'-token'})
+
+
+def test_operational_cycle_eligibility_and_persisted_result(stock):
+    api=client()
+    summary=api.get('/api/v1/stock/summary').json()
+    assert summary['counts']['monitored_suppliers']==1
+    assert summary['freshness']=={} and summary['monitoring']['last_cycle_at'] is None
+    assert summary['status']=='Monitoring Paused'
+    with workflow.cycle_lock:
+        assert api.post('/api/v1/stock/tick').json()['status']=='busy'
+    with storage.connection() as c:
+        c.execute('UPDATE stock_contacts SET confirmed=0')
+    assert api.get('/api/v1/stock/summary').json()['status']=='Setup Required'
+    assert api.post('/api/v1/stock/tick').json()['status']=='skipped'
+    with storage.connection() as c:
+        assert not c.execute("SELECT 1 FROM stock_audit WHERE action='Monitoring cycle completed'").fetchone()
+        c.execute('UPDATE stock_contacts SET confirmed=1 WHERE id=1')
+    result=api.post('/api/v1/stock/tick').json()
+    assert result['status']=='completed' and result['eligible_suppliers']==1
+    assert api.get('/api/v1/stock/summary').json()['monitoring']['last_cycle_at']
+    with storage.connection() as c:
+        assert c.execute('SELECT count(*) FROM stock_messages').fetchone()[0]==0
 
 
 def request(ids=None):
@@ -149,7 +173,8 @@ def test_rejection_and_concurrent_inventory_change(stock):
     with storage.connection() as c:assert domain.inventory(c,1)['data']['price']=='60' and not c.execute('SELECT 1 FROM stock_events').fetchone()
 
 
-def test_unauthorized_and_live_disabled(stock):
+def test_unauthorized_and_live_disabled(stock,monkeypatch):
+    monkeypatch.delenv('STOCK_WEBHOOK_SECRET', raising=False)
     for path in ('/summary','/suppliers','/inventory','/requests','/messages','/proposals','/followups','/activity'):
         assert TestClient(app).get('/api/v1/stock'+path).status_code==401
         assert client('sales').get('/api/v1/stock'+path).status_code==403
@@ -331,7 +356,7 @@ def test_resend_adapter_contract_is_mocked(stock,monkeypatch):
     real_client=httpx.Client
     monkeypatch.setattr(httpx,'Client',lambda **kw:real_client(transport=httpx.MockTransport(handle),**kw))
     result=mail.ResendOutbound().send({'id':1,'recipient':'supplier@fixture.invalid','subject':'Stock check','body':'Please confirm stock.'},'fixture-token','SEND LIVE')
-    assert result['id']=='fixture-provider-id' and captured[0].headers['idempotency-key']=='stock-message-1'
+    assert result['id']=='fixture-provider-id' and captured[0].headers['idempotency-key']=='stock-message-1-'+hashlib.sha256(b'fixture-token').hexdigest()[:32]
 
 
 def test_concurrent_summary_and_options_are_read_safe(stock):

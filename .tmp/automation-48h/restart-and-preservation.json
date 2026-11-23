@@ -1,0 +1,29 @@
+{
+  "status": "PASS",
+  "schedule_after_restart": {
+    "id": 1,
+    "enabled": 1,
+    "interval_seconds": 172800,
+    "filters": {
+      "product": "corrugated packaging",
+      "city": "Lahore",
+      "keywords": "manufacturer",
+      "mode": "automatic",
+      "rotation_enabled": true,
+      "_rotation_cursor": 0
+    },
+    "next_run_at": "2026-11-19T10:30:02.177Z",
+    "last_job_id": null,
+    "last_error": null,
+    "updated_at": "2026-11-17T10:30:02.177Z",
+    "updated_by": "admin@cardboardpackage.com"
+  },
+  "next_run_pkt": "Thursday, 19 November 2026 at 15:30:02 GMT+5",
+  "research_jobs_before": 4,
+  "research_jobs_after": 4,
+  "live_searches_this_task": 0,
+  "existing_rows_unchanged_except_approved_schedule": true,
+  "markdown_files_unchanged": 6,
+  "existing_backups_unchanged": 14,
+  "sqlite_integrity": "ok"
+}

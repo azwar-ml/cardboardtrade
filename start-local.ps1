@@ -1,4 +1,4 @@
-param([string]$DataDir = (Join-Path $PSScriptRoot 'frontend\data'), [switch]$Rebuild)
+param([string]$DataDir = (Join-Path $PSScriptRoot 'frontend\data'), [switch]$Rebuild, [switch]$RecoveryMode)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
@@ -15,6 +15,7 @@ $env:AGENTS_API_URL = 'http://127.0.0.1:8000'
 $env:STOCK_EMAIL_MODE = 'mock'
 $env:STOCK_INBOUND_AUTHORIZED = 'false'
 $env:STOCK_LIVE_SEND_AUTHORIZATION = ''
+if ($RecoveryMode) { $env:CARDBOARD_RECOVERY_MODE = '1' }
 if (!(Test-Path -LiteralPath (Join-Path $env:TRADE_DATA_DIR 'trade.db'))) { throw 'Initialize the existing frontend database first. This launcher will not create or replace a database.' }
 $normalizedDatabase = (Join-Path $env:TRADE_DATA_DIR 'trade.db').Replace('\', '/').ToLowerInvariant()
 $sha = [Security.Cryptography.SHA256]::Create()
@@ -30,10 +31,13 @@ function Test-Backend {
     try {
         $health = Invoke-RestMethod 'http://127.0.0.1:8000/health' -TimeoutSec 3
         if ($health.service -ne 'cardboard-package' -or $health.database_fingerprint -ne $expectedFingerprint) { return $false }
-        foreach ($capability in @('discovery-scheduler','supplier-catalog','supplier-stock')) {
+        $emailRuntime = Invoke-RestMethod 'http://127.0.0.1:8000/runtime/email-operations' -TimeoutSec 3
+        if ($emailRuntime.contract -ne 3) { return $false }
+        if ($RecoveryMode -and $emailRuntime.recovery_mode -ne $true) { return $false }
+        foreach ($capability in @('discovery-scheduler','supplier-catalog','supplier-stock','operations-evaluations')) {
             if ($health.capabilities -notcontains $capability) { return $false }
         }
-        foreach ($route in @('catalog','stock')) {
+        foreach ($route in @('catalog','stock','operations/pricing','operations/compliance')) {
             try { Invoke-WebRequest "http://127.0.0.1:8000/api/v1/$route/summary" -UseBasicParsing -TimeoutSec 3 | Out-Null; return $false }
             catch { if (!$_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 401) { return $false } }
         }

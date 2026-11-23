@@ -1,0 +1,13 @@
+{
+  "real_search_requests": 4,
+  "credits_used": 3,
+  "remaining_account_searches": 247,
+  "distinct_saved_queries": 3,
+  "source_databases": [
+    "C:\\Users\\Azwar\\AppData\\Local\\Temp\\pytest-of-Azwar\\pytest-3\\test_manual_trigger_and_overla0\\trade.db",
+    "C:\\Users\\Azwar\\AppData\\Local\\Temp\\pytest-of-Azwar\\pytest-3\\test_no_config_and_empty_searc0\\trade.db",
+    "C:\\Users\\Azwar\\AppData\\Local\\Temp\\pytest-of-Azwar\\pytest-3\\test_persistent_schedule_filte0\\trade.db",
+    "C:\\Users\\Azwar\\AppData\\Local\\Temp\\pytest-of-Azwar\\pytest-3\\test_real_graph_crawlee_lifecy0\\trade.db"
+  ],
+  "purpose": "Reuse genuine unmodified organic results without making any further live search requests"
+}

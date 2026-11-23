@@ -1,0 +1,1858 @@
+[
+  {
+    "file": "Cardboard_Package_Supplier_Inventory_Template.xlsx",
+    "worksheets": [
+      {
+        "name": "READ ME",
+        "rows": 44,
+        "columns": 3,
+        "sample": [
+          [
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            "Cardboard Package \u00b7 Supplier inventory format",
+            null
+          ],
+          [
+            null,
+            "Fill one row per lot in the BULK_UPLOAD sheet and send it back to your account manager.",
+            null
+          ],
+          [
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            "1",
+            "Fill BULK_UPLOAD: one row = one lot of identical pieces at one location. Do not rename or reorder th"
+          ],
+          [
+            null,
+            "2",
+            "Required columns are marked * and shaded. Dropdowns show the allowed values."
+          ],
+          [
+            null,
+            "3",
+            "Prices are per piece, EXW your factory, excluding tax. We add freight and quote buyers ourselves; yo"
+          ]
+        ],
+        "validations": []
+      },
+      {
+        "name": "BULK_UPLOAD",
+        "rows": 2,
+        "columns": 32,
+        "sample": [
+          [
+            "Supplier SKU *",
+            "Product line *",
+            "Description",
+            "Style *",
+            "Choice *",
+            "Defect notes",
+            "Ply *",
+            "Flute",
+            "Board / liner build",
+            "Total GSM",
+            "Length mm *",
+            "Width mm *",
+            "Height mm *",
+            "Dimension type",
+            "Print",
+            "Coating",
+            "Food safe (Y/N)",
+            "Qty available pcs *",
+            "MOQ pcs",
+            "Unit price *",
+            "Currency *",
+            "Pcs per bundle",
+            "Bundle L cm",
+            "Bundle W cm",
+            "Bundle H cm",
+            "Bundle weight kg",
+            "Stock location city *",
+            "Lead time days",
+            "Price valid until",
+            "Certifications",
+            "Photos available (Y/N)",
+            "Notes"
+          ],
+          [
+            "EXAMPLE-delete-me",
+            "TV Box",
+            "55in LED TV outer carton, handle holes",
+            "RSC",
+            "1st",
+            null,
+            "5",
+            "BC",
+            "K175/T150/T125/T150/K175",
+            "900",
+            "1340",
+            "160",
+            "830",
+            "Internal",
+            "2-colour",
+            "None",
+            "N",
+            "5000",
+            "1000",
+            "395",
+            "PKR",
+            "10",
+            "150",
+            "95",
+            "7",
+            "32",
+            "Lahore",
+            "7",
+            "2026-12-31",
+            "ISO 9001",
+            "Y",
+            "Example row \u2014 rows whose SKU starts with EXAMPLE are ignored on upload."
+          ]
+        ],
+        "validations": [
+          {
+            "type": "list",
+            "range": "AA10:AA2000",
+            "formula": "lists!$K$1:$K$14"
+          },
+          {
+            "type": "list",
+            "range": "AA2:AA2000",
+            "formula": "lists!$K$1:$K$14"
+          },
+          {
+            "type": "decimal",
+            "range": "AB10:AB2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "AB2:AB2000",
+            "formula": "0"
+          },
+          {
+            "type": "list",
+            "range": "AE10:AE2000",
+            "formula": "lists!$L$1:$L$2"
+          },
+          {
+            "type": "list",
+            "range": "AE2:AE2000",
+            "formula": "lists!$L$1:$L$2"
+          },
+          {
+            "type": "list",
+            "range": "B10:B2000",
+            "formula": "lists!$A$1:$A$14"
+          },
+          {
+            "type": "list",
+            "range": "B2:B2000",
+            "formula": "lists!$A$1:$A$14"
+          },
+          {
+            "type": "list",
+            "range": "D10:D2000",
+            "formula": "lists!$B$1:$B$16"
+          },
+          {
+            "type": "list",
+            "range": "D2:D2000",
+            "formula": "lists!$B$1:$B$16"
+          },
+          {
+            "type": "list",
+            "range": "E10:E2000",
+            "formula": "lists!$C$1:$C$2"
+          },
+          {
+            "type": "list",
+            "range": "E2:E2000",
+            "formula": "lists!$C$1:$C$2"
+          },
+          {
+            "type": "list",
+            "range": "G10:G2000",
+            "formula": "lists!$D$1:$D$4"
+          },
+          {
+            "type": "list",
+            "range": "G2:G2000",
+            "formula": "lists!$D$1:$D$4"
+          },
+          {
+            "type": "list",
+            "range": "H10:H2000",
+            "formula": "lists!$E$1:$E$8"
+          },
+          {
+            "type": "list",
+            "range": "H2:H2000",
+            "formula": "lists!$E$1:$E$8"
+          },
+          {
+            "type": "decimal",
+            "range": "J10:J2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "J2:J2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "K10:M2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "K2:M2000",
+            "formula": "0"
+          },
+          {
+            "type": "list",
+            "range": "N10:N2000",
+            "formula": "lists!$F$1:$F$3"
+          },
+          {
+            "type": "list",
+            "range": "N2:N2000",
+            "formula": "lists!$F$1:$F$3"
+          },
+          {
+            "type": "list",
+            "range": "O10:O2000",
+            "formula": "lists!$G$1:$G$5"
+          },
+          {
+            "type": "list",
+            "range": "O2:O2000",
+            "formula": "lists!$G$1:$G$5"
+          },
+          {
+            "type": "list",
+            "range": "P10:P2000",
+            "formula": "lists!$H$1:$H$6"
+          },
+          {
+            "type": "list",
+            "range": "P2:P2000",
+            "formula": "lists!$H$1:$H$6"
+          },
+          {
+            "type": "list",
+            "range": "Q10:Q2000",
+            "formula": "lists!$I$1:$I$2"
+          },
+          {
+            "type": "list",
+            "range": "Q2:Q2000",
+            "formula": "lists!$I$1:$I$2"
+          },
+          {
+            "type": "decimal",
+            "range": "R10:R2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "R2:R2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "S10:S2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "S2:S2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "T10:T2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "T2:T2000",
+            "formula": "0"
+          },
+          {
+            "type": "list",
+            "range": "U10:U2000",
+            "formula": "lists!$J$1:$J$2"
+          },
+          {
+            "type": "list",
+            "range": "U2:U2000",
+            "formula": "lists!$J$1:$J$2"
+          },
+          {
+            "type": "decimal",
+            "range": "V10:Z2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "V2:Z2000",
+            "formula": "0"
+          }
+        ]
+      },
+      {
+        "name": "lists",
+        "rows": 16,
+        "columns": 12,
+        "sample": [
+          [
+            "TV Box",
+            "RSC",
+            "1st",
+            "Board",
+            "\u2014",
+            "Internal",
+            "Plain",
+            "None",
+            "Y",
+            "PKR",
+            "Karachi",
+            "Y"
+          ],
+          [
+            "Refrigerator",
+            "FOL",
+            "2nd",
+            "3",
+            "E",
+            "External",
+            "1-colour",
+            "Wax",
+            "N",
+            "USD",
+            "Hub",
+            "N"
+          ],
+          [
+            "Air Conditioners",
+            "Die-cut",
+            null,
+            "5",
+            "B",
+            "Flat",
+            "2-colour",
+            "PE",
+            null,
+            null,
+            "Lahore",
+            null
+          ],
+          [
+            "Laptop",
+            "Telescope",
+            null,
+            "7",
+            "C",
+            null,
+            "3-colour",
+            "Aqueous",
+            null,
+            null,
+            "Kasur",
+            null
+          ],
+          [
+            "Iron Box",
+            "Tray",
+            null,
+            null,
+            "EB",
+            null,
+            "4-colour",
+            "Varnish",
+            null,
+            null,
+            "Sheikhupura",
+            null
+          ],
+          [
+            "Pizza",
+            "Crate",
+            null,
+            null,
+            "BC",
+            null,
+            null,
+            "Water-resistant",
+            null,
+            null,
+            "Faisalabad",
+            null
+          ],
+          [
+            "Fruit & Vegetable Crates",
+            "Mailer",
+            null,
+            null,
+            "BCB",
+            null,
+            null,
+            null,
+            null,
+            null,
+            "Sialkot",
+            null
+          ]
+        ],
+        "validations": []
+      }
+    ]
+  },
+  {
+    "file": "Cardboard_Package_Vendors_and_Virtual_Inventory_2026-11-11.xlsx",
+    "worksheets": [
+      {
+        "name": "Read me",
+        "rows": 12,
+        "columns": 3,
+        "sample": [
+          [
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            "Cardboard Package \u00b7 Vendors & virtual inventory",
+            null
+          ],
+          [
+            null,
+            "Generated 2026-11-11 from the trading console database (data/trade.db).",
+            null
+          ],
+          [
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            "Vendors",
+            "31 real Pakistani packaging companies from desk research (user's files + two verification passes, ch"
+          ],
+          [
+            null,
+            "Coverage",
+            "Vendor \u00d7 product-line matrix. 1 = the vendor's site or a credible source shows that product. Totals "
+          ],
+          [
+            null,
+            "Assumptions",
+            "Blue cells on yellow are inputs: FX, margin, port charges, minimum margin, the quote port, ocean fre"
+          ]
+        ],
+        "validations": []
+      },
+      {
+        "name": "Vendors",
+        "rows": 35,
+        "columns": 17,
+        "sample": [
+          [
+            "Vendor directory",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Pakistani packaging manufacturers and converters. Sources per row; research confidence: high / mediu",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Code",
+            "Vendor",
+            "Legal name",
+            "City",
+            "Address",
+            "Website",
+            "Email",
+            "Phone",
+            "Type",
+            "Product lines",
+            "Research confidence",
+            "What sources confirm",
+            "Export evidence",
+            "Certifications (claimed)",
+            "Research note / correction",
+            "Lots online (demo)",
+            "Sources"
+          ],
+          [
+            "AFEEFP",
+            "Afeef Packages",
+            "Afeef Packages (Pvt.) Ltd.",
+            "Karachi",
+            "Plot 333, Korangi Township, Near Pakistan Refinery Limited, Korangi Creek, Karachi",
+            "https://afeefpackages.com/",
+            "info@afeefpackages.com",
+            "+92 21 111 232 333; (021) 35051873",
+            "manufacturer",
+            "Pizza, Shipping Box, Universal Carton, Paper Bag, Beverages",
+            "high",
+            "The official site and product pages list Pizza Box, Corrugated Carton, Paper Bags, Hot Cups, Cold Dr",
+            "Per the user's files: Volza shows pizza and takeaway box shipments to the UK in 2024, and the compan",
+            "The site shows certification logos but no certificate details. Validity is not checked.",
+            "Your files are correct. Added the full street address and the second landline. The cups map to Bever",
+            "15",
+            "https://afeefpackages.com/\nhttps://afeefpackages.com/contact/\nhttps://afeefpackages.com/product/"
+          ],
+          [
+            "AITEMP",
+            "Aitemaad Packages",
+            "Aitemaad Packages Pvt Ltd",
+            "Lahore",
+            "249-C Wazir Ali Road, Upper Mall, Lahore",
+            "https://aitemaadpackages.com/",
+            "info@aitemaadpackages.com",
+            "+92 321 7523593; +92 345 7523593",
+            "converter",
+            "Shipping Box",
+            "low",
+            "Site lists rigid and gift boxes, paper tubes, 'Mailing Tubes & Shipping Boxes', protective mailers, ",
+            "Site claims worldwide export shipping and export-ready documentation. Self-declared.",
+            null,
+            "DOCX gives a 'Corrugated' fit, but the site shows mostly luxury rigid boxes and tubes with only e-co",
+            "3",
+            "https://aitemaadpackages.com/"
+          ],
+          [
+            "ALA",
+            "Al Aziz Paper Mills",
+            "Al Aziz Paper Mills (Pvt.) Ltd.",
+            "Lahore",
+            "Gulberg III, Lahore (head office; the site does not give a full street address)",
+            "https://www.alazizpapermills.com/",
+            "admin@alazizpapermills.com",
+            "+92 300 4001372",
+            "mill",
+            "Shipping Box, Universal Carton, Pizza",
+            "medium",
+            "The site describes a kraft paper and board mill that 'recently integrated in to manufacturing of cor",
+            "Per the user's files: Volza shows 10- and 12-inch pizza box shipments to the UK in 2024/25. Not re-v",
+            null,
+            "Your files list City Tower, Main Boulevard as the address, but the site shows only 'Gulberg III, Lah",
+            "8",
+            "https://www.alazizpapermills.com/\nhttps://www.volza.com/p/pizza-boxes/suppliers-directory/suppliers-"
+          ]
+        ],
+        "validations": []
+      },
+      {
+        "name": "Coverage",
+        "rows": 37,
+        "columns": 17,
+        "sample": [
+          [
+            "Product-line coverage",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "1 = product shown by the vendor's site or a credible source. Totals and gaps are formulas.",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Vendor",
+            "City",
+            "TV Box",
+            "Refrigerator",
+            "Air Conditioners",
+            "Laptop",
+            "Iron Box",
+            "Pizza",
+            "Fruit & Vegetable Crates",
+            "Liquid / Milk Box",
+            "Ration Box",
+            "Shipping Box",
+            "Universal Carton",
+            "Paper Bag",
+            "Shopping Bag",
+            "Beverages",
+            "Lines"
+          ],
+          [
+            "Afeef Packages",
+            "Karachi",
+            null,
+            null,
+            null,
+            null,
+            null,
+            "1",
+            null,
+            null,
+            null,
+            "1",
+            "1",
+            "1",
+            null,
+            "1",
+            null
+          ],
+          [
+            "Aitemaad Packages",
+            "Lahore",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "1",
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Al Aziz Paper Mills",
+            "Lahore",
+            null,
+            null,
+            null,
+            null,
+            null,
+            "1",
+            null,
+            null,
+            null,
+            "1",
+            "1",
+            null,
+            null,
+            null,
+            null
+          ]
+        ],
+        "validations": []
+      },
+      {
+        "name": "Assumptions",
+        "rows": 48,
+        "columns": 7,
+        "sample": [
+          [
+            "Pricing & freight assumptions",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Inputs in blue on yellow. Defaults to confirm with your freight forwarder and finance.",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Parameter",
+            "Value",
+            "Note",
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "PKR per USD",
+            "280",
+            "FX rate used to convert vendor PKR prices. Console default; update weekly.",
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Margin",
+            "0.12",
+            "Cardboard Package margin on landed cost (stored as a fraction).",
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Karachi port & docs, USD per CBM",
+            "9",
+            "THC, loading, documentation. Forwarder estimate to confirm.",
+            null,
+            null,
+            null,
+            null
+          ]
+        ],
+        "validations": [
+          {
+            "type": "list",
+            "range": "B10",
+            "formula": "=$A$14:$A$31"
+          }
+        ]
+      },
+      {
+        "name": "Virtual Inventory",
+        "rows": 196,
+        "columns": 33,
+        "sample": [
+          [
+            "Virtual inventory (internal \u2014 includes vendor names)",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Inputs in blue; prices are formulas from Assumptions. DEMO lots: model prices generated from each ve",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "CFR port \u2192",
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Ref",
+            "Vendor",
+            "Vendor SKU",
+            "Family",
+            "Product",
+            "Description",
+            "Style",
+            "Choice",
+            "Defect notes",
+            "Ply",
+            "Flute",
+            "L mm",
+            "W mm",
+            "H mm",
+            "Print",
+            "Coating",
+            "Food safe",
+            "Qty pcs",
+            "MOQ pcs",
+            "Location",
+            "Lead days",
+            "Vendor price",
+            "Currency",
+            "CBM per 1000",
+            "kg per 1000",
+            "EXW USD/pc",
+            "FOB Karachi USD/pc",
+            "CFR quote port USD/pc",
+            "Offer FOB USD/pc",
+            "Offer CFR USD/pc",
+            "Pcs per 40HC",
+            "Lot value FOB USD",
+            "Price source"
+          ],
+          [
+            "CPI-261110-D71BD5",
+            "Jahangir Packages",
+            "JAHANP-RB-18",
+            "Cartons",
+            "Ration Box",
+            "Ration / relief box 18\u00d712\u00d712 in",
+            "RSC",
+            "1st",
+            null,
+            "5",
+            "BC",
+            "457",
+            "305",
+            "305",
+            "1-colour",
+            "None",
+            "N",
+            "32100",
+            "3300",
+            "Faisalabad",
+            "7",
+            "115.5",
+            "PKR",
+            "3.7759",
+            "678.78",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "demo (model price)"
+          ],
+          [
+            "CPI-261110-2A42F0",
+            "Jahangir Packages",
+            "JAHANP-RB-20",
+            "Cartons",
+            "Ration Box",
+            "Family ration box 20\u00d714\u00d712 in, heavy duty",
+            "RSC",
+            "1st",
+            null,
+            "5",
+            "BC",
+            "508",
+            "356",
+            "305",
+            "1-colour",
+            "None",
+            "N",
+            "20100",
+            "2500",
+            "Faisalabad",
+            "8",
+            "134.5",
+            "PKR",
+            "4.6196",
+            "830.43",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "demo (model price)"
+          ],
+          [
+            "CPI-261110-7F9CAE",
+            "Afeef Packages",
+            "AFEEFP-SB-3K",
+            "Cartons",
+            "Shipping Box",
+            "Shipping box, 3 kg rated",
+            "RSC",
+            "1st",
+            null,
+            "3",
+            "B",
+            "300",
+            "200",
+            "150",
+            "Plain",
+            "None",
+            "N",
+            "27600",
+            "2900",
+            "Karachi",
+            "8",
+            "26.5",
+            "PKR",
+            "0.9004",
+            "160",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "demo (model price)"
+          ]
+        ],
+        "validations": []
+      },
+      {
+        "name": "Demo Buyers",
+        "rows": 35,
+        "columns": 18,
+        "sample": [
+          [
+            "Demo buyers (FICTIONAL)",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Fictional companies and people for testing; every address is on the reserved example.com domain.",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            "Company",
+            "Country",
+            "City",
+            "Destination port",
+            "Industry",
+            "Buys",
+            "Choice",
+            "Min lot pcs",
+            "Incoterm",
+            "Status",
+            "AM",
+            "Contact",
+            "Title",
+            "Email",
+            "Language",
+            "Register",
+            "Bounce",
+            "History (purchases / RFQs)"
+          ],
+          [
+            "Baltic Carton Trading Sp. z o.o.",
+            "Poland",
+            "Gda\u0144sk",
+            "Gda\u0144sk",
+            "Packaging trading",
+            "Universal Carton, Shipping Box, Ration Box",
+            "2nd",
+            null,
+            "CFR",
+            "active",
+            "HT",
+            "Marek Nowicki",
+            "Mr.",
+            "marek.nowicki@balticcarton.example.com",
+            "EN",
+            "Formal",
+            "none",
+            "purchase Shipping Box 30,000 pcs (2026-02-10)"
+          ],
+          [
+            "Colombo Electronics Assemblers",
+            "Sri Lanka",
+            "Colombo",
+            "Colombo",
+            "Electronics assembly",
+            "TV Box, Iron Box",
+            "1st",
+            null,
+            "CFR",
+            "active",
+            "HT",
+            "Ruwan Silva",
+            "Mr.",
+            "ruwan.silva@colomboelectronics.example.com",
+            "EN",
+            "Formal",
+            "none",
+            null
+          ],
+          [
+            "Desert Cool Air Systems LLC",
+            "United Arab Emirates",
+            "Sharjah",
+            "Jebel Ali",
+            "HVAC distribution",
+            "Air Conditioners",
+            "mixed",
+            null,
+            "CFR",
+            "active",
+            "HT",
+            "Khalid Mansoor",
+            "Mr.",
+            "khalid.mansoor@desertcool.example.com",
+            "EN",
+            "Formal",
+            "none",
+            "rfq Air Conditioners 5,000 pcs (2026-10-10)"
+          ]
+        ],
+        "validations": []
+      },
+      {
+        "name": "Gaps & next steps",
+        "rows": 10,
+        "columns": 2,
+        "sample": [
+          [
+            "Gaps & next steps",
+            null
+          ],
+          [
+            "From the two research passes on 2026-11-11.",
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            "Appliance cartons (TV, fridge, AC, laptop, iron)",
+            "No vendor names these lines publicly. Roshan Packages Ltd has the strongest link (Haier listed as a "
+          ],
+          [
+            "Liquid / milk boxes",
+            "Tetra Pak Lahore makes aseptic carton material but sells only to filling customers, not as a traded "
+          ],
+          [
+            "Cup carriers & sleeves",
+            "Only small Lahore sellers (CustomPack.pk, Horizon Foods, Afeef, SASA cups). Weak verification, no ex"
+          ],
+          [
+            "Fruit & vegetable crates",
+            "Moderate: UBC Convertec, Khatri, Roshan (both), Bulleh Shah, MSM Packages. No one claims wax coating"
+          ]
+        ],
+        "validations": []
+      }
+    ]
+  },
+  {
+    "file": "Example_filled_list_Afeef_Packages_DEMO.xlsx",
+    "worksheets": [
+      {
+        "name": "READ ME",
+        "rows": 44,
+        "columns": 3,
+        "sample": [
+          [
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            "Cardboard Package \u00b7 Supplier inventory format",
+            null
+          ],
+          [
+            null,
+            "Prepared for Afeef Packages",
+            null
+          ],
+          [
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            "1",
+            "Fill BULK_UPLOAD: one row = one lot of identical pieces at one location. Do not rename or reorder th"
+          ],
+          [
+            null,
+            "2",
+            "Required columns are marked * and shaded. Dropdowns show the allowed values."
+          ],
+          [
+            null,
+            "3",
+            "Prices are per piece, EXW your factory, excluding tax. We add freight and quote buyers ourselves; yo"
+          ]
+        ],
+        "validations": []
+      },
+      {
+        "name": "BULK_UPLOAD",
+        "rows": 16,
+        "columns": 32,
+        "sample": [
+          [
+            "Supplier SKU *",
+            "Product line *",
+            "Description",
+            "Style *",
+            "Choice *",
+            "Defect notes",
+            "Ply *",
+            "Flute",
+            "Board / liner build",
+            "Total GSM",
+            "Length mm *",
+            "Width mm *",
+            "Height mm *",
+            "Dimension type",
+            "Print",
+            "Coating",
+            "Food safe (Y/N)",
+            "Qty available pcs *",
+            "MOQ pcs",
+            "Unit price *",
+            "Currency *",
+            "Pcs per bundle",
+            "Bundle L cm",
+            "Bundle W cm",
+            "Bundle H cm",
+            "Bundle weight kg",
+            "Stock location city *",
+            "Lead time days",
+            "Price valid until",
+            "Certifications",
+            "Photos available (Y/N)",
+            "Notes"
+          ],
+          [
+            "AFEEFP-PZ08",
+            "Pizza",
+            "8in pizza box, food-grade kraft",
+            "Pizza box",
+            "1st",
+            null,
+            "3",
+            "E",
+            null,
+            null,
+            "210",
+            "210",
+            "40",
+            "Internal",
+            "1-colour",
+            "None",
+            "Y",
+            "113100",
+            "27900",
+            "13.5",
+            "PKR",
+            "100",
+            "61",
+            "42",
+            "36",
+            "8.2",
+            "Karachi",
+            "5",
+            "2026-12-10",
+            null,
+            "Y",
+            "DEMO lot \u2014 model price, replace with the vendor's real list."
+          ],
+          [
+            "AFEEFP-PZ10-B",
+            "Pizza",
+            "10in pizza box, food-grade",
+            "Pizza box",
+            "2nd",
+            "Colour slightly lighter than approved shade",
+            "3",
+            "E",
+            null,
+            null,
+            "260",
+            "260",
+            "40",
+            "Internal",
+            "2-colour",
+            "None",
+            "Y",
+            "35100",
+            "4000",
+            "16.5",
+            "PKR",
+            "100",
+            "71",
+            "48",
+            "36",
+            "11.1",
+            "Karachi",
+            "0",
+            "2026-12-10",
+            null,
+            "Y",
+            "DEMO lot \u2014 model price, replace with the vendor's real list."
+          ],
+          [
+            "AFEEFP-PZ12",
+            "Pizza",
+            "12in pizza box, B-flute, food-grade",
+            "Pizza box",
+            "1st",
+            null,
+            "3",
+            "B",
+            null,
+            null,
+            "310",
+            "310",
+            "45",
+            "Internal",
+            "2-colour",
+            "None",
+            "Y",
+            "21200",
+            "2200",
+            "24",
+            "PKR",
+            "50",
+            "83",
+            "56",
+            "18",
+            "7.5",
+            "Karachi",
+            "6",
+            "2026-12-10",
+            null,
+            "N",
+            "DEMO lot \u2014 model price, replace with the vendor's real list."
+          ],
+          [
+            "AFEEFP-SB-3K",
+            "Shipping Box",
+            "Shipping box, 3 kg rated",
+            "RSC",
+            "1st",
+            null,
+            "3",
+            "B",
+            null,
+            null,
+            "300",
+            "200",
+            "150",
+            "Internal",
+            "Plain",
+            "None",
+            "N",
+            "27600",
+            "2900",
+            "26.5",
+            "PKR",
+            "50",
+            "61",
+            "41",
+            "18",
+            "8",
+            "Karachi",
+            "8",
+            "2026-12-10",
+            null,
+            "N",
+            "DEMO lot \u2014 model price, replace with the vendor's real list."
+          ],
+          [
+            "AFEEFP-SB-10K",
+            "Shipping Box",
+            "Shipping box, 10 kg rated",
+            "RSC",
+            "1st",
+            null,
+            "5",
+            "BC",
+            null,
+            null,
+            "400",
+            "300",
+            "250",
+            "Internal",
+            "Plain",
+            "None",
+            "N",
+            "64300",
+            "10000",
+            "84.5",
+            "PKR",
+            "25",
+            "89",
+            "60",
+            "17",
+            "14.1",
+            "Karachi",
+            "8",
+            "2026-12-10",
+            null,
+            "N",
+            "DEMO lot \u2014 model price, replace with the vendor's real list."
+          ],
+          [
+            "AFEEFP-SB-20K",
+            "Shipping Box",
+            "Export shipping box, 20 kg rated",
+            "RSC",
+            "1st",
+            null,
+            "5",
+            "BC",
+            null,
+            null,
+            "500",
+            "400",
+            "300",
+            "Internal",
+            "1-colour",
+            "None",
+            "N",
+            "34800",
+            "8300",
+            "150.5",
+            "PKR",
+            "20",
+            "113",
+            "77",
+            "13",
+            "18.3",
+            "Karachi",
+            "1",
+            "2026-12-10",
+            null,
+            "N",
+            "DEMO lot \u2014 model price, replace with the vendor's real list."
+          ]
+        ],
+        "validations": [
+          {
+            "type": "list",
+            "range": "AA10:AA2000",
+            "formula": "lists!$K$1:$K$14"
+          },
+          {
+            "type": "list",
+            "range": "AA2:AA2000",
+            "formula": "lists!$K$1:$K$14"
+          },
+          {
+            "type": "decimal",
+            "range": "AB10:AB2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "AB2:AB2000",
+            "formula": "0"
+          },
+          {
+            "type": "list",
+            "range": "AE10:AE2000",
+            "formula": "lists!$L$1:$L$2"
+          },
+          {
+            "type": "list",
+            "range": "AE2:AE2000",
+            "formula": "lists!$L$1:$L$2"
+          },
+          {
+            "type": "list",
+            "range": "B10:B2000",
+            "formula": "lists!$A$1:$A$14"
+          },
+          {
+            "type": "list",
+            "range": "B2:B2000",
+            "formula": "lists!$A$1:$A$14"
+          },
+          {
+            "type": "list",
+            "range": "D10:D2000",
+            "formula": "lists!$B$1:$B$16"
+          },
+          {
+            "type": "list",
+            "range": "D2:D2000",
+            "formula": "lists!$B$1:$B$16"
+          },
+          {
+            "type": "list",
+            "range": "E10:E2000",
+            "formula": "lists!$C$1:$C$2"
+          },
+          {
+            "type": "list",
+            "range": "E2:E2000",
+            "formula": "lists!$C$1:$C$2"
+          },
+          {
+            "type": "list",
+            "range": "G10:G2000",
+            "formula": "lists!$D$1:$D$4"
+          },
+          {
+            "type": "list",
+            "range": "G2:G2000",
+            "formula": "lists!$D$1:$D$4"
+          },
+          {
+            "type": "list",
+            "range": "H10:H2000",
+            "formula": "lists!$E$1:$E$8"
+          },
+          {
+            "type": "list",
+            "range": "H2:H2000",
+            "formula": "lists!$E$1:$E$8"
+          },
+          {
+            "type": "decimal",
+            "range": "J10:J2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "J2:J2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "K10:M2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "K2:M2000",
+            "formula": "0"
+          },
+          {
+            "type": "list",
+            "range": "N10:N2000",
+            "formula": "lists!$F$1:$F$3"
+          },
+          {
+            "type": "list",
+            "range": "N2:N2000",
+            "formula": "lists!$F$1:$F$3"
+          },
+          {
+            "type": "list",
+            "range": "O10:O2000",
+            "formula": "lists!$G$1:$G$5"
+          },
+          {
+            "type": "list",
+            "range": "O2:O2000",
+            "formula": "lists!$G$1:$G$5"
+          },
+          {
+            "type": "list",
+            "range": "P10:P2000",
+            "formula": "lists!$H$1:$H$6"
+          },
+          {
+            "type": "list",
+            "range": "P2:P2000",
+            "formula": "lists!$H$1:$H$6"
+          },
+          {
+            "type": "list",
+            "range": "Q10:Q2000",
+            "formula": "lists!$I$1:$I$2"
+          },
+          {
+            "type": "list",
+            "range": "Q2:Q2000",
+            "formula": "lists!$I$1:$I$2"
+          },
+          {
+            "type": "decimal",
+            "range": "R10:R2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "R2:R2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "S10:S2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "S2:S2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "T10:T2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "T2:T2000",
+            "formula": "0"
+          },
+          {
+            "type": "list",
+            "range": "U10:U2000",
+            "formula": "lists!$J$1:$J$2"
+          },
+          {
+            "type": "list",
+            "range": "U2:U2000",
+            "formula": "lists!$J$1:$J$2"
+          },
+          {
+            "type": "decimal",
+            "range": "V10:Z2000",
+            "formula": "0"
+          },
+          {
+            "type": "decimal",
+            "range": "V2:Z2000",
+            "formula": "0"
+          }
+        ]
+      },
+      {
+        "name": "lists",
+        "rows": 16,
+        "columns": 12,
+        "sample": [
+          [
+            "TV Box",
+            "RSC",
+            "1st",
+            "Board",
+            "\u2014",
+            "Internal",
+            "Plain",
+            "None",
+            "Y",
+            "PKR",
+            "Karachi",
+            "Y"
+          ],
+          [
+            "Refrigerator",
+            "FOL",
+            "2nd",
+            "3",
+            "E",
+            "External",
+            "1-colour",
+            "Wax",
+            "N",
+            "USD",
+            "Hub",
+            "N"
+          ],
+          [
+            "Air Conditioners",
+            "Die-cut",
+            null,
+            "5",
+            "B",
+            "Flat",
+            "2-colour",
+            "PE",
+            null,
+            null,
+            "Lahore",
+            null
+          ],
+          [
+            "Laptop",
+            "Telescope",
+            null,
+            "7",
+            "C",
+            null,
+            "3-colour",
+            "Aqueous",
+            null,
+            null,
+            "Kasur",
+            null
+          ],
+          [
+            "Iron Box",
+            "Tray",
+            null,
+            null,
+            "EB",
+            null,
+            "4-colour",
+            "Varnish",
+            null,
+            null,
+            "Sheikhupura",
+            null
+          ],
+          [
+            "Pizza",
+            "Crate",
+            null,
+            null,
+            "BC",
+            null,
+            null,
+            "Water-resistant",
+            null,
+            null,
+            "Faisalabad",
+            null
+          ],
+          [
+            "Fruit & Vegetable Crates",
+            "Mailer",
+            null,
+            null,
+            "BCB",
+            null,
+            null,
+            null,
+            null,
+            null,
+            "Sialkot",
+            null
+          ]
+        ],
+        "validations": []
+      }
+    ]
+  }
+]

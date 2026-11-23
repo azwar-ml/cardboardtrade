@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
+
+const base = process.env.QA_EMAIL_FRONTEND || "http://127.0.0.1:3038";
+const database = process.env.TRADE_DATA_DIR;
+assert.ok(database && basename(database).startsWith(".qa-stock-resend-") && existsSync(database));
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(base + "/console/login");
+  await page.getByLabel("Email", {exact: true}).fill("admin@qa.invalid");
+  await page.getByLabel("Password", {exact: true}).fill("qa-admin-pass");
+  await page.getByRole("button", {name: "Sign in"}).click();
+  await page.waitForURL(/\/console$/);
+  await page.goto(base + "/console/admin/email-operations");
+  const button = name => page.getByRole("button", {name, exact: true});
+  const subject = "QA compose " + Date.now();
+  await button("Compose").click();
+  await page.getByLabel("To", {exact: true}).fill("to@qa.invalid");
+  await page.getByLabel("CC", {exact: true}).fill("cc@qa.invalid");
+  await page.getByLabel("BCC", {exact: true}).fill("bcc@qa.invalid");
+  await page.getByLabel("Subject", {exact: true}).fill(subject);
+  await page.getByLabel("Message body").fill("Original body");
+  await button("Save Draft").click();
+  await page.getByText(/saved · Revision 1/).waitFor();
+  const open = async () => {
+    await button("Drafts").click();
+    await page.getByText(new RegExp(subject)).locator("..").getByRole("button", {name: "Open draft"}).click();
+  };
+  await open();
+  await page.getByLabel("Subject", {exact: true}).fill(subject + " edited");
+  await page.getByLabel("Message body").fill("Edited body");
+  await button("Save Draft").click();
+  await page.getByText(/saved · Revision 2/).waitFor();
+  await button("View Revisions").click();
+  await page.getByText(/Revision 1 · Created/).waitFor();
+  await page.screenshot({ path: "../.tmp/email-drafts-desktop.png", fullPage: true });
+  await page.reload();
+  await open();
+  assert.equal(await page.getByLabel("Message body").inputValue(), "Edited body");
+  await page.setViewportSize({width: 390, height: 844});
+  await page.screenshot({ path: "../.tmp/email-drafts-mobile.png", fullPage: true });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  page.once("dialog", dialog => dialog.accept());
+  await button("Discard Draft").click();
+  await page.getByRole("status").filter({hasText: "Draft discarded"}).waitFor();
+  await button("View Revisions").click();
+  await page.getByText(/Revision 3 · Discarded/).waitFor();
+  if (process.env.QA_APPROVAL === "1") {
+    const mode = await page.request.post((process.env.QA_EMAIL_BACKEND || "http://127.0.0.1:8038") + "/__qa/mode", {data:{mode:"resend"}});
+    assert.equal(mode.status(), 200);
+    await button("Compose").click();
+    await page.getByLabel("To", {exact:true}).fill("recipient@qa.invalid");
+    await page.getByLabel("Subject", {exact:true}).fill(subject + " outbound");
+    await page.getByLabel("Message body").fill("Mock provider only");
+    await button("Save Draft").click();
+    await button("Request Approval").click();
+    await page.locator("summary").filter({hasText:"Pending Approval"}).click();
+    await button("Approve").click();
+    await page.getByRole("status").filter({hasText:/^Approved$/}).waitFor();
+    if (!(await button("Send Now").isVisible())) await page.locator("summary").filter({hasText:/^Approved/}).click();
+    await button("Send Now").click();
+    await page.screenshot({path:"../.tmp/email-approval-confirm.png",fullPage:true});
+    await button("Confirm Send").click();
+    await page.getByRole("status").filter({hasText:/Provider Accepted.*qa-resend/}).waitFor();
+    await button("Outbox").click();
+    await button("Search / Refresh").click();
+    await page.locator("summary").filter({hasText:subject + " outbound"}).click();
+    await page.getByText(/Resend ID qa-resend-admin-draft-/).first().waitFor();
+    await page.screenshot({path:"../.tmp/email-approval-outbox.png",fullPage:true});
+  }
+  assert.deepEqual(errors, []);
+  console.log("Authenticated compose, edit, revisions, reload, mobile, discard and audit passed");
+} finally {
+  await browser.close();
+}

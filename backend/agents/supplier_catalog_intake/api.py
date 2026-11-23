@@ -137,6 +137,14 @@ def imports(page: int = Query(1, ge=1), status: Optional[str] = None):
 def detail(job_id: str):
     with connection() as conn:
         row = decode(required(conn, 'catalog_jobs', job_id))
+        supplier=required(conn,'vendors',row['vendor_id'])
+        row['supplier']=supplier['name']
+        row['supplier_status']=supplier['status']
+        row['qualification_count']=0
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='qualification_jobs'").fetchone():
+            row['qualification_count']=conn.execute("""SELECT count(*) FROM qualification_jobs q
+                JOIN discovery_leads l ON l.id=q.lead_id WHERE l.linked_vendor_id=? AND q.kind='verification'""",
+                (row['vendor_id'],)).fetchone()[0]
         row['counts'] = dict(conn.execute('SELECT status,count(*) FROM catalog_rows WHERE job_id=? GROUP BY status', (job_id,)))
         row['history'] = [dict(r) for r in conn.execute('SELECT action,detail,created_at,user_id,row_id FROM catalog_audit WHERE job_id=? ORDER BY id DESC LIMIT 100', (job_id,))]
     return row
@@ -158,6 +166,11 @@ class Control(BaseModel):
 @router.post('/controls')
 def controls(body: Control, user=Depends(admin)):
     with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not body.paused:
+            from agents.operations.api import enforce_configuration
+            current=conn.execute('SELECT * FROM catalog_controls WHERE id=1').fetchone()
+            enforce_configuration(conn, 'catalog', user['id'], current, body.model_dump(mode='json'))
         conn.execute('UPDATE catalog_controls SET paused=?,max_rows=?,max_file_mb=? WHERE id=1', (int(body.paused), body.max_rows, body.max_file_mb))
         audit(conn, None, user['id'], 'Controls updated', body.model_dump())
     return {'ok': True}
@@ -196,13 +209,19 @@ def rows(q: str = '', vendor: Optional[int] = None, category: str = '', status: 
     for expression, value in [('j.vendor_id=?', vendor), ('r.status=?', status), ('r.job_id=?', job), ("json_extract(r.data,'$.line')=?", category)]:
         if value: conditions.append(expression); args.append(value)
     if q:
-        conditions.append('(r.data LIKE ? OR v.name LIKE ?)'); args.extend(['%' + q[:200] + '%'] * 2)
+        conditions.append('(r.data LIKE ? OR r.raw LIKE ? OR v.name LIKE ?)'); args.extend(['%' + q[:200] + '%'] * 3)
     where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
     base = ' FROM catalog_rows r JOIN catalog_jobs j ON j.id=r.job_id JOIN vendors v ON v.id=j.vendor_id'
     with connection() as conn:
         count = conn.execute('SELECT count(*)' + base + where, args).fetchone()[0]
         records = conn.execute('SELECT r.*,v.name supplier,j.vendor_id' + base + where + ' ORDER BY r.id DESC LIMIT 20 OFFSET ?', args + [(page-1)*20]).fetchall()
-    return {'total': count, 'rows': [decode(r) for r in records]}
+        result=[]
+        for record in records:
+            item=decode(record)
+            vendor=required(conn,'vendors',record['vendor_id'])
+            item['errors']=list(dict.fromkeys(item['errors']+workflow.source_blockers(item['raw'],item['source'],vendor)))
+            result.append(item)
+    return {'total': count, 'rows': result}
 
 
 class Edit(BaseModel):
@@ -230,7 +249,7 @@ def edit(row_id: int, body: Edit, user=Depends(admin)):
             if target['vendor_id'] != job['vendor_id']: raise HTTPException(422, 'Update target belongs to another supplier')
         clean, errors, warnings = validate(body.data)
         evidence = json.loads(row['source'])
-        if evidence.get('identity_error'): errors.append('Source supplier identity differs from selected vendor; reject and import under the correct existing supplier')
+        errors.extend(workflow.source_blockers(json.loads(row['raw']),evidence,required(conn,'vendors',job['vendor_id'])))
         if evidence.get('demo') and not demo_allowed(): errors.append('DEMO input is permitted only in an explicitly enabled disposable QA database')
         signature = identity(clean)
         matches, conflicts = workflow.duplicates(conn, job['vendor_id'], clean, signature, row_id, row['job_id'], body.target_id)
@@ -255,13 +274,16 @@ def review(job_id: str, body: Decision, user=Depends(admin)):
         with connection() as conn:
             conn.execute('BEGIN IMMEDIATE')
             job = required(conn, 'catalog_jobs', job_id)
-            if body.action == 'publish': workflow.publish(conn, job_id, body.ids, user['id'])
+            if body.action == 'publish':
+                workflow.publish(conn, job_id, body.ids, user['id'])
             else:
                 if job['status'] in ('Cancelled', 'Failed', 'Queued', 'Processing'): raise ValueError('Import is not ready for review')
                 for row_id in body.ids:
                     row = required(conn, 'catalog_rows', row_id)
                     if row['job_id'] != job_id or row['status'] == 'Published': raise ValueError('Invalid review selection')
                     if body.action == 'approve':
+                        blockers=workflow.source_blockers(json.loads(row['raw']),json.loads(row['source']),required(conn,'vendors',job['vendor_id']))
+                        if blockers: raise ValueError('; '.join(blockers))
                         _, errors, _ = validate(json.loads(row['data']))
                         _, conflicts = workflow.duplicates(conn, job['vendor_id'], json.loads(row['data']), row['identity'], row_id, job_id, row['target_id'])
                         if errors or conflicts or json.loads(row['errors']): raise ValueError('Resolve all validation errors and duplicate conflicts before approval')

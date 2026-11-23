@@ -1,48 +1,51 @@
 import { revalidatePath } from "next/cache";
-import { db, setSetting } from "@/lib/trade/db";
+import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { redirect } from "next/navigation";
+import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { CBM_PER_40HC } from "@/lib/trade/catalog";
 import { inlandRate, pcsPer40, pricingSettings, quote, usd } from "@/lib/trade/pricing";
 import { PageHead, Panel, Td, Th } from "@/components/console/ui";
 
 export const metadata = { title: "Pricing & Freight" };
 
-async function saveSettings(fd: FormData) {
+const keys = ["fx_pkr_per_usd", "margin_pct", "fob_usd_per_cbm", "min_margin_usd_per_pc"] as const;
+
+async function saveSettings(version: string, fd: FormData) {
   "use server";
   await requireUser("admin");
-  for (const k of ["fx_pkr_per_usd", "margin_pct", "fob_usd_per_cbm", "min_margin_usd_per_pc"]) {
-    const v = Number(fd.get(k));
-    if (Number.isFinite(v) && (k === "fx_pkr_per_usd" ? v > 0 : v >= 0)) setSetting(k, String(v));
-  }
+  const settings = Object.fromEntries(keys.map(key => [key, fd.get(key) || null]));
+  const error = await saveLegacy("pricing", {version, ...settings});
   revalidatePath("/console/admin/pricing");
+  redirect(`/console/admin/pricing?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
 }
-async function saveLanes(fd: FormData) {
+async function saveLanes(version: string, codes: string[], cities: string[], fd: FormData) {
   "use server";
   await requireUser("admin");
-  const d = db();
-  d.transaction(() => {
-    for (const [k, v] of fd.entries()) {
-      const [kind, code] = k.split(":");
-      if (kind === "rate") d.prepare("UPDATE freight_lanes SET rate_40hc_usd = ? WHERE code = ?").run(Number(v), code);
-      if (kind === "transit") d.prepare("UPDATE freight_lanes SET transit_days = ? WHERE code = ?").run(Number(v), code);
-      if (kind === "inland") d.prepare("UPDATE origins SET inland_usd_per_cbm = ? WHERE city = ?").run(Number(v), code);
-    }
-    const active = new Set(fd.getAll("active").map(String));
-    for (const { code } of d.prepare("SELECT code FROM freight_lanes").all() as { code: string }[]) d.prepare("UPDATE freight_lanes SET active = ? WHERE code = ?").run(active.has(code) ? 1 : 0, code);
-  })();
+  const active = new Set(fd.getAll("active").map(String));
+  const lanes = codes.map(code => ({code, rate:fd.get(`rate:${code}`) || null,
+    transit_days:fd.get(`transit:${code}`) || null, active:active.has(code)}));
+  const origins = cities.map(city => ({city, rate:fd.get(`inland:${city}`) || null}));
+  const error = await saveLegacy("freight", {version, lanes, origins});
   revalidatePath("/console/admin/pricing");
+  redirect(`/console/admin/pricing?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
 }
 
-export default async function Pricing() {
+export default async function Pricing({searchParams}: {searchParams: Promise<{saveError?: string; saved?: string}>}) {
   await requireUser("admin");
   const s = pricingSettings();
   const lanes = db().prepare("SELECT * FROM freight_lanes ORDER BY region, port").all() as { code: string; port: string; country: string; region: string; rate_40hc_usd: number; transit_days: number; active: number }[];
   const origins = db().prepare("SELECT * FROM origins ORDER BY inland_usd_per_cbm").all() as { city: string; inland_usd_per_cbm: number }[];
+  const {saveError,saved} = await searchParams;
+  const pricingRows = db().prepare("SELECT key,value FROM settings WHERE key IN (?,?,?,?) ORDER BY key").raw().all(...keys);
+  const freightRows = db().prepare("SELECT code,CAST(rate_40hc_usd AS TEXT),transit_days,active FROM freight_lanes ORDER BY code").raw().all();
+  const originRows = db().prepare("SELECT city,CAST(inland_usd_per_cbm AS TEXT) FROM origins ORDER BY city").raw().all();
   const ex = db().prepare("SELECT i.*, v.name vendor FROM items i JOIN vendors v ON v.id = i.vendor_id WHERE i.status='online' AND i.line='TV Box' ORDER BY i.length_mm DESC LIMIT 1").get() as { ref: string; description: string; price_pkr: number; cbm_per_1000: number; location: string; vendor: string } | undefined;
   const exQ = ex ? quote(ex, "AEJEA", s) : null;
   const num = (name: string, v: number, step = "any") => <input name={name} type="number" step={step} defaultValue={v} className="field !min-h-[34px] !w-24 !py-1 text-right text-sm tabular-nums" />;
   return (
     <>
+      {saveError && <p role="alert">{saveError}</p>}{saved && <p role="status">Pricing and freight settings saved.</p>}
       <PageHead title="Pricing & Freight" sub="How every buyer price is built. Rates are defaults to confirm with your forwarder." />
       <div className="grid gap-6 xl:grid-cols-[1fr_1.2fr]">
         <div className="space-y-6">
@@ -57,7 +60,7 @@ export default async function Pricing() {
             <p className="mt-3 text-[12px] text-stone">CBM per piece comes from the vendor&apos;s bundle size and count, or is estimated from the knocked-down carton (blank area × ply thickness × 1.18 packing).</p>
           </Panel>
           <Panel className="p-5">
-            <form action={saveSettings} className="space-y-3">
+            <form action={saveSettings.bind(null,recordVersion(pricingRows))} className="space-y-3">
               <p className="font-medium">Settings</p>
               {[["fx_pkr_per_usd", "PKR per USD", s.fxPkrPerUsd], ["margin_pct", "Margin %", s.marginPct], ["fob_usd_per_cbm", "Karachi port & docs, USD per CBM", s.fobUsdPerCbm], ["min_margin_usd_per_pc", "Minimum margin, USD per piece", s.minMarginUsdPerPc]].map(([k, l, v]) => (
                 <label key={String(k)} className="flex items-center justify-between gap-4 border-b border-line/70 pb-2 text-sm">{l}{num(String(k), Number(v))}</label>
@@ -78,7 +81,7 @@ export default async function Pricing() {
             </Panel>
           )}
         </div>
-        <form action={saveLanes} className="space-y-6">
+        <form action={saveLanes.bind(null,recordVersion([freightRows,originRows]),lanes.map(row => row.code),origins.map(row => row.city))} className="space-y-6">
           <Panel className="overflow-x-auto">
             <p className="border-b border-line px-4 py-3 font-medium">Ocean freight from Karachi (40ft HC)</p>
             <table className="w-full"><thead><tr><Th>On</Th><Th>Port</Th><Th>Region</Th><Th className="text-right">USD / 40HC</Th><Th className="text-right">USD / CBM</Th><Th className="text-right">Transit days</Th></tr></thead>

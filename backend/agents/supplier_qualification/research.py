@@ -14,11 +14,11 @@ from .models import Evidence
 from .gemini import safe_error
 
 
-async def research(criteria, website='', source_urls=None, search_enabled=False):
+async def research(criteria, website='', source_urls=None, search_enabled=False, search_query=None, source_config=None):
     evidence, errors, results = [], [], []
     if search_enabled:
         try:
-            _, results = await duckduckgo_search(criteria)
+            _, results = await duckduckgo_search(criteria, query_override=search_query) if search_query else await duckduckgo_search(criteria)
         except Exception as exc:
             errors.append(safe_error(exc))
     urls = list(source_urls or [])
@@ -29,7 +29,7 @@ async def research(criteria, website='', source_urls=None, search_enabled=False)
     urls = list(dict.fromkeys(urls))[:3]
     if not urls:
         return evidence, errors
-    config = configuration()
+    config = source_config or configuration()
     allowed = None if config['source_policy'] == 'public' else set(config['allowed_domains'])
     robots = {}
     queue = await RequestQueue.open(name='qualification-' + uuid.uuid4().hex)

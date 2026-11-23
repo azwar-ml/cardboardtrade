@@ -1,0 +1,21 @@
+Website seller form -> Agent #1 focused integration test
+
+Form submission: PASS
+Agent #1 listing: PASS
+Source label: PASS
+Enquiry reference: PASS
+Data persistence: PASS
+Duplicate handling: PASS
+
+Synthetic supplier: QA Test Packaging Supplier; Lahore; Corrugated Boxes; qa-supplier@example.com.
+References: CP-261117-7490A9E631, CP-261117-0A456C1529
+Two website submissions; one supplier; two source references; Pending Review.
+Database: .tmp/.qa-seller-form-focused/trade.db, shared by QA frontend 3003/backend 8003.
+Search/provider HTTP blocked; zero jobs/searches/credits/emails.
+Nine other agents remain Demo. Live database and all Markdown files unchanged.
+
+Bug fixed: seller city was not collected/persisted; supplier products could only be selected from a fixed catalogue.
+Narrow fix: optional seller city stored in existing lead city field and original source evidence, plus descriptive seller product input. Buyer selection is preserved. No schema migration.
+Lint and production build passed. Focused Playwright test passed.
+Full evidence: .tmp/.qa-seller-form-focused/seller-form-results.json
+Screenshots: .tmp/.qa-seller-form-focused/screenshots/

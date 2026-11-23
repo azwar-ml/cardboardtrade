@@ -54,6 +54,22 @@ def review(job, ids, action):
     return client().post(f'/api/v1/catalog/imports/{job}/review', json={'ids': ids, 'action': action, 'note': 'Fixture Admin review'})
 
 
+def test_legacy_buyer_benchmark_is_blocked_in_review_and_publish(catalog):
+    job=upload()
+    row=run(job)[0]
+    raw={**row['raw'],'Supplier candidate':'Other Supplier','Buyer target L mm':120,'RFQ ID':'BENCHMARK-1'}
+    with storage.connection() as conn:
+        conn.execute('UPDATE catalog_rows SET raw=? WHERE id=?',(storage.dump(raw),row['id']))
+    found=client().get('/api/v1/catalog/rows',params={'job':job,'q':'BENCHMARK-1'}).json()
+    assert found['total']==1 and len(found['rows'][0]['errors'])==2
+    assert review(job,[row['id']],'approve').status_code==409
+    with storage.connection() as conn:
+        conn.execute("UPDATE catalog_rows SET status='Approved' WHERE id=?",(row['id'],))
+    assert review(job,[row['id']],'publish').status_code==409
+    with storage.connection() as conn:
+        assert conn.execute('SELECT count(*) FROM catalog_products').fetchone()[0]==0
+
+
 def test_complete_workflow_and_persistence(catalog):
     job = upload()
     row = run(job)[0]

@@ -30,8 +30,9 @@ export async function createUpload(input: { vendorId: number; raw: StoredFile[];
 }
 
 export async function runCheck(uploadId: number) {
-  const u = db().prepare("SELECT * FROM uploads WHERE id = ?").get(uploadId) as { transformed_file: string } | undefined;
+  const u = db().prepare("SELECT transformed_file,status FROM uploads WHERE id = ?").get(uploadId) as { transformed_file: string; status: string } | undefined;
   if (!u) throw new Error("Upload not found");
+  if (u.status === "published" || u.status === "superseded") return;
   let issues: Issue[] = [], rows: Row[] = [], okIdx: number[] = [], total = 0;
   try {
     const buf = fs.readFileSync(fileAbs(u.transformed_file));
@@ -44,15 +45,15 @@ export async function runCheck(uploadId: number) {
   }
   const ok = rows.length ? okIdx.length : 0;
   const status = ok > 0 ? "checked" : "failed";
-  db().prepare("UPDATE uploads SET status = ?, rows_total = ?, rows_ok = ?, rows_error = ?, issues = ?, parsed = ?, checked_at = datetime('now') WHERE id = ?")
+  db().prepare("UPDATE uploads SET status = ?, rows_total = ?, rows_ok = ?, rows_error = ?, issues = ?, parsed = ?, checked_at = datetime('now') WHERE id = ? AND status IN ('uploaded','checked','failed')")
     .run(status, total, ok, total - ok, JSON.stringify(issues), JSON.stringify(rows.map((r, i) => ({ ...r, _ok: okIdx.includes(i) }))), uploadId);
 }
 
-/** Publish the rows that passed the check into the virtual inventory. Optionally retire the vendor's previous online stock. */
-export function publishUpload(uploadId: number, opts: { replacePrevious: boolean; priceSource?: string; keepVendorStatus?: boolean }) {
+/** Populate bootstrap demo inventory from its checked generated workbook. */
+export function publishDemoUpload(uploadId: number) {
   const d = db();
-  const u = d.prepare("SELECT * FROM uploads WHERE id = ?").get(uploadId) as { id: number; vendor_id: number; status: string; parsed: string } | undefined;
-  if (!u || u.status !== "checked") throw new Error("Only checked uploads can be published.");
+  const u = d.prepare("SELECT * FROM uploads WHERE id = ?").get(uploadId) as { id: number; vendor_id: number; status: string; parsed: string; note: string | null } | undefined;
+  if (!u || u.status !== "checked" || u.note !== "Demo list generated from the vendor's published product range (model prices).") throw new Error("Only checked bootstrap demo uploads are supported.");
   const vendor = d.prepare("SELECT status FROM vendors WHERE id = ?").get(u.vendor_id) as { status: string } | undefined;
   if (!vendor || vendor.status === "blocked") throw new Error("Stock from a blocked or missing supplier cannot be published.");
   const rows = json<(Row & { _ok: boolean })[]>(u.parsed, []).filter((r) => r._ok);
@@ -65,10 +66,6 @@ export function publishUpload(uploadId: number, opts: { replacePrevious: boolean
     @dim_type,@print,@coating,@food_safe,@qty,@moq,@price,@currency,@price_pkr,@price_source,@bundle_qty,@bundle_l_cm,@bundle_w_cm,@bundle_h_cm,@bundle_kg,
     @cbm_per_1000,@kg_per_1000,@location,@lead_days,@valid_until,@certifications,@photos,@notes,'online')`);
   d.transaction(() => {
-    if (opts.replacePrevious) {
-      d.prepare("UPDATE items SET status = 'offline' WHERE vendor_id = ? AND status = 'online'").run(u.vendor_id);
-      d.prepare("UPDATE uploads SET status = 'superseded' WHERE vendor_id = ? AND status = 'published'").run(u.vendor_id);
-    }
     for (const r of rows) {
       const v = volumeOf({ line: String(r.line), ply: r.ply as string, length_mm: Number(r.length_mm), width_mm: Number(r.width_mm), height_mm: Number(r.height_mm), bundle_qty: r.bundle_qty as number, bundle_l_cm: r.bundle_l_cm as number, bundle_w_cm: r.bundle_w_cm as number, bundle_h_cm: r.bundle_h_cm as number, bundle_kg: r.bundle_kg as number, gsm: r.gsm as number });
       insert.run({
@@ -76,14 +73,13 @@ export function publishUpload(uploadId: number, opts: { replacePrevious: boolean
         vendor_sku: r.vendor_sku, line: r.line, family: familyOf(String(r.line)), description: r.description, style: r.style, choice: r.choice, defects: r.defects,
         ply: r.ply, flute: r.flute, board: r.board, gsm: r.gsm, length_mm: r.length_mm, width_mm: r.width_mm, height_mm: r.height_mm, dim_type: r.dim_type ?? "Internal",
         print: r.print ?? "Plain", coating: r.coating ?? "None", food_safe: r.food_safe ? 1 : 0, qty: r.qty, moq: r.moq, price: r.price, currency: r.currency,
-        price_pkr: r.currency === "USD" ? Number(r.price) * fx : Number(r.price), price_source: opts.priceSource ?? "vendor",
+        price_pkr: r.currency === "USD" ? Number(r.price) * fx : Number(r.price), price_source: "demo-model",
         bundle_qty: r.bundle_qty, bundle_l_cm: r.bundle_l_cm, bundle_w_cm: r.bundle_w_cm, bundle_h_cm: r.bundle_h_cm, bundle_kg: r.bundle_kg,
         cbm_per_1000: v.cbmPer1000, kg_per_1000: v.kgPer1000, location: r.location, lead_days: r.lead_days, valid_until: r.valid_until,
         certifications: r.certifications, photos: r.photos ? 1 : 0, notes: r.notes,
       });
     }
     d.prepare("UPDATE uploads SET status = 'published', published_at = datetime('now') WHERE id = ?").run(u.id);
-    if (!opts.keepVendorStatus) d.prepare("UPDATE vendors SET status = CASE WHEN status IN ('prospect','onboarding') THEN 'active' ELSE status END WHERE id = ?").run(u.vendor_id);
   })();
   return rows.length;
 }

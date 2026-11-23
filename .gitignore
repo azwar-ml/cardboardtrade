@@ -29,7 +29,10 @@ __pycache__/
 .pytest_cache/
 
 # Private reports and generated artifacts
-deliverables/
+deliverables/*
+!deliverables/deployment/
+deliverables/deployment/*
+!deliverables/deployment/*.md
 *.log
 AUTOMATIC_DISCOVERY_RESULTS.json
 DUCKDUCKGO_DISCOVERY_RESULTS.txt
@@ -55,7 +58,10 @@ frontend/data/
 *.csv
 
 # Private reports and QA artifacts
-deliverables/
+deliverables/*
+!deliverables/deployment/
+deliverables/deployment/*
+!deliverables/deployment/*.md
 *.log
 AUTOMATIC_DISCOVERY_RESULTS.json
 DUCKDUCKGO_DISCOVERY_RESULTS.txt

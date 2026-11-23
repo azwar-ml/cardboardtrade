@@ -1,0 +1,46 @@
+[
+  {
+    "test": "test_manual_trigger_and_overla0",
+    "attempts": 1,
+    "account_before_request": {
+      "this_month_usage": 1,
+      "plan_searches_left": 249,
+      "total_searches_left": 249,
+      "searches_per_month": 250,
+      "checked_at": "2026-11-17T09:35:34.354Z"
+    }
+  },
+  {
+    "test": "test_no_config_and_empty_searc0",
+    "attempts": 1,
+    "account_before_request": {
+      "this_month_usage": 0,
+      "plan_searches_left": 250,
+      "total_searches_left": 250,
+      "searches_per_month": 250,
+      "checked_at": "2026-11-17T09:35:16.656Z"
+    }
+  },
+  {
+    "test": "test_persistent_schedule_filte0",
+    "attempts": 1,
+    "account_before_request": {
+      "this_month_usage": 2,
+      "plan_searches_left": 248,
+      "total_searches_left": 248,
+      "searches_per_month": 250,
+      "checked_at": "2026-11-17T09:35:42.693Z"
+    }
+  },
+  {
+    "test": "test_real_graph_crawlee_lifecy0",
+    "attempts": 1,
+    "account_before_request": {
+      "this_month_usage": 0,
+      "plan_searches_left": 250,
+      "total_searches_left": 250,
+      "searches_per_month": 250,
+      "checked_at": "2026-11-17T09:35:12.033Z"
+    }
+  }
+]

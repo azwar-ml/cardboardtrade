@@ -186,3 +186,44 @@ def test_all_provider_http_blocked_even_with_real_transport(database, monkeypatc
     with httpx.Client() as client:
         with pytest.raises(AssertionError, match='forbidden'):
             client.get('https://serpapi.com/account.json')
+
+
+def test_discovery_preview_and_recovery_are_read_only(database, monkeypatch):
+    requests = mock_duckduckgo(monkeypatch)
+    client = admin()
+    monkeypatch.setenv('CARDBOARD_RECOVERY_MODE', '1')
+    scope = {'mode': 'automatic', 'city': 'Karachi', 'product': 'cardboard'}
+    assert TestClient(app).post('/api/v1/discovery/jobs/preview', json=scope).status_code == 401
+    preview = client.post('/api/v1/discovery/jobs/preview', json=scope).json()
+    assert preview['scheduler_runtime'] == 'Recovery Mode'
+    assert preview['estimated_queries'] == 1 and 'Karachi' in preview['query']
+    assert client.post('/api/v1/discovery/jobs', json=scope).status_code == 403
+    assert asyncio.run(workflow.scheduler_tick()) is None
+    with storage.connection() as conn:
+        assert conn.execute('SELECT count(*) FROM discovery_jobs').fetchone()[0] == 0
+    assert not requests
+
+
+def test_custom_rotation_and_zero_result_completion(database, monkeypatch):
+    mock_duckduckgo(monkeypatch)
+    client = admin()
+    payload = {'enabled': True, 'interval_seconds': 7200, 'filters': {'rotation_enabled': True}}
+    assert TestClient(app).post('/api/v1/discovery/schedule', json=payload).status_code == 401
+    assert client.post('/api/v1/discovery/schedule', json={**payload, 'interval_seconds': 59}).status_code == 422
+    assert client.post('/api/v1/discovery/schedule', json=payload).status_code == 200
+    assert client.post('/api/v1/discovery/schedule/pause').status_code == 200
+    resumed = client.post('/api/v1/discovery/schedule/resume').json()
+    assert resumed['interval_seconds'] == 7200 and resumed['rotation_enabled']
+    assert admin().get('/api/v1/discovery/summary').json()['schedule']['next_run_at'] == resumed['next_run_at']
+    with storage.connection() as conn:
+        assert conn.execute("SELECT count(*) FROM discovery_activity WHERE action='Recurring discovery configured'").fetchone()[0] == 3
+    job_id = workflow.create_job({'mode': 'automatic'}, 'admin')
+    with storage.connection() as conn:
+        conn.execute("UPDATE discovery_jobs SET status='Completed',finished_at='2026-11-23T06:27:28.112Z' WHERE id=?", (job_id,))
+        conn.execute("INSERT INTO discovery_attempts(job_id,url,status,detail,accessed_at) VALUES(?,?,?,?,?)",
+                     (job_id, '', 'Skipped', 'No permitted candidates', '2026-11-23T06:27:27.000Z'))
+    summary = client.get('/api/v1/discovery/summary').json()
+    assert summary['last_completed_research'] == '2026-11-23T06:27:28.112Z'
+    assert summary['last_discovery_with_new_suppliers'] is None
+    diagnostics = client.get(f'/api/v1/discovery/jobs/{job_id}').json()['diagnostics']
+    assert diagnostics['candidate_outcomes'] == 0 and diagnostics['non_candidate_attempts'] == 1

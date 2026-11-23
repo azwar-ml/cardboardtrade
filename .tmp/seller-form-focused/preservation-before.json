@@ -1,0 +1,104 @@
+{
+  "tables": {
+    "users": {
+      "count": 3,
+      "hash": "ec15c10540126be93fe2a40745925c9a870704eb5e1d91346cfde1ba55b37dd6"
+    },
+    "sessions": {
+      "count": 8,
+      "hash": "6b3d4924aa126050ad6ea3e55aa7314503025ddf3b344f125403d42fed8adfaf"
+    },
+    "settings": {
+      "count": 7,
+      "hash": "ce076fb06afb75248b8c38aa6406b6dddd10661a2cb13ff77596d62dd97adf54"
+    },
+    "freight_lanes": {
+      "count": 18,
+      "hash": "029d51bc6fb4254990443db27176d10036a5d64d6e8e4483df5198e5a329369e"
+    },
+    "origins": {
+      "count": 14,
+      "hash": "e44e23b97810ed48d6be7a8314cd3e78bc9df8f9883c6eea45985194cc2a47c4"
+    },
+    "vendors": {
+      "count": 31,
+      "hash": "eb5e04d60236410835b7b617862ed5f6c8519a6a524448d71090573399cb69ea"
+    },
+    "uploads": {
+      "count": 25,
+      "hash": "0414c846545cb282d8e8e85f54a8102ee6767dd37be78689204967e476b11f4e"
+    },
+    "items": {
+      "count": 189,
+      "hash": "033df47383b452db3bfbbcb63ae661d11a7db4cbdb65a40d29304aed1490e283"
+    },
+    "buyers": {
+      "count": 30,
+      "hash": "42faded6eb0a481d8ededb598475b0972266f919cc6b2b1bd4558e4caec221e7"
+    },
+    "contacts": {
+      "count": 31,
+      "hash": "6ddec24d5f51e7cafa02200e66839e2cc33ce673d440a14e225d9d015f82dbca"
+    },
+    "buyer_events": {
+      "count": 20,
+      "hash": "a29d6dc60f882c694cac62cedd30c4100f6a3fdb6d5b7b840d3af9fe11a6d289"
+    },
+    "sendouts": {
+      "count": 1,
+      "hash": "84b5650e056c1b6f62d36bf61a43ae6d1a3be625fa9997c984b20808338d0fa1"
+    },
+    "sendout_messages": {
+      "count": 6,
+      "hash": "e8d45edd763c10a6c3f47ca11154a421012ac6fb7089b926f37b68b4e935e5b6"
+    },
+    "enquiries": {
+      "count": 0,
+      "hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "login_attempts": {
+      "count": 1,
+      "hash": "2e430d9982651737d1271e09636c7f1c757528029576e3e18c39bcd1b6805bfe"
+    },
+    "discovery_leads": {
+      "count": 5,
+      "hash": "3fa3960705e4d7ed23a261056b1faec9e93c9cf4d98833c4a5fd0d8c434eff60"
+    },
+    "discovery_jobs": {
+      "count": 4,
+      "hash": "af74b0fbf42b67c74731e88dcef7c9cf474eb1ddfe44b49dc26bb07c2950eacf"
+    },
+    "discovery_sources": {
+      "count": 5,
+      "hash": "c8129f2de77bd013c2c60b8a375ae86a5040c9b0c97a5ab41c2bcacfc30bed7f"
+    },
+    "discovery_attempts": {
+      "count": 13,
+      "hash": "36d29734d57c52095e809e882a9ca0945f814c3f1a369765d861d9f45c1a04d2"
+    },
+    "discovery_activity": {
+      "count": 29,
+      "hash": "95fdc6e86339a8077a2b54668bf8e8cd61d01a738cd2bbf94b16762ff03b5853"
+    },
+    "discovery_search_results": {
+      "count": 10,
+      "hash": "86a3182028eb2424001f482b58c7bae152302b9fbf6795a9235cc0bd0041f4cf"
+    },
+    "discovery_schedule": {
+      "count": 1,
+      "hash": "27fb8a5023cddf9f7849b5d189ea5535d752cb508cf66538c05dd6089f0dd608"
+    },
+    "discovery_provider_check": {
+      "count": 1,
+      "hash": "a3f00894bfe77a4b9d72f3eb4a5819b529ebc70aba10eaa267ba902321e3ee13"
+    }
+  },
+  "markdown": {
+    "D:\\cardboard-package\\Cardboard\\cardboard-trade\\DEVELOPER_GUIDE.md": "0c75a2638fb821911440c16c411bf99ef21eac6918586cbf2bafe269394fa241",
+    "D:\\cardboard-package\\Cardboard\\cardboard-trade\\README.md": "28dd0ecf7b3abdf552683d5ed693635a20993dbcd6993d5c0698c8ef165e31b1",
+    "D:\\cardboard-package\\Cardboard\\cardboard-trade\\REVIEW_BRIEF.md": "411e2a93ee93f857e9569e595daa24c6ea45a53ba796c36daa1fe1a0c892551a",
+    "D:\\cardboard-package\\Cardboard\\cardboard-trade\\VISION.md": "ca61a654496ebe5375641bb5a852034eddafdf128df6474bda5ec04dde5a8259",
+    "D:\\cardboard-package\\Cardboard\\cardboard-trade\\.pytest_cache\\README.md": "420e808d79a6c25d3cda0af33bc4782314a14949866682c68ce8149e89b66b70",
+    "D:\\cardboard-package\\Cardboard\\cardboard-trade\\frontend\\AGENTS.md": "063098f6cb31bb44c6f8fbea25b3876de7ee1e5f7d00a50dbab506f6415eb7f0"
+  }
+}

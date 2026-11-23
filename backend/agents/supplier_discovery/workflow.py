@@ -25,6 +25,8 @@ from .control import Control, JobCancelled, current, check
 
 running_jobs = {}
 last_account_monitor = None
+scheduler_runtime = {'started_at': None, 'last_tick_at': None,
+                     'last_success_at': None, 'last_error': None}
 
 
 async def monitor_account():
@@ -95,7 +97,7 @@ async def search(state):
         if not config['automatic_ready']:
             raise ValueError(' '.join(config['setup_errors']) or 'DuckDuckGo via SerpApi is not configured.')
         try:
-            query, results = await duckduckgo_search(filters)
+            query, results = await duckduckgo_search(filters, job_id=state['job_id'])
         except Exception as exc:
             record_provider_check('Error', str(exc))
             raise
@@ -156,7 +158,7 @@ async def search(state):
         urls = [u for u in urls if not recently_researched(u, config)]
     urls = list(dict.fromkeys(urls))[:config['max_pages']]
     if not urls:
-        attempt(state['job_id'], '', 'Skipped', 'No permitted search results or configured seed URLs; no suppliers fabricated')
+        stage(state['job_id'], 'No permitted search results or configured seed URLs; no suppliers fabricated')
     return {'urls': urls, 'search_results': results, 'recheck_domains': recheck_domains}
 
 
@@ -346,6 +348,8 @@ async def cancel_job(job_id, actor):
 
 
 async def scheduler_tick():
+    if os.getenv('CARDBOARD_RECOVERY_MODE') == '1':
+        return
     sync_submissions()
     # Free account monitoring can release a credit pause after a provider-confirmed renewal.
     with connection() as conn:
@@ -382,10 +386,15 @@ async def scheduler_tick():
 
 
 async def scheduler():
+    scheduler_runtime.update(started_at=now(), last_tick_at=None,
+                             last_success_at=None, last_error=None)
     while True:
+        scheduler_runtime['last_tick_at'] = now()
         try:
             await scheduler_tick()
+            scheduler_runtime.update(last_success_at=now(), last_error=None)
         except Exception:
+            scheduler_runtime['last_error'] = 'Discovery scheduler iteration failed'
             # Continue after transient database/service errors. No secrets or response bodies are logged.
             import logging
             logging.getLogger(__name__).error('Discovery scheduler iteration failed; retrying on the next interval')

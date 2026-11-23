@@ -1,52 +1,43 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, json } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, fmtInt, statusTone } from "@/components/console/ui";
 
 export const metadata = { title: "Vendor" };
 
-async function update(fd: FormData) {
+async function update(id: number, version: string, fd: FormData) {
   "use server";
-  const user = await requireUser();
-  const id = Number(fd.get("id"));
-  const submittedStatus = fd.get("status");
-  const d = db();
-  const changed = d.transaction(() => {
-    const old = d.prepare("SELECT status FROM vendors WHERE id=?").get(id) as { status: string } | undefined;
-    const status = submittedStatus === null ? old?.status ?? "" : String(submittedStatus);
-    if (!old || !["prospect", "onboarding", "active", "blocked"].includes(status)) return;
-    if (user.role !== "admin" && (status !== old.status || old.status === "blocked")) return;
-    const email = String(fd.get("email") ?? "").trim();
-    if (email && !/^\S+@\S+\.\S+$/.test(email)) return;
-    d.prepare("UPDATE vendors SET name=?,legal_name=?,city=?,address=?,website=?,email=?,status=?,am_user_id=?,notes=? WHERE id = ?")
-      .run(String(fd.get("name")).trim(), String(fd.get("legal_name") ?? "").trim() || null, String(fd.get("city")).trim(), String(fd.get("address") ?? "").trim() || null, String(fd.get("website") ?? "").trim() || null, email || null, status, Number(fd.get("am")) || null, String(fd.get("notes") ?? "") || null, id);
-    if (status === "blocked") d.prepare("UPDATE items SET status = 'offline' WHERE vendor_id = ? AND status = 'online'").run(id);
-    if (status !== old.status) {
-      const lead = d.prepare("SELECT id FROM discovery_leads WHERE linked_vendor_id=? ORDER BY id DESC LIMIT 1").get(id) as { id: number } | undefined;
-      d.prepare("INSERT INTO discovery_activity(lead_id,actor,action,detail,at) VALUES(?,?,?,?,?)")
-        .run(lead?.id ?? null, user.email, "Supplier status changed", JSON.stringify({ vendor_id: id, before: old.status, after: status }), new Date().toISOString());
-    }
-    return true;
-  })();
-  if (!changed) return;
+  await requireUser("admin");
+  const field = (name: string) => String(fd.get(name) ?? "").trim() || null;
+  const error = await saveLegacy(`vendors/${id}`, {
+    version, name: field("name"), legal_name: field("legal_name"), city: field("city"),
+    address: field("address"), website: field("website"), email: field("email"),
+    status: field("status"), am_user_id: Number(fd.get("am")) || null, notes: field("notes"),
+  });
   revalidatePath(`/console/vendors/${id}`);
+  redirect(`/console/vendors/${id}?${error ? "saveError=" + encodeURIComponent(error) : "saved=1"}`);
 }
 
 type V = { id: number; code: string; name: string; legal_name: string | null; city: string; address: string | null; website: string | null; email: string | null; phone: string | null; business_type: string; product_lines: string; evidence: string | null; export_evidence: string | null; certifications: string | null; sources: string; confidence: string | null; status: string; am_user_id: number | null; notes: string | null };
 
-export default async function Vendor({ params }: { params: Promise<{ id: string }> }) {
+export default async function Vendor({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saveError?: string; saved?: string }> }) {
   const user = await requireUser();
   const id = Number((await params).id);
   const v = db().prepare("SELECT * FROM vendors WHERE id = ?").get(id) as V | undefined;
   if (!v) notFound();
+  const {saveError, saved} = await searchParams;
+  const version = recordVersion([v.name,v.legal_name,v.city,v.address,v.website,v.email,v.status,v.am_user_id,v.notes]);
+
   const users = db().prepare("SELECT id, name, initials FROM users WHERE active = 1 ORDER BY name").all() as { id: number; name: string; initials: string }[];
   const lots = db().prepare("SELECT line, choice, count(*) n, sum(qty) pcs FROM items WHERE vendor_id = ? AND status='online' GROUP BY line, choice ORDER BY line").all(id) as { line: string; choice: string; n: number; pcs: number }[];
   const uploads = db().prepare("SELECT id, status, rows_ok, rows_total, created_at FROM uploads WHERE vendor_id = ? ORDER BY id DESC").all(id) as { id: number; status: string; rows_ok: number; rows_total: number; created_at: string }[];
   const field = (k: string, val: React.ReactNode) => (<div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line/70 py-2.5 text-sm last:border-0"><dt className="text-stone">{k}</dt><dd className="min-w-0 break-words">{val || <span className="text-stone">—</span>}</dd></div>);
   return (
     <>
+      {saveError && <p role="alert">{saveError}</p>}{saved && <p role="status">Supplier saved.</p>}
       <p className="mb-2 text-sm text-stone"><Link href="/console/vendors" className="underline">Vendors</Link> / {v.code}</p>
       <PageHead title={v.name} sub={v.legal_name ?? undefined}>
         <Pill tone={statusTone(v.status)}>{v.status}</Pill>
@@ -69,7 +60,7 @@ export default async function Vendor({ params }: { params: Promise<{ id: string 
         <div className="space-y-6">
           <Panel className="p-5">
             <p className="label-mono text-stone">Account</p>
-            <form action={update} className="mt-3 space-y-3">
+            <form action={update.bind(null,id,version)} className="mt-3 space-y-3">
               <input type="hidden" name="id" value={v.id} />
               <div><label className="field-label">Supplier name</label><input name="name" required defaultValue={v.name} className="field" /></div>
               <div><label className="field-label">Legal name</label><input name="legal_name" defaultValue={v.legal_name ?? ""} className="field" /></div>
@@ -82,7 +73,7 @@ export default async function Vendor({ params }: { params: Promise<{ id: string 
                 <div><label className="field-label">Account manager</label><select name="am" defaultValue={v.am_user_id ?? ""} className="field"><option value="">—</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
               </div>
               <div><label className="field-label">Notes</label><textarea name="notes" defaultValue={v.notes ?? ""} rows={5} className="field text-sm" /></div>
-              <button className="btn btn-ink">Save</button>
+              {user.role === "admin" && <button className="btn btn-ink">Save</button>}
               {user.role === "admin" && <p className="text-[12px] text-stone">Blocking takes all of this vendor&apos;s lots offline.</p>}
             </form>
           </Panel>

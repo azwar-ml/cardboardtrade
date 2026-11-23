@@ -23,6 +23,7 @@ const groups = (admin: boolean) => [
     { href: "/console/admin/pricing", label: "Pricing & Freight", icon: Settings2 },
     { href: "/console/admin/users", label: "Users", icon: UserCog },
     { href: "/console/admin/agents", label: "AI Control Center", icon: Bot },
+    { href: "/console/admin/email-operations", label: "Email Operations", icon: Mail },
   ] }] : []),
 ];
 
@@ -44,7 +45,7 @@ export default function Sidebar({ user }: { user: User }) {
           </button>
         </div>
       </div>
-      <nav data-testid="console-sidebar-navigation" aria-label="Console" className={`${mobileOpen ? "block" : "hidden"} max-h-[calc(100dvh-4rem)] space-y-5 overflow-y-auto overscroll-contain px-3 pb-3 lg:block lg:min-h-0 lg:flex-1 lg:px-3 lg:pb-3 lg:pt-5`}>
+      <nav data-testid="console-sidebar-navigation" aria-label="Console" className={`${mobileOpen ? "block" : "hidden"} absolute left-0 top-full w-full max-h-[calc(100dvh-4rem)] space-y-5 overflow-y-auto overscroll-contain bg-paper px-3 pb-3 lg:static lg:block lg:min-h-0 lg:flex-1 lg:px-3 lg:pb-3 lg:pt-5`}>
         {sections.map((g, i) => (
           <div key={i}>
             {g.title && <p className="label-mono mb-1.5 px-2 text-[11px] text-stone">{g.title}</p>}
@@ -64,13 +65,13 @@ export default function Sidebar({ user }: { user: User }) {
             </ul>
           </div>
         ))}
+      {mobileOpen && <div className="border-t border-line px-5 py-3 lg:hidden"><p className="label-mono text-[10px] text-stone">{user.initials} · {user.role}</p><form action="/api/console/logout" method="post"><button className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-sm text-sm text-stone hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"><LogOut className="size-4" />Sign out</button></form></div>}
       </nav>
       <div className="hidden shrink-0 border-t border-line px-5 py-4 lg:block">
         <p className="truncate text-sm font-medium">{user.name}</p>
         <p className="label-mono mt-0.5 text-[10px] text-stone">{user.role} · {user.initials}</p>
         <form action="/api/console/logout" method="post"><button className="mt-3 inline-flex items-center gap-1.5 rounded-sm text-sm text-stone hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"><LogOut className="size-3.5" />Sign out</button></form>
       </div>
-      {mobileOpen && <div className="border-t border-line px-5 py-3 lg:hidden"><p className="label-mono text-[10px] text-stone">{user.initials} · {user.role}</p><form action="/api/console/logout" method="post"><button className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-sm text-sm text-stone hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"><LogOut className="size-4" />Sign out</button></form></div>}
     </aside>
   );
 }

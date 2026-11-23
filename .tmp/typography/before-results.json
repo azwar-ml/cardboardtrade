@@ -1,0 +1,228 @@
+{
+  "phase": "before",
+  "checks": [
+    {
+      "name": "Public website typography",
+      "status": "PASS"
+    },
+    {
+      "name": "AI Control Center typography and categories",
+      "status": "PASS"
+    },
+    {
+      "name": "Desktop and mobile Control Center readability",
+      "status": "PASS"
+    },
+    {
+      "name": "Login typography without authentication changes",
+      "status": "PASS"
+    }
+  ],
+  "pages": [
+    {
+      "name": "Public website",
+      "url": "/",
+      "body": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "400",
+        "size": "16px",
+        "line_height": "24px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "heading": {
+        "family": "\"Inter Tight\", \"Arial Narrow\", ui-sans-serif, system-ui",
+        "weight": "500",
+        "size": "115.2px",
+        "line_height": "105.984px",
+        "tracking": "-4.032px",
+        "stretch": "100%",
+        "transform": "matrix(1, 0, 0, 1, 0, 9.12267)"
+      },
+      "section": {
+        "family": "\"Inter Tight\", \"Arial Narrow\", ui-sans-serif, system-ui",
+        "weight": "500",
+        "size": "57.6px",
+        "line_height": "58.752px",
+        "tracking": "-2.016px",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "button": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "500",
+        "size": "15.2px",
+        "line_height": "22.8px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "navigation": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "400",
+        "size": "14px",
+        "line_height": "21px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "overflow": false,
+      "heading_fonts": [
+        {
+          "familyName": "Arial Narrow",
+          "postScriptName": "ArialNarrow",
+          "isCustomFont": false,
+          "glyphCount": 34
+        }
+      ],
+      "body_fonts": [
+        {
+          "familyName": "Courier New",
+          "postScriptName": "CourierNewPSMT",
+          "isCustomFont": false,
+          "glyphCount": 41
+        }
+      ]
+    },
+    {
+      "name": "AI Control Center",
+      "url": "/console/admin/agents",
+      "body": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "400",
+        "size": "16px",
+        "line_height": "24px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "heading": {
+        "family": "\"Inter Tight\", \"Arial Narrow\", ui-sans-serif, system-ui",
+        "weight": "500",
+        "size": "32px",
+        "line_height": "40px",
+        "tracking": "-1.12px",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "section": {
+        "family": "\"Inter Tight\", \"Arial Narrow\", ui-sans-serif, system-ui",
+        "weight": "500",
+        "size": "18px",
+        "line_height": "28px",
+        "tracking": "-0.63px",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "button": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "400",
+        "size": "16px",
+        "line_height": "24px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "navigation": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "400",
+        "size": "14px",
+        "line_height": "20px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "overflow": false,
+      "heading_fonts": [
+        {
+          "familyName": "Arial Narrow",
+          "postScriptName": "ArialNarrow",
+          "isCustomFont": false,
+          "glyphCount": 17
+        }
+      ],
+      "body_fonts": [
+        {
+          "familyName": "Arial",
+          "postScriptName": "ArialMT",
+          "isCustomFont": false,
+          "glyphCount": 64
+        }
+      ]
+    },
+    {
+      "name": "Mobile Control Center",
+      "url": "/console/admin/agents",
+      "body": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "400",
+        "size": "16px",
+        "line_height": "24px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "heading": {
+        "family": "\"Inter Tight\", \"Arial Narrow\", ui-sans-serif, system-ui",
+        "weight": "500",
+        "size": "32px",
+        "line_height": "40px",
+        "tracking": "-1.12px",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "section": {
+        "family": "\"Inter Tight\", \"Arial Narrow\", ui-sans-serif, system-ui",
+        "weight": "500",
+        "size": "18px",
+        "line_height": "28px",
+        "tracking": "-0.63px",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "button": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "400",
+        "size": "16px",
+        "line_height": "24px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "navigation": {
+        "family": "Inter, Arial, ui-sans-serif, system-ui",
+        "weight": "400",
+        "size": "14px",
+        "line_height": "20px",
+        "tracking": "normal",
+        "stretch": "100%",
+        "transform": "none"
+      },
+      "overflow": false,
+      "heading_fonts": [
+        {
+          "familyName": "Arial Narrow",
+          "postScriptName": "ArialNarrow",
+          "isCustomFont": false,
+          "glyphCount": 17
+        }
+      ],
+      "body_fonts": [
+        {
+          "familyName": "Arial",
+          "postScriptName": "ArialMT",
+          "isCustomFont": false,
+          "glyphCount": 63
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "font_requests": [],
+  "login_style": {
+    "family": "\"Inter Tight\", \"Arial Narrow\", ui-sans-serif, system-ui",
+    "weight": "500",
+    "overflow": false
+  }
+}

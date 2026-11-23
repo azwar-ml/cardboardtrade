@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db, json } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { saveLegacy } from "@/lib/trade/legacy-actions";
 import { LINES } from "@/lib/trade/catalog";
 import { lanes } from "@/lib/trade/pricing";
 import { PageHead, Panel, Pill, Td, Th, statusTone } from "@/components/console/ui";
@@ -10,24 +11,20 @@ export const metadata = { title: "Buyers" };
 
 async function addBuyer(fd: FormData) {
   "use server";
-  const user = await requireUser();
-  const g = (k: string) => String(fd.get(k) ?? "").trim();
-  if (!g("name") || !g("contact") || !g("email")) return;
-  const d = db();
-  const id = d.transaction(() => {
-    const port = d.prepare("SELECT country FROM freight_lanes WHERE code = ?").get(g("port")) as { country: string } | undefined;
-    const r = d.prepare("INSERT INTO buyers(name,country,city,port_code,industry,interests,choice_pref,min_order_pcs,incoterm,language,am_user_id,status,is_demo) VALUES (?,?,?,?,?,?,?,?,?,?,?,'active',0)")
-      .run(g("name"), port?.country ?? "", g("city") || null, g("port") || null, g("industry") || null, JSON.stringify(fd.getAll("interests").map(String)), g("choice") || "mixed", Number(g("min")) || null, g("incoterm") || "CFR", g("lang") || "EN", user.id);
-    d.prepare("INSERT INTO contacts(buyer_id,name,title,email,language,register) VALUES (?,?,?,?,?,?)").run(r.lastInsertRowid, g("contact"), g("title") || null, g("email"), g("lang") || "EN", g("register") || "Formal");
-    return Number(r.lastInsertRowid);
-  })();
-  redirect(`/console/buyers/${id}`);
+  await requireUser("admin");
+  const field = (name: string) => String(fd.get(name) ?? "").trim() || null;
+  const error = await saveLegacy("buyers", {name:field("name"),city:field("city"),port_code:field("port"),industry:field("industry"),
+    interests:fd.getAll("interests").map(String),choice_pref:field("choice") || "mixed",
+    min_order_pcs:field("min"),incoterm:field("incoterm") || "CFR",
+    contact:{name:field("contact"),title:field("title"),email:field("email"),
+      language:field("lang") || "EN",register:field("register") || "Formal"}});
+  redirect(`/console/buyers?${error ? "add=1&saveError=" + encodeURIComponent(error) : "saved=1"}`);
 }
 
 type B = { id: number; name: string; country: string; city: string | null; port: string | null; industry: string | null; interests: string; choice_pref: string; status: string; is_demo: number; am: string | null; contacts: number; bounced: number; events: number; last_sent: string | null };
 
-export default async function Buyers({ searchParams }: { searchParams: Promise<{ q?: string; line?: string; add?: string }> }) {
-  await requireUser();
+export default async function Buyers({ searchParams }: { searchParams: Promise<{ q?: string; line?: string; add?: string; saveError?: string; saved?: string }> }) {
+  const user = await requireUser();
   const f = await searchParams;
   let rows = db().prepare(`SELECT b.*, fl.port, u.initials am, (SELECT count(*) FROM contacts c WHERE c.buyer_id=b.id) contacts, (SELECT count(*) FROM contacts c WHERE c.buyer_id=b.id AND c.bounce!='none') bounced,
     (SELECT count(*) FROM buyer_events e WHERE e.buyer_id=b.id) events, (SELECT max(sent_at) FROM sendout_messages m WHERE m.buyer_id=b.id AND m.status IN ('sent','outbox','replied')) last_sent
@@ -36,8 +33,9 @@ export default async function Buyers({ searchParams }: { searchParams: Promise<{
   if (f.line) rows = rows.filter((r) => json<string[]>(r.interests, []).includes(f.line!));
   return (
     <>
-      <PageHead title="Buyers" sub={`${rows.length} buyer companies. Demo buyers are fictional and use example.com addresses.`}><Link href="?add=1" className="btn btn-ink !h-10">Add buyer</Link></PageHead>
-      {f.add && (
+      {f.saveError && <p role="alert">{f.saveError}</p>}{f.saved && <p role="status">Record added.</p>}
+      <PageHead title="Buyers" sub={`${rows.length} buyer companies. Demo buyers are fictional and use example.com addresses.`}>{user.role === "admin" && <Link href="?add=1" className="btn btn-ink !h-10">Add buyer</Link>}</PageHead>
+      {f.add && user.role === "admin" && (
         <Panel className="mb-4 p-5">
           <form action={addBuyer} className="grid gap-3 md:grid-cols-4">
             <div className="md:col-span-2"><label className="field-label">Company</label><input name="name" required className="field" /></div>

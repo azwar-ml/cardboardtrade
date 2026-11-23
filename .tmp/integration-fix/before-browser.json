@@ -1,0 +1,16 @@
+{
+  "mode": "before",
+  "checks": [
+    {
+      "name": "Old main build serves Demo preview: supplier-catalog",
+      "status": "PASS"
+    },
+    {
+      "name": "Old main build serves Demo preview: supplier-stock",
+      "status": "PASS"
+    }
+  ],
+  "errors": [],
+  "database": "D:\\cardboard-package\\Cardboard\\cardboard-trade\\frontend\\data\\trade.db",
+  "read_only": true
+}

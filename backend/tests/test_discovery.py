@@ -153,7 +153,8 @@ def test_no_config_and_empty_search(database, monkeypatch):
     asyncio.run(workflow.run_job(id))
     with storage.connection() as conn:
         assert conn.execute('SELECT count(*) FROM discovery_leads').fetchone()[0] == 0
-        assert conn.execute('SELECT skipped FROM discovery_jobs WHERE id=?', (id,)).fetchone()[0] == 1
+        assert conn.execute('SELECT skipped FROM discovery_jobs WHERE id=?', (id,)).fetchone()[0] == 0
+        assert conn.execute("SELECT 1 FROM discovery_activity WHERE job_id=? AND action LIKE 'No permitted search results%'", (id,)).fetchone()
 
 
 def test_manual_trigger_and_overlap(database):
@@ -285,8 +286,8 @@ def test_automatic_search_graph_query_provenance_persistence_and_repeat(database
     client = TestClient(app)
     client.cookies.set('cp_session', 'admin-token')
     with patch.object(workflow, 'permitted_page', side_effect=page):
-        first = client.post('/api/v1/discovery/jobs', json={'mode': 'automatic', 'product': 'corrugated', 'city': 'Lahore', 'keywords': 'manufactures'})
-        second = client.post('/api/v1/discovery/jobs', json={'mode': 'automatic', 'product': 'corrugated', 'city': 'Lahore'})
+        first = client.post('/api/v1/discovery/jobs', json={'mode': 'automatic', 'external_search_confirmed': True, 'product': 'corrugated', 'city': 'Lahore', 'keywords': 'manufactures'})
+        second = client.post('/api/v1/discovery/jobs', json={'mode': 'automatic', 'external_search_confirmed': True, 'product': 'corrugated', 'city': 'Lahore'})
     assert first.status_code == second.status_code == 202
     assert requests[1].url.params['api_key'] == 'isolated-fake-search-token'
     assert requests[1].url.params['q'] == 'Pakistan packaging manufacturer corrugated Lahore manufactures'

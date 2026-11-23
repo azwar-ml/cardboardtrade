@@ -30,6 +30,11 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
         <Link href="/console/uploads/new" className="btn btn-ink !h-10">Upload a list</Link>
       </PageHead>
 
+      {rows.some(r => r.price_source === "demo-model") && <Panel className="mb-4 p-4">
+        <h2 className="font-semibold">Generated inventory data</h2>
+        <p className="mt-2 text-sm text-stone">This view includes generated stock quantities and model prices, labelled demo. These records do not confirm supplier availability. Replace them with a supplier-provided list before operational use.</p>
+        <Link className="mt-2 inline-block text-sm text-accent underline" href="/console/uploads/new">Upload a supplier-provided list</Link>
+      </Panel>}
       <Panel className="mb-4 p-3">
         <form className="flex flex-wrap items-center gap-2">
           <input name="q" defaultValue={f.q} placeholder="Search ref, SKU, vendor, description…" className="field !min-h-[38px] !w-64 !py-1.5 text-sm" />

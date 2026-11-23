@@ -1,0 +1,9 @@
+﻿# External providers
+
+- **SerpApi** uses SERPAPI_API_KEY. Review DISCOVERY_SEARCH_PROVIDER, DISCOVERY_MONTHLY_SEARCH_LIMIT and DISCOVERY_RESERVED_SEARCHES before running a query. Inspect recorded usage and account status. Treat timeouts and ambiguous provider charges as reconciliation cases.
+- **Crawlee** handles supplier public-source retrieval. Review DISCOVERY_SOURCE_POLICY, DISCOVERY_ALLOWED_DOMAINS, DISCOVERY_SEED_URLS and DISCOVERY_MAX_PAGES. Preserve public-address and robots safeguards. For local acceptance use recorded evidence or isolated transports.
+- **Gemini** uses GEMINI_API_KEY_1, GEMINI_API_KEY_2, GEMINI_API_KEY_3, GEMINI_MODEL and GEMINI_API_VERSION where configured. Review QUALIFICATION_ADDITIONAL_AI_ENABLED and the workload quota settings. Buyer workloads use BUYER_DISCOVERY_AI_AUTHORIZED, BUYER_INTENT_AI_AUTHORIZED and BUYER_MATCH_AI_AUTHORIZED. Leave provider calls disabled during fixture acceptance.
+- **Resend** uses RESEND_API_KEY, STOCK_MAIL_FROM and STOCK_REPLY_TO. Verify the sending domain, publish provider-issued DNS records, and verify receiving DNS and the inbound mailbox separately as applicable. Keep STOCK_EMAIL_MODE in mock mode for local acceptance. Production readiness also depends on STOCK_ENVIRONMENT, STOCK_RESEND_DOMAIN_VERIFIED and STOCK_LIVE_SEND_AUTHORIZATION.
+- **Webhooks** use the FastAPI stock-hooks Resend endpoint with the exact raw signed body. Keep STOCK_INBOUND_AUTHORIZED off until the webhook works against a controlled environment. Store STOCK_WEBHOOK_SECRET server-side. Review STOCK_TRUSTED_AUTHSERV_ID and STOCK_REQUIRE_MALWARE_SCAN. For a failed or ambiguous send, reconcile the provider submission and signed delivery evidence before considering another attempt.
+
+Provider acceptance and signed delivery tracking are distinct events. The existing quarantined message and delivery-event row are historical records. No provider activation or external transaction was authorized for this handoff.

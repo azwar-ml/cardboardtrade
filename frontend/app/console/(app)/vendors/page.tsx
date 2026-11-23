@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db, json } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { saveLegacy } from "@/lib/trade/legacy-actions";
 import { LINES, ORIGIN_CITIES } from "@/lib/trade/catalog";
 import { PageHead, Panel, Pill, Td, Th, fmtInt, statusTone } from "@/components/console/ui";
 
@@ -9,20 +10,18 @@ export const metadata = { title: "Vendors" };
 
 async function addVendor(fd: FormData) {
   "use server";
-  await requireUser();
-  const name = String(fd.get("name") ?? "").trim();
-  if (!name) return;
-  const lines = fd.getAll("lines").map(String);
-  const code = name.replace(/[^A-Za-z]/g, "").slice(0, 5).toUpperCase() + Math.floor(Math.random() * 90 + 10);
-  const r = db().prepare("INSERT INTO vendors(code,name,city,website,email,phone,business_type,product_lines,status,notes) VALUES (?,?,?,?,?,?,?,?,'prospect',?)")
-    .run(code, name, String(fd.get("city") ?? ""), String(fd.get("website") ?? "") || null, String(fd.get("email") ?? "") || null, String(fd.get("phone") ?? "") || null, String(fd.get("type") ?? "manufacturer"), JSON.stringify(lines), String(fd.get("notes") ?? "") || null);
-  redirect(`/console/vendors/${r.lastInsertRowid}`);
+  await requireUser("admin");
+  const field = (name: string) => String(fd.get(name) ?? "").trim() || null;
+  const error = await saveLegacy("vendors", {name:field("name"),city:field("city") || "",website:field("website"),
+    email:field("email"),phone:field("phone"),business_type:field("type") || "manufacturer",
+    product_lines:fd.getAll("lines").map(String),notes:field("notes")});
+  redirect(`/console/vendors?${error ? "add=1&saveError=" + encodeURIComponent(error) : "saved=1"}`);
 }
 
 type V = { id: number; code: string; name: string; city: string; business_type: string; product_lines: string; confidence: string | null; status: string; website: string | null; am: string | null; online: number; pcs: number | null };
 
-export default async function Vendors({ searchParams }: { searchParams: Promise<{ q?: string; line?: string; status?: string; conf?: string; add?: string }> }) {
-  await requireUser();
+export default async function Vendors({ searchParams }: { searchParams: Promise<{ q?: string; line?: string; status?: string; conf?: string; add?: string; saveError?: string; saved?: string }> }) {
+  const user = await requireUser();
   const f = await searchParams;
   let rows = db().prepare(`SELECT v.id, v.code, v.name, v.city, v.business_type, v.product_lines, v.confidence, v.status, v.website, u.initials am,
     (SELECT count(*) FROM items i WHERE i.vendor_id = v.id AND i.status='online') online, (SELECT sum(qty) FROM items i WHERE i.vendor_id = v.id AND i.status='online') pcs
@@ -34,11 +33,12 @@ export default async function Vendors({ searchParams }: { searchParams: Promise<
   const sel = "field !min-h-[38px] !w-auto !py-1.5 text-sm";
   return (
     <>
+      {f.saveError && <p role="alert">{f.saveError}</p>}{f.saved && <p role="status">Record added.</p>}
       <PageHead title="Vendors" sub={`${rows.length} Pakistani packaging vendors. Contact details and product lines are from public sources — verify before quoting.`}>
-        <Link href="?add=1" className="btn btn-ink !h-10">Add vendor</Link>
+        {user.role === "admin" && <Link href="?add=1" className="btn btn-ink !h-10">Add vendor</Link>}
       </PageHead>
 
-      {f.add && (
+      {f.add && user.role === "admin" && (
         <Panel className="mb-4 p-5">
           <form action={addVendor} className="grid gap-3 md:grid-cols-4">
             <div className="md:col-span-2"><label className="field-label">Company name</label><input name="name" required className="field" /></div>

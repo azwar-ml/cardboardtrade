@@ -1,0 +1,152 @@
+Cardboard Package — AI Control Center and Supplier Discovery
+Verified 17 November 2026 (Asia/Karachi)
+
+RUNNING
+Admin: http://localhost:3000/console/admin/agents
+Agent #1: http://localhost:3000/console/admin/agents/supplier-discovery
+Backend: http://127.0.0.1:8000/health
+Shared existing database: D:\cardboard-package\Cardboard\cardboard-trade\frontend\data\trade.db
+Verified backend process: 17404; frontend process: 10752.
+The startup script checks the backend capability and database fingerprint.
+
+RESULT
+Compact overview: three metrics, Supplier (4), Buyer (4), Operations (2) tabs,
+clickable cards, dedicated authenticated pages, preserved branding/font.
+Nine other agents remain explicitly Demo dashboards with sample metrics.
+Agent #1: compact status/metrics, Run Now, collapsible Settings, supplier table,
+accessible supplier evidence dialog and separate History tab.
+Approve for qualification saves Reviewed on the discovery lead; it does not
+approve a Vendor or implement Agent #2. Dismiss/duplicate/reopen remain available.
+
+CONNECTIVITY AND AUTOMATION FIXES
+The initial sandboxed port inventory missed an existing Next.js dev listener.
+FastAPI was stopped; it is now running on 8000. The verified project dev server
+was replaced with the production frontend on 3000.
+Relative TRADE_DATA_DIR now resolves against frontend in both runtimes.
+Defaults still select the existing frontend/data/trade.db; no replacement DB.
+Proxy checks database fingerprints, recognizes outdated instances and gives
+explicit offline/mismatch messages with Retry in the interface.
+Seed scheduling is independent of Brave readiness, including when the selected
+provider is Brave but its credentials are missing. Scheduling method persists
+inside existing JSON settings; no new schema migration was introduced.
+Last successful research requires a completed job that found/rechecked a lead.
+Duplicate research refreshes timestamps and only fills missing fields on pending
+leads. It preserves existing contacts, reviewed facts and business Vendors.
+Crawlee/LangGraph, one-active-job SQLite constraint, bounded requests, robots,
+public DNS pinning, redirect/access checks and source evidence remain in use.
+
+PASS
+Production build; standalone TypeScript; ESLint; pip dependency check.
+Backend: 36 passed, including three new path/scheduling/success-history cases.
+Existing Playwright regression suite: 16 passed on fresh final QA database.
+Discovery Playwright: 7 passed on fresh final QA database.
+Recovery/evidence Playwright: 3 passed on fresh final QA database.
+Mocked-Brave browser workflow: 2 passed, including two actual timed jobs.
+Live seed background verification: 3 passed; browser closed for timed work,
+real public website, no Brave key, actual backend process restart and durable
+results/history/next execution time. QA schedule disabled after verification.
+Main server smoke: 5 passed; correct health/capabilities/database fingerprint.
+All nine Demo pages and Admin/Sales/anonymous access boundaries verified.
+Genuine extraction: https://www.cbi.com.pk/ (Corruboard Industries).
+Seller form, attachment source reference, immediate pending lead and duplicate
+handling verified using explicitly synthetic submissions in disposable QA only.
+Existing business table row counts/content hashes unchanged; SQLite integrity ok.
+All 6 project Markdown files match the pre-work SHA-256 baseline.
+Existing database backups preserved; additional pre-work SQLite snapshot saved
+at .tmp/trade-before-redesign.db. No email, calls, negotiation or vendor approval.
+
+FAIL
+No unresolved final test failures. A repeat of the regression suite on its
+previous QA database collided with fixed vendor fixture codes; the complete
+suite was then rerun successfully on a fresh database, as the suite requires.
+Sandbox subprocess restrictions required approved execution for build/browser
+workers; final build and browser runs completed successfully.
+
+NOT VERIFIED / PENDING
+Live Brave API: no real BRAVE_SEARCH_API_KEY is configured. Provider HTTP
+contract/errors/credentials/provenance were mocked; website crawling was real.
+No general internet search is represented as working without credentials.
+New runs and schedule activation in the existing live database remain blocked
+by automatic approval review. Review rejected using a real Admin session to
+run new research and enable a persistent six-hour schedule as insufficiently
+explicitly authorized; isolated QA execution was allowed and completed.
+The live database's original genuine supplier/job remains intact. Its schedule
+is still Disabled. No synthetic seller records were added to the live database.
+Proposed activation is documented in REDESIGN_ACTIVATION_PLAN.json.
+
+START COMMANDS (PowerShell, repository root; stop existing listeners first)
+npm --prefix frontend run build
+.\start-local.ps1
+
+The script starts both apps hidden, sets the same absolute TRADE_DATA_DIR,
+checks readiness/identity, and writes service output under .tmp.
+It refuses to take over occupied ports. Do not start a second backend worker
+against the same database. Leave the backend running for scheduled execution;
+browser presence is not required. Reboot/service auto-start was not configured.
+
+INDIVIDUAL COMMANDS (two terminals, repository root)
+Backend:
+$env:TRADE_DATA_DIR = 'D:\cardboard-package\Cardboard\cardboard-trade\frontend\data'
+backend\.venv\Scripts\python.exe backend\run.py
+
+Frontend:
+$env:TRADE_DATA_DIR = 'D:\cardboard-package\Cardboard\cardboard-trade\frontend\data'
+$env:AGENTS_API_URL = 'http://127.0.0.1:8000'
+Set-Location frontend
+npm start -- --hostname 127.0.0.1 --port 3000
+
+CONFIGURATION
+backend/.env now includes DISCOVERY_SEED_URLS=https://www.cbi.com.pk/
+Other configuration and the empty search key were preserved.
+DISCOVERY_SEARCH_PROVIDER=brave remains selected; missing credentials show
+Search provider not configured. Select Permitted seed websites for scheduling.
+DISCOVERY_SEED_URLS: comma-separated permitted public URLs (up to 20).
+DISCOVERY_ALLOWED_DOMAINS: optional permitted domains for allowlist policy.
+DISCOVERY_MAX_PAGES: 1–20; one concurrent guarded page request.
+DISCOVERY_SOURCE_POLICY: public or allowlist; never bypasses access restrictions.
+BRAVE_SEARCH_API_KEY: backend only; optional for general automatic search.
+DISCOVERY_SCHEDULE_SECONDS: initial default only (0 disables). SQLite Admin
+settings take precedence. Minimum saved interval is 60 seconds.
+Admin: Agent #1 > Settings > Scheduled method, interval and criteria > Save schedule.
+Choose seeds to recheck configured sources without Brave. Manual website research
+remains optional, with explicit source permission and URL validation.
+Keys added to backend/.env are detected automatically; restart for seed/domain
+environment changes. Never store provider credentials in the browser.
+
+VERIFICATION COMMANDS
+$env:PYTHONPATH = (Join-Path (Get-Location) 'backend')
+backend\.venv\Scripts\python.exe -m pytest backend/tests -q
+backend\.venv\Scripts\python.exe -m pip check
+Push-Location frontend
+npx tsc --noEmit
+npm run lint
+npm run build
+Pop-Location
+
+Browser scripts require an isolated initialized .qa- database and QA servers.
+BASE_URL and AGENTS_API_URL must point at those QA servers; TRADE_DATA_DIR must
+match them. Prepare each new regression database with:
+node frontend/scripts/prepare-disposable-qa.mjs .tmp/.qa-NEW-NAME
+Run regression-browser.mjs only once per fresh database (fixed fixture codes).
+node frontend/scripts/regression-browser.mjs
+node frontend/scripts/discovery-browser.mjs
+node frontend/scripts/discovery-integration-browser.mjs
+
+For explicit mocked-Brave testing, backend/tests/serve_automatic_qa.py requires
+--data-dir <initialized disposable .qa- directory> and --port <QA API port>.
+Set AUTOMATIC_PROVIDER_TEST_MODE=mock, then run:
+node frontend/scripts/automatic-discovery-browser.mjs
+
+Live seed/restart check (isolated initialized .qa- database only):
+backend\.venv\Scripts\python.exe backend/tests/verify_background_live.py --data-dir <QA-directory> --port 8003
+
+EVIDENCE
+.tmp/.qa-final-redesign/discovery-browser-results.json
+.tmp/.qa-final-redesign/integration-browser-results.json
+.tmp/.qa-brave-redesign/automatic-browser-results.json
+.tmp/.qa-background-redesign/background-live-results.json
+.tmp/redesign-preservation-results.json
+.tmp/redesign-markdown-results.json
+Screenshots: .tmp/redesign-preview/overview-desktop.png, overview-mobile.png,
+discovery-desktop.png, evidence.png and background-history.png.
+Screenshots use QA accounts. CBI evidence is genuine; seller fixtures are labeled QA.

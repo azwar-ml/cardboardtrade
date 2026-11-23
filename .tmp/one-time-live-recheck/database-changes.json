@@ -1,0 +1,64 @@
+{
+  "changes": {
+    "discovery_leads": {
+      "before_rows": 1,
+      "after_rows": 1,
+      "row_delta": 0
+    },
+    "discovery_jobs": {
+      "before_rows": 1,
+      "after_rows": 2,
+      "row_delta": 1
+    },
+    "discovery_sources": {
+      "before_rows": 1,
+      "after_rows": 1,
+      "row_delta": 0
+    },
+    "discovery_attempts": {
+      "before_rows": 1,
+      "after_rows": 2,
+      "row_delta": 1
+    },
+    "discovery_activity": {
+      "before_rows": 6,
+      "after_rows": 12,
+      "row_delta": 6
+    }
+  },
+  "updated_records": {
+    "discovery_leads": [
+      {
+        "id": 1,
+        "fields": {
+          "updated_at": {
+            "before": "2026-11-16T13:04:51.536Z",
+            "after": "2026-11-17T08:58:59.691Z"
+          }
+        }
+      }
+    ],
+    "discovery_sources": [
+      {
+        "id": 1,
+        "fields": {
+          "accessed_at": {
+            "before": "2026-11-16T13:04:51.536Z",
+            "after": "2026-11-17T08:58:59.690Z"
+          }
+        }
+      }
+    ]
+  },
+  "existing_business_tables_unchanged": true,
+  "changed_business_tables": [],
+  "markdown_files_unchanged": true,
+  "markdown_count": 6,
+  "existing_backups_unchanged": true,
+  "existing_backup_count": 14,
+  "snapshot_integrity": "ok",
+  "database_integrity": "ok",
+  "schedule_unchanged": true,
+  "schedule_enabled": false,
+  "new_jobs": 1
+}

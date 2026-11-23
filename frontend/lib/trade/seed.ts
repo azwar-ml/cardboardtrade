@@ -3,7 +3,7 @@ import { db, getSetting, setSetting } from "./db";
 import { ORIGINS, PORTS } from "./catalog";
 import { hashPassword } from "./password";
 import { templateWorkbook } from "./template";
-import { createUpload, publishUpload, storeFile } from "./uploads";
+import { createUpload, publishDemoUpload, storeFile } from "./uploads";
 import { DEMO_BUYERS } from "./seed/buyers";
 import { demoRows } from "./seed/inventory";
 import known from "./seed/vendors-known.json";
@@ -92,7 +92,7 @@ async function seed() {
     const rawText = `From: ${v.name}\nSubject: Stock list\n\nSir, please find our available stock below:\n\n` + rows.map((r) => `${r.description} ${r.length_mm}x${r.width_mm}x${r.height_mm}mm ${r.ply === "Board" ? "" : r.ply + " ply "}— ${Number(r.qty).toLocaleString("en-US")} pcs @ Rs ${r.price}${r.choice === "2nd" ? " (B grade)" : ""}`).join("\n") + "\n\nRegards";
     const raw = storeFile(Buffer.from(rawText, "utf8"), `${v.code}_email_as_sent.txt`, "text/plain");
     const id = await createUpload({ vendorId: v.id, raw: [raw], transformed, userId: admin, note: "Demo list generated from the vendor's published product range (model prices)." });
-    publishUpload(id, { replacePrevious: true, priceSource: "demo-model", keepVendorStatus: true });
+    publishDemoUpload(id);
   }
   setSetting("seeded", "2");
 }

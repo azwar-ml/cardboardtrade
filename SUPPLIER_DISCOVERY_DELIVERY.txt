@@ -1,0 +1,153 @@
+SUPPLIER DISCOVERY - IMPLEMENTATION AND RUN COMMANDS
+Verified 16 November 2026, Asia/Karachi
+
+Implemented
+Agent #1 runs a LangGraph workflow: search -> crawl -> extract -> validate ->
+deduplicate/store -> finish. Crawlee BasicCrawler owns the request queue and
+handler lifecycle; a custom public-DNS-pinned HTTP transport protects every
+page, robots request and redirect from private-network access. Robots access,
+crawl delays, configured source allowlists, response limits and access denials
+are enforced. There is no CAPTCHA, authentication or protection bypass.
+
+Website seller enquiries and their discovery source records commit in the same
+SQLite transaction. Original enquiries and attachment references are retained.
+Legacy selling enquiries are backfilled idempotently on startup/Admin reads.
+New web suppliers are Pending Review. Repeated research reuses leads and keeps
+source evidence, attempts and job history. Matching uses normalized company
+name, business email and website domain. Matches against vendors are potential
+duplicates for Admin review; vendor data and inventory are never updated.
+
+Admin controls reuse the existing cp_session cookie and active Admin user in
+the shared database. Both FastAPI and the Next.js proxy authorize every request.
+Admin can filter/page leads, inspect source excerpts and seller references,
+download permitted attachments, run jobs, inspect errors, review, dismiss,
+reopen, and link detected duplicates. Reviewed does not mean verified/approved.
+The other nine dashboards keep their existing fixtures and explicit Demo labels.
+
+Final checks
+PASS - Production Next.js build, TypeScript, ESLint, pip dependency check.
+PASS - 21 backend tests, 16 existing Playwright regressions, 7 discovery browser checks.
+PASS - SQLite integrity and foreign keys on the disposable QA database.
+PASS - All five original project Markdown files match their initial SHA-256 hashes.
+PASS - Genuine live extraction: Corruboard Industries, https://www.cbi.com.pk/.
+PASS - One genuine web discovery; one clearly labelled synthetic seller lead.
+PASS - Three duplicate events: one repeated crawl and two synthetic cross-source submissions.
+PASS - Two completed manual jobs; zero crawl failures in the final live demonstration.
+PASS - Original seller form, attachment download, review/reopen and source URLs.
+PASS - Scheduler configuration and scheduled dispatch tested on an isolated database.
+PASS - Restricted/private URLs, robots denial, request failures, empty results,
+       cross-source/vendor duplicates and repeated processing tested in backend tests.
+NOT VERIFIED - Live Brave API search: no credentials supplied.
+NOT VERIFIED - Long unattended scheduled operation; the running service schedule is disabled.
+NOT VERIFIED - Paid model extraction; HTML/JSON-LD extraction is deterministic and needs no AI key.
+NOT VERIFIED - Production business-data rollout; tests intentionally did not migrate it.
+
+Running demonstration
+Frontend: http://127.0.0.1:3100/console/admin/agents
+Backend:  http://127.0.0.1:8001/docs
+Isolated database: frontend/.qa-supplier-delivery/trade.db
+Isolated Admin login: admin@qa.invalid / qa-admin-pass
+Isolated Sales login: sales@qa.invalid / qa-sales-pass
+These credentials belong only to the disposable QA database.
+Screenshots: frontend/.qa-supplier-delivery/screenshots/evidence.png and seller.png
+Results: SUPPLIER_DISCOVERY_TEST_RESULTS.json
+The pre-existing service on port 8000 was left running; this implementation uses 8001.
+
+Exact run commands (PowerShell, retain the full frontend/backend project layout)
+Terminal 1 - existing environment and backend:
+  cd D:\cardboard-package\Cardboard\cardboard-trade
+  backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+  $env:TRADE_DATA_DIR='D:\cardboard-package\Cardboard\cardboard-trade\frontend\data'
+  backend\.venv\Scripts\python.exe backend\migrate_sqlite.py "$env:TRADE_DATA_DIR\trade.db"
+  $env:DISCOVERY_SEED_URLS='https://www.cbi.com.pk/'
+  $env:DISCOVERY_ALLOWED_DOMAINS='cbi.com.pk'
+  $env:DISCOVERY_SEARCH_PROVIDER='seeds'
+  $env:DISCOVERY_SCHEDULE_SECONDS='0'
+  backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8001
+
+Use a single FastAPI worker. The existing database must already exist. The
+migration creates a SQLite online backup, adds tables, and verifies old row
+counts/integrity. Starting either service also applies the additive discovery
+schema with a backup when needed. Back up and migrate production separately;
+the commands above are provided for your eventual business-data rollout.
+
+Terminal 2 - frontend:
+  cd D:\cardboard-package\Cardboard\cardboard-trade\frontend
+  $env:TRADE_DATA_DIR='D:\cardboard-package\Cardboard\cardboard-trade\frontend\data'
+  $env:AGENTS_API_URL='http://127.0.0.1:8001'
+  npm run build
+  npm run start -- --hostname 127.0.0.1 --port 3100
+
+For the retained QA demonstration, replace TRADE_DATA_DIR in both terminals with:
+  D:\cardboard-package\Cardboard\cardboard-trade\frontend\.qa-supplier-delivery
+Do not rerun fixture-creating browser tests on this already-used directory.
+prepare-disposable-qa.mjs refuses to overwrite an existing QA database.
+
+Configuration
+- TRADE_DATA_DIR must be the SAME absolute directory in both services.
+- AGENTS_API_URL is server-only; the browser calls the authenticated Next.js proxy.
+- DISCOVERY_SEED_URLS: comma-separated operator-permitted public URLs.
+- DISCOVERY_ALLOWED_DOMAINS: comma-separated additional permitted result domains.
+  Seed domains are also allowed. Review source terms before configuring them.
+- DISCOVERY_SEARCH_PROVIDER: seeds (default) or brave.
+- BRAVE_SEARCH_API_KEY: needed only for Brave search; absence never generates records.
+- DISCOVERY_SCHEDULE_SECONDS: 0 disables scheduling; positive intervals are checked
+  every 30 seconds and use the configured sources. The database prevents overlapping jobs.
+- DISCOVERY_ADMIN_ORIGINS: trusted origins for direct browser-to-FastAPI mutations.
+  Next.js normally proxies same-origin Admin requests and forwards only the session cookie.
+- Credentials/seeds are not committed in an enabled configuration. See both .env.example files.
+- No real email, calling, automatic supplier approval or inventory publication was enabled.
+
+Verification commands
+  cd D:\cardboard-package\Cardboard\cardboard-trade
+  $env:PYTHONPATH='backend'
+  backend\.venv\Scripts\python.exe -m pytest backend\tests -q --basetemp .tmp\new-backend-test-run
+  backend\.venv\Scripts\python.exe -m pip check
+  cd frontend
+  npx tsc --noEmit
+  npm run lint
+  npm run build
+  node scripts\prepare-disposable-qa.mjs .qa-new-run
+  # Start both services against that new QA directory; open /console/login once
+  # to initialize the existing frontend schema, then start/restart FastAPI.
+  $env:TRADE_DATA_DIR='D:\cardboard-package\Cardboard\cardboard-trade\frontend\.qa-new-run'
+  $env:AGENTS_API_URL='http://127.0.0.1:8001'
+  npm run qa:browser
+  npm run qa:discovery
+
+Dependency/reference review
+- Crawlee 0.6.12: Apache-2.0, Python >=3.9; pinned to fit the existing Python 3.9 venv.
+  https://github.com/apify/crawlee-python/tree/v0.6.12
+  https://crawlee.dev/python/api/class/BasicCrawler
+- LangGraph 0.6.11: MIT; Python-3.9-compatible release. Workflow history uses plain
+  SQLite JSON. No checkpoint deserialization or external LangSmith tracing is configured.
+  https://github.com/langchain-ai/langgraph
+  https://docs.langchain.com/oss/python/langgraph/workflows-agents
+- Pydantic <2.12 and browserforge 1.2.3 are compatibility pins verified by imports,
+  workflow execution and pip check in backend/.venv.
+- Crawl4AI reviewed (Apache-2.0); not installed because ordinary HTML extraction sufficed.
+  https://github.com/unclecode/crawl4ai
+- Procurement reference reviewed (MIT). Its search/extract routers currently load
+  sample JSON. Only the separate search/extract-stage pattern was adapted; no
+  sample supplier data or application structure was copied.
+  https://github.com/hanif716/autonomous-procurement-agent/blob/main/backend/app/routers/search.py
+  https://github.com/hanif716/autonomous-procurement-agent/blob/main/backend/app/routers/extract.py
+
+Modified/added code
+- backend/agents/supplier_discovery/: schema, storage/provenance, guarded transport,
+  extraction, LangGraph workflow/scheduler, Admin API.
+- backend/main.py, migrate_sqlite.py, requirements*.txt, .env.example, tests/test_discovery.py.
+- frontend/lib/trade/db.ts and discovery.ts: backed-up additive schema and seller linkage.
+- frontend/app/api/request/route.ts: atomic original-enquiry/discovery transaction.
+- frontend/app/api/console/discovery/[...path]/route.ts: authenticated backend proxy.
+- frontend/components/console/SupplierDiscovery.tsx and existing Admin agents page:
+  live metrics, sources, review controls and job history; nine demos preserved.
+- frontend/.env.example, package.json and two browser verification scripts.
+- .gitignore: exclude disposable QA data and Python caches.
+
+Environment clarification
+All delivered application and verification commands use the original backend/.venv.
+An unused backend/.venv-discovery directory was created before the instruction to
+use only the existing venv. It is ignored and not used. It was retained because
+removing it would delete dependency Markdown files; original project Markdown
+files were neither edited nor deleted.

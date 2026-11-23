@@ -16,7 +16,7 @@ from agents.supplier_catalog_intake.parsers import check_file
 from .models import Strict,Settings,Enquiry,Incoming,Extracted
 from .storage import connection,settings,required,decoded,dump,now,audit,folder
 from .domain import eligibility,inventory,sync_watch,freshness,email,timestamp,iso
-from . import communications,workflow,mail,ai,extraction
+from . import communications,workflow,mail,ai,extraction,attachments
 
 
 class SafeRoute(APIRoute):
@@ -50,12 +50,23 @@ def options():
 
 
 @router.get('/summary')
-def summary():
+def summary(request: Request):
     with connection() as conn:
-        sync_watch(conn)
-        states={r[0]:r[1] for r in conn.execute('SELECT freshness,count(*) FROM stock_inventory_freshness GROUP BY freshness')}
+        states={r[0]:r[1] for r in conn.execute("""SELECT f.freshness,count(*)
+            FROM stock_inventory_freshness f JOIN stock_watch w ON w.id=f.watch_id
+            JOIN stock_messages m ON m.id=w.source_message_id
+            WHERE w.last_confirmed_at IS NOT NULL AND m.direction='incoming' AND m.simulated=0
+              AND m.request_id IS NOT NULL AND m.status<>'Quarantined' GROUP BY f.freshness""")}
+        contacts, provider_ready = workflow.cycle_scope(conn)
+        config = settings(conn)
+        task = getattr(request.app.state,'stock_task',None)
+        worker_running = task is not None and not task.done()
+        last=conn.execute("SELECT created_at FROM stock_audit WHERE action='Monitoring cycle completed' ORDER BY id DESC LIMIT 1").fetchone()
+        latest=conn.execute("SELECT action FROM stock_audit WHERE action IN ('Monitoring cycle completed','Monitoring cycle failed') ORDER BY id DESC LIMIT 1").fetchone()
         counts={
-         'monitored_suppliers':conn.execute('SELECT count(*) FROM stock_policies WHERE enabled=1').fetchone()[0],
+         'monitored_suppliers':len(contacts),
+         'active_requests':conn.execute("SELECT count(*) FROM stock_requests WHERE status NOT IN ('Closed','Completed','Cancelled','Declined')").fetchone()[0],
+         'received_replies':conn.execute("SELECT count(*) FROM stock_messages WHERE direction='incoming' AND simulated=0 AND request_id IS NOT NULL AND status<>'Quarantined'").fetchone()[0],
          'fresh':states.get('Fresh',0),'stale':states.get('Stale',0)+states.get('Expired',0),
          'pending_enquiries':conn.execute("SELECT count(*) FROM stock_messages WHERE direction='outgoing' AND status='Draft'").fetchone()[0],
          'awaiting_replies':conn.execute("SELECT count(*) FROM stock_requests WHERE status='Awaiting Reply'").fetchone()[0],
@@ -64,10 +75,77 @@ def summary():
          'pending_changes':conn.execute("SELECT count(*) FROM stock_proposals WHERE status='Pending'").fetchone()[0],
          'approved_updates':conn.execute("SELECT count(*) FROM stock_proposals WHERE status='Approved' AND reviewed_at>=datetime('now','-30 days')").fetchone()[0],
          'failed_jobs':conn.execute("SELECT count(*) FROM stock_jobs WHERE status='Failed'").fetchone()[0]}
+        counts.update({
+         'incoming_emails':conn.execute("SELECT count(*) FROM stock_messages WHERE direction='incoming'").fetchone()[0],
+         'outgoing_emails':conn.execute("SELECT count(*) FROM stock_messages WHERE direction='outgoing'").fetchone()[0],
+         'quarantined':conn.execute("SELECT count(*) FROM stock_messages WHERE status='Quarantined'").fetchone()[0],
+         'delivered':conn.execute("SELECT count(*) FROM stock_messages WHERE status='Delivered'").fetchone()[0],
+         'sending_pending':conn.execute("SELECT count(*) FROM stock_messages WHERE status IN ('Dispatching','Approved')").fetchone()[0],
+         'failed':conn.execute("SELECT count(*) FROM stock_messages WHERE status IN ('Delivery Failed','Failed')").fetchone()[0],
+         'bounced':conn.execute("SELECT count(*) FROM stock_messages WHERE status='Bounced'").fetchone()[0],
+         'supplier_linked':conn.execute("SELECT count(*) FROM stock_messages WHERE vendor_id IS NOT NULL").fetchone()[0],
+         'buyer_linked':0})
         activity=[decoded(r) for r in conn.execute('SELECT * FROM stock_audit ORDER BY id DESC LIMIT 10')]
+        for entry in activity:
+            detail=json.loads(entry['detail'])
+            if entry['action']=='Authenticated inbound' and detail.get('status')=='Quarantined':
+                entry['action']='Inbound email quarantined'
+                entry['reason']=detail.get('correlation')
         active=conn.execute("SELECT count(*) FROM stock_jobs WHERE status IN ('Queued','Processing')").fetchone()[0]
+        if config.paused:status='Monitoring Paused'
+        elif not contacts:status='Setup Required'
+        elif not provider_ready:status='Provider Unavailable'
+        elif workflow.cycle_lock.locked() or (active and worker_running):status='Processing'
+        elif counts['failed_jobs'] or (latest and latest[0]=='Monitoring cycle failed'):status='Attention Required'
+        elif not worker_running:status='Monitoring Paused'
+        else:status='Monitoring Active'
         return {'counts':counts,'freshness':states,'activity':activity,'active':active,'email':mail.config(),'ai':ai.configuration(),
-                'settings':settings(conn).model_dump(mode='json'),'status':'Paused' if settings(conn).paused else 'Processing' if active else 'Ready'}
+                'settings':config.model_dump(mode='json'),'status':status,
+                'monitoring':{'worker_running':worker_running,'provider_ready':provider_ready,
+                              'last_cycle_at':last[0] if last else None,
+                              'next_cycle_at':workflow.next_cycle_at if worker_running and not config.paused and contacts and provider_ready else None}}
+
+
+def quarantine_reason(conn,message_id:int):
+    row=conn.execute("SELECT detail FROM stock_audit WHERE message_id=? AND action='Authenticated inbound' ORDER BY id DESC LIMIT 1",(message_id,)).fetchone()
+    if not row:return None
+    try:
+        detail=json.loads(row['detail'])
+        return (detail.get('reason') or detail.get('correlation')) if detail.get('status')=='Quarantined' else None
+    except (TypeError,ValueError):
+        return None
+
+
+@router.get('/email-overview')
+def email_overview():
+    """Read mailbox totals and quarantine metadata from one SQLite snapshot."""
+    with connection() as conn:
+        conn.execute('BEGIN')
+        counts=dict(conn.execute("""SELECT
+            count(*) FILTER (WHERE direction='incoming') AS incoming_emails,
+            count(*) FILTER (WHERE direction='outgoing') AS outgoing_emails,
+            count(*) FILTER (WHERE status='Delivered') AS delivered,
+            count(*) FILTER (WHERE status='Quarantined') AS quarantined,
+            count(*) FILTER (WHERE status IN ('Delivery Failed','Failed','Bounced','Dispatch Uncertain')) AS failed_or_bounced
+            FROM stock_messages""").fetchone())
+        general=dict(conn.execute("""WITH outcomes AS (
+            SELECT a.status,s.provider_id,
+                EXISTS(SELECT 1 FROM stock_delivery_events e WHERE e.provider_id=s.provider_id
+                    AND e.kind='email.delivered') AS delivered,
+                EXISTS(SELECT 1 FROM stock_delivery_events e WHERE e.provider_id=s.provider_id
+                    AND e.kind IN ('email.failed','email.bounced','email.suppressed','email.complained')) AS failed
+            FROM email_send_attempts s JOIN email_approvals a ON a.id=s.approval_id
+        ) SELECT count(provider_id) AS outgoing_emails,
+                 count(*) FILTER (WHERE delivered AND NOT failed) AS delivered,
+                 count(*) FILTER (WHERE failed OR status IN ('Failed','Submission Outcome Unknown')) AS failed_or_bounced
+          FROM outcomes""").fetchone())
+        for key,value in general.items():
+            counts[key]+=value
+        rows=[dict(row) for row in conn.execute("""SELECT id,subject,sender,status,created_at
+            FROM stock_messages WHERE status='Quarantined' ORDER BY id DESC LIMIT 20""")]
+        for row in rows:
+            row['quarantine_reason']=quarantine_reason(conn,row['id'])
+        return {'counts':counts,'rows':rows,'email':mail.config()}
 
 
 @router.get('/suppliers')
@@ -106,6 +184,9 @@ def policy(vendor_id:int,body:Policy,user=Depends(admin)):
         previous=conn.execute('SELECT * FROM stock_policies WHERE vendor_id=?',(vendor_id,)).fetchone()
         if conn.execute("SELECT 1 FROM stock_messages WHERE vendor_id=? AND status='Dispatching'",(vendor_id,)).fetchone():raise ValueError('Dispatch is in flight; wait for reconciliation before changing the monitoring policy')
         if previous and previous['opted_out'] and not body.opted_out:raise ValueError('Supplier opt-out cannot be cleared through monitoring settings; documented re-consent is required')
+        if body.enabled and not body.opted_out and not body.excluded:
+            from agents.operations.api import enforce_configuration
+            enforce_configuration(conn, 'stock-supplier:'+str(vendor_id), user['id'], previous, body.model_dump(mode='json'))
         conn.execute('INSERT INTO stock_policies VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(vendor_id) DO UPDATE SET enabled=excluded.enabled,excluded=excluded.excluded,opted_out=excluded.opted_out,fresh_days=excluded.fresh_days,contact_days=excluded.contact_days,template=excluded.template,updated_at=excluded.updated_at',
                      (vendor_id,int(body.enabled),int(body.excluded),int(body.opted_out),body.fresh_days,body.contact_days,body.template,now()))
         if body.opted_out or body.excluded:
@@ -237,14 +318,14 @@ def draft_review(message_id:int,body:DraftAction,user=Depends(admin)):
 
 
 @router.get('/messages')
-def messages(q:str='',status:str='',page:int=Query(1,ge=1)):
+def messages(q:str='',status:str='',page:int=Query(1,ge=1),direction:Optional[Literal['incoming','outgoing']]=None):
     with connection() as conn:
-        where=" WHERE (m.subject LIKE ? OR m.sender LIKE ?) AND (?='' OR m.status=?)"
-        args=['%'+q[:100]+'%']*2+[status,status]
+        where=" WHERE (m.subject LIKE ? OR m.sender LIKE ?) AND (?='' OR m.status=?) AND (? IS NULL OR m.direction=?)"
+        args=['%'+q[:100]+'%']*2+[status,status,direction,direction]
         rows=conn.execute('SELECT m.*,v.name supplier FROM stock_messages m LEFT JOIN vendors v ON v.id=m.vendor_id'+where+' ORDER BY m.id DESC LIMIT 20 OFFSET ?',args+[(page-1)*20]).fetchall()
         result=[]
         for row in rows:
-            message=decoded(row);message['attachments']=[decoded(a) for a in conn.execute('SELECT * FROM stock_attachments WHERE message_id=?',(row['id'],))];result.append(message)
+            message=decoded(row);message['quarantine_reason']=quarantine_reason(conn,row['id']);message['attachments']=[decoded(a) for a in conn.execute('SELECT * FROM stock_attachments WHERE message_id=?',(row['id'],))];result.append(message)
         total=conn.execute('SELECT count(*) FROM stock_messages m'+where,args).fetchone()[0]
     return {'rows':result,'total':total}
 
@@ -253,10 +334,13 @@ def messages(q:str='',status:str='',page:int=Query(1,ge=1)):
 def message_detail(message_id:int):
     with connection() as conn:
         message=decoded(required(conn,'stock_messages',message_id))
+        message['quarantine_reason']=quarantine_reason(conn,message_id)
         message['parsed_text']=extraction.clean_text(message['body'],message.get('html'))
         message['attachments']=[decoded(a) for a in conn.execute('SELECT * FROM stock_attachments WHERE message_id=?',(message_id,))]
         message['thread']=[decoded(m) for m in conn.execute('SELECT * FROM stock_messages WHERE request_id=? ORDER BY id',(message['request_id'],))]
         message['proposals']=[decoded(p) for p in conn.execute('SELECT * FROM stock_proposals WHERE message_id=?',(message_id,))]
+        message['processing_history']=[dict(row) for row in conn.execute(
+            'SELECT action,created_at FROM stock_audit WHERE message_id=? ORDER BY id DESC LIMIT 30',(message_id,))]
         return message
 
 
@@ -287,6 +371,8 @@ def release(message_id:int,body:Release,user=Depends(admin)):
         conn.execute("UPDATE stock_messages SET request_id=?,vendor_id=?,contact_id=?,status='Received',extraction_status='Received',version=version+1 WHERE id=?",(request['id'],request['vendor_id'],contact['id'],message_id))
         conn.execute("UPDATE stock_requests SET status='Reply Pending',reply_at=?,next_followup_at=NULL WHERE id=?",(now(),request['id']))
         conn.execute("INSERT INTO stock_jobs(message_id,status,created_at,updated_at) VALUES(?,'Received',?,?)",(message_id,now(),now()))
+        if not message['simulated'] and str(message['source_id'] or '').startswith('resend:'):
+            conn.execute('UPDATE stock_messages SET error=? WHERE id=?',(attachments.FAILURE_PREFIX+'pending; retrieve before processing',message_id))
         audit(conn,user['id'],'Quarantine manually associated',{'authentication_reference':body.authentication_reference},request['id'],message_id)
     return {'ok':True}
 
@@ -302,25 +388,16 @@ async def attachment(message_id:int,request:Request,user=Depends(admin)):
     if not isinstance(file,UploadFile):raise ValueError('Choose one XLSX/CSV/PDF attachment')
     data=await file.read(config.attachment_mb*1024*1024+1);await file.close()
     if len(data)>config.attachment_mb*1024*1024:raise HTTPException(413,'Attachment exceeds configured limit')
-    name=Path((file.filename or '').replace('\\','/')).name[:150];kind=check_file(name,data);digest=hashlib.sha256(data).hexdigest();stored=digest+'.'+kind;target=folder('attachments')/stored
-    if not target.exists():target.write_bytes(data)
-    scan='Unavailable: scanner not installed';scanner=shutil.which('clamscan')
-    if scanner:
-        try:
-            result=subprocess.run([scanner,'--no-summary',str(target)],capture_output=True,timeout=20)
-            if result.returncode==1:raise ValueError('Malware detected; attachment rejected')
-            if result.returncode!=0:raise ValueError('Malware scanner failed; attachment rejected')
-            scan='Clean'
-        except subprocess.TimeoutExpired:raise ValueError('Malware scanner timed out')
-    elif os.getenv('STOCK_REQUIRE_MALWARE_SCAN')=='true':raise ValueError('A malware scanner is required but unavailable')
+    prepared=attachments.prepare(file.filename or '',data,config.attachment_mb*1024*1024)
     with connection() as conn:
-        conn.execute('BEGIN IMMEDIATE')
-        # A retention pass may have removed an older reference while this upload
-        # was being scanned. Restore the exact already-checked bytes under lock.
-        if not target.exists():target.write_bytes(data)
-        conn.execute('INSERT OR IGNORE INTO stock_attachments(message_id,name,kind,sha256,size,stored_name,status,scan_status,created_at) VALUES(?,?,?,?,?,?,\'Stored\',?,?)',(message_id,name,kind,digest,len(data),stored,scan,now()))
-        audit(conn,user['id'],'Attachment captured',{'sha256':digest,'size':len(data),'scan':scan},message['request_id'],message_id)
-    return {'ok':True,'sha256':digest,'scan_status':scan}
+        conn.execute('BEGIN IMMEDIATE');attachments.store(conn,message_id,prepared,user['id'])
+    return {'ok':True,'sha256':prepared['sha256'],'scan_status':prepared['scan_status']}
+
+
+@router.post('/messages/{message_id}/attachments/retrieve')
+def retrieve_attachments(message_id:int,user=Depends(admin)):
+    return attachments.retrieve(message_id,user['id'])
+
 
 
 @router.get('/attachments/{attachment_id}')
@@ -333,6 +410,9 @@ def download_attachment(attachment_id:int):
 @router.post('/messages/{message_id}/process')
 def process(message_id:int,user=Depends(admin)):
     with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        message=required(conn,'stock_messages',message_id)
+        if (message.get('error') or '').startswith(attachments.FAILURE_PREFIX):raise ValueError('Resolve provider attachment retrieval before processing this reply')
         job=conn.execute('SELECT * FROM stock_jobs WHERE message_id=?',(message_id,)).fetchone()
         if not job or job['status'] not in ('Received','Failed') or job['attempts']>=3:raise ValueError('Reply is quarantined, already processed/active or has exhausted retries')
         if conn.execute('SELECT 1 FROM stock_proposals WHERE message_id=?',(message_id,)).fetchone():raise ValueError('Existing review decisions prevent reprocessing')
@@ -366,7 +446,8 @@ class ProposalReview(Strict):
 def proposal_review(proposal_id:int,body:ProposalReview,user=Depends(admin)):
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE');proposal=required(conn,'stock_proposals',proposal_id)
-        if body.action=='approve':return workflow.approve_proposal(conn,proposal_id,body.fields,user['id'],body.version,body.note,body.fx_acknowledged)
+        if body.action=='approve':
+            return workflow.approve_proposal(conn,proposal_id,body.fields,user['id'],body.version,body.note,body.fx_acknowledged)
         if proposal['status']!='Pending' or proposal['version']!=body.version:raise ValueError('Proposal changed or already reviewed')
         message=required(conn,'stock_messages',proposal['message_id']);request=required(conn,'stock_requests',message['request_id'])
         if body.action=='reject':conn.execute("UPDATE stock_proposals SET status='Rejected',reviewed_by=?,reviewed_at=?,review_note=?,version=version+1 WHERE id=?",(user['id'],now(),body.note,proposal_id))
@@ -404,9 +485,7 @@ def followup_list(page:int=Query(1,ge=1)):
 
 @router.post('/tick')
 def tick(user=Depends(admin)):
-    workflow.tick()
-    with connection() as conn:audit(conn,user['id'],'Manual monitoring cycle',{})
-    return {'ok':True}
+    return workflow.tick(user['id'])
 
 
 @router.get('/activity')
@@ -427,6 +506,11 @@ def configure(body:Settings,user=Depends(admin)):
     if body.second_followup_days<=body.first_followup_days:raise ValueError('Second follow-up must follow the first')
     if any(k not in dict(taxonomy()) or not 1<=v<=365 for k,v in body.category_days.items()):raise ValueError('Invalid existing category freshness policy')
     with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not body.paused:
+            from agents.operations.api import enforce_configuration
+            current=conn.execute('SELECT * FROM stock_settings WHERE id=1').fetchone()
+            enforce_configuration(conn, 'stock', user['id'], current, body.model_dump(mode='json'))
         conn.execute('UPDATE stock_settings SET payload=? WHERE id=1',(body.model_dump_json(),));audit(conn,user['id'],'Stock settings updated',body.model_dump(mode='json'))
     return {'ok':True}
 
@@ -450,31 +534,50 @@ def retention(user=Depends(admin)):
 
 @webhooks.post('/resend')
 async def webhook(request:Request):
-    if not mail.config()['inbound_enabled']:raise HTTPException(503,'Live inbound integration is disabled')
+    if not mail.config()['webhook_configured']:raise HTTPException(503,'Resend webhook integration is not configured')
     raw=await request.body()
     try:identifier=mail.verify_webhook(raw,request.headers)
     except ValueError:raise HTTPException(401,'Webhook authentication failed')
-    event=json.loads(raw);kind=event.get('type','');provider_id=event.get('data',{}).get('email_id','')
+    try:
+        event=json.loads(raw)
+        if not isinstance(event,dict) or not isinstance(event.get('data'),dict) or not isinstance(event.get('type'),str):raise ValueError()
+        kind=event['type'];provider_id=event['data'].get('email_id','')
+        if not isinstance(provider_id,str) or not __import__('re').fullmatch(r'[A-Za-z0-9-]{1,100}',provider_id):raise ValueError()
+    except (ValueError,TypeError):raise HTTPException(400,'Invalid Resend event payload')
     with connection() as conn:
         if conn.execute('SELECT 1 FROM stock_delivery_events WHERE id=?',(identifier,)).fetchone():return {'duplicate':True}
     if kind=='email.received':
-        payload=Incoming.model_validate(await __import__('asyncio').to_thread(mail.ResendInbound().receive,event))
+        if not mail.config()['inbound_enabled']:raise HTTPException(503,'Live inbound integration is disabled')
+        try:payload=Incoming.model_validate(await __import__('asyncio').to_thread(mail.ResendInbound().receive,event))
+        except mail.ProviderError as exc:raise HTTPException(503,str(exc))
         with connection() as conn:
             conn.execute('BEGIN IMMEDIATE');result=communications.ingest(conn,payload,None,False)
+            if result['status']=='Received' and not result['duplicate']:
+                conn.execute('UPDATE stock_messages SET error=? WHERE id=?',
+                             (attachments.FAILURE_PREFIX+'pending; retrieve before processing',result['id']))
             conn.execute('INSERT OR IGNORE INTO stock_delivery_events VALUES(?,?,?,?,?)',(identifier,provider_id,kind,now(),hashlib.sha256(raw).hexdigest()))
+        if result['status']=='Received' and not result['duplicate']:
+            result['attachments']=await __import__('asyncio').to_thread(attachments.retrieve,result['id'])
         return result
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         if not conn.execute('INSERT OR IGNORE INTO stock_delivery_events VALUES(?,?,?,?,?)',(identifier,provider_id,kind,now(),hashlib.sha256(raw).hexdigest())).rowcount:return {'duplicate':True}
-        statuses={'email.delivered':'Delivered','email.bounced':'Bounced','email.complained':'Complained','email.failed':'Delivery Failed'}
-        message=conn.execute('SELECT * FROM stock_messages WHERE provider_id=?',(provider_id,)).fetchone()
+        statuses={'email.sent':'Sent','email.delivered':'Delivered','email.delivery_delayed':'Delivery Delayed',
+                  'email.bounced':'Bounced','email.complained':'Complained','email.failed':'Delivery Failed'}
+        message=conn.execute("SELECT * FROM stock_messages WHERE provider_id=? AND direction='outgoing'",(provider_id,)).fetchone()
         if message and kind in statuses:
-            conn.execute('UPDATE stock_messages SET status=? WHERE id=?',(statuses[kind],message['id']))
-            if kind in ('email.complained','email.bounced'):
-                conn.execute('UPDATE stock_contacts SET do_not_contact=1 WHERE id=?',(message['contact_id'],))
+            failure=kind in ('email.complained','email.bounced','email.failed')
+            terminal=message['status'] in ('Bounced','Complained','Delivery Failed')
+            stale_positive=not failure and (terminal or (message['status']=='Delivered' and kind!='email.delivered'))
+            if not stale_positive:
+                status='Complained' if message['status']=='Complained' else statuses[kind]
+                conn.execute('UPDATE stock_messages SET status=?,error=? WHERE id=?',
+                             (status,'Resend reported '+kind if failure else None,message['id']))
+            if failure:
+                if kind in ('email.complained','email.bounced'):conn.execute('UPDATE stock_contacts SET do_not_contact=1 WHERE id=?',(message['contact_id'],))
                 conn.execute("UPDATE stock_requests SET status='Delivery Failed',next_followup_at=NULL WHERE id=?",(message['request_id'],))
                 conn.execute("UPDATE stock_messages SET status='Cancelled' WHERE request_id=? AND direction='outgoing' AND status IN ('Draft','Approved')",(message['request_id'],))
-            audit(conn,None,'Provider delivery event',{'type':kind},message['request_id'],message['id'])
+            audit(conn,None,'Provider delivery event',{'type':kind,'provider_id':provider_id,'event_id':identifier,'ignored_stale_status':stale_positive},message['request_id'],message['id'])
     return {'ok':True}
 
 

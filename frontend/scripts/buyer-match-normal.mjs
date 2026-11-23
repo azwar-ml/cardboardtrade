@@ -1,0 +1,25 @@
+import {chromium,expect} from 'playwright/test';
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+const db=new Database('data/trade.db',{readonly:true}),dir='../deliverables/buyer-agents/';
+const tables=['buyers','enquiries','items','vendors','catalog_jobs','catalog_rows','catalog_products','stock_watch','stock_policies','stock_messages','qualification_jobs','buyer_rfqs','buyer_intent_assessments','buyer_intent_reviews','buyer_discovery_leads','buyer_discovery_jobs','buyer_discovery_schedule','discovery_schedule','settings','sendouts'];
+const snapshot=()=>Object.fromEntries(tables.map(t=>[t,{count:db.prepare('SELECT count(*) n FROM '+t).get().n,hash:createHash('sha256').update(JSON.stringify(db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all())).digest('hex')}]));
+if(process.argv.includes('--snapshot')){fs.writeFileSync(dir+'match-normal-before.json',JSON.stringify(snapshot(),null,2));console.log('Captured normal read-only business baseline');db.close();process.exit(0);}
+const before=JSON.parse(fs.readFileSync(dir+'match-normal-before.json','utf8'));
+const session=db.prepare("SELECT s.token FROM sessions s JOIN users u ON u.id=s.user_id WHERE u.role='admin' AND u.active=1 AND s.expires_at>? ORDER BY s.expires_at DESC LIMIT 1").get(new Date().toISOString());if(!session)throw Error('Existing Admin session unavailable');
+const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000}});await context.addCookies([{name:'cp_session',value:session.token,url:'http://localhost:3000'}]);
+const blocked=[],errors=[];await context.route('**/*',r=>{if(['GET','HEAD'].includes(r.request().method())&&['localhost','127.0.0.1'].includes(new URL(r.request().url()).hostname))return r.continue();blocked.push(r.request().method()+' '+new URL(r.request().url()).pathname);return r.abort();});
+const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+try{
+ await page.goto('http://localhost:3000/console/admin/agents/buyer-matching');await expect(page.getByRole('heading',{name:'Buyer Match Assistant',exact:true})).toBeVisible();
+ for(const t of ['Overview','Buyer Requirements','Inventory Matches','Match Comparisons','Sourcing Shortlists','Pending Review','Match History','Settings']){await page.getByRole('tab',{name:t,exact:true}).click();await expect(page.getByRole('tabpanel')).toBeVisible();}
+ await expect(page.getByLabel('Admin has reviewed and acknowledges these ranking weights for internal proposals')).not.toBeChecked();
+ const summary=await (await context.request.get('http://localhost:3000/api/console/buyer-matching/summary')).json();expect(summary.inventory.code).toBe('NO_VERIFIED_INVENTORY');expect(summary.inventory.eligible).toBe(0);expect(summary.inventory.catalog_products).toBe(before.catalog_products.count);expect(summary.inventory.excluded_legacy_items).toBe(before.items.count);expect(summary.jobs_completed).toBe(0);expect(summary.provider.authorized).toBe(false);
+ await page.getByRole('button',{name:'Run Matching',exact:true}).click();await expect(page.getByRole('button',{name:'Run selected requirements',exact:true})).toBeDisabled();await page.reload();await expect(page.getByText('No verified supplier inventory is available for matching.',{exact:true})).toBeVisible();
+ await page.screenshot({path:dir+'match-normal-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:dir+'match-normal-mobile.png',fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await page.setViewportSize({width:1440,height:1000});
+ await page.getByRole('link',{name:/All agents/}).click();await expect(page.getByRole('tab',{name:'Buyer (4)',exact:true})).toHaveAttribute('aria-selected','true');await expect(page.getByTestId('agent-card').filter({hasText:'Buyer Match Assistant'})).not.toContainText('Demo');await expect(page.getByTestId('agent-card')).toHaveCount(4);
+ const discovery=await (await context.request.get('http://localhost:3000/api/console/buyer-discovery/summary')).json();expect(discovery.provider.usage.used).toBe(8);expect(discovery.live_enabled).toBe(false);expect(discovery.schedule.enabled).toBe(0);
+ expect(snapshot()).toEqual(before);expect(errors).toEqual([]);expect(blocked).toEqual([]);expect(db.prepare('SELECT count(*) n FROM buyer_match_jobs').get().n).toBe(0);expect(db.prepare('SELECT count(*) n FROM buyer_match_requirements').get().n).toBe(0);
+ fs.writeFileSync(dir+'match-normal-browser.json',JSON.stringify({summary,business_hashes_unchanged:true,discovery:{usage:discovery.provider.usage,schedule:discovery.schedule.enabled,live:discovery.live_enabled},supplier_schedule:db.prepare('SELECT * FROM discovery_schedule').all(),errors,blocked,mutations:0,desktop:true,mobile:true,buyer_back:true},null,2));console.log('PASS normal Match eight sections, genuine inventory exclusion, accurate zero metrics, provider gates, desktop/mobile and protected database hashes');
+}finally{db.close();await browser.close();}

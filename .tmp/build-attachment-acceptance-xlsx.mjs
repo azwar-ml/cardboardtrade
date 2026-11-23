@@ -1,0 +1,21 @@
+import fs from "node:fs/promises";
+import {pathToFileURL} from "node:url";
+import {join} from "node:path";
+import assert from "node:assert/strict";
+
+const modulePath = join(process.env.USERPROFILE, ".cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/@oai/artifact-tool/dist/artifact_tool.mjs");
+const {Workbook, SpreadsheetFile} = await import(pathToFileURL(modulePath).href);
+const workbook = Workbook.create();
+const sheet = workbook.worksheets.add("Attachment Test");
+sheet.showGridLines = false;
+sheet.getRange("A1:C2").values = [["Product", "Sample SKU", "Quantity"], ["Sample carton", "ATTACHMENT-TEST", 5]];
+sheet.getRange("A1:C1").format = {fill:"#234155",font:{bold:true,color:"#FFFFFF"}};
+sheet.getRange("A:A").format.columnWidth = 20;
+sheet.getRange("B:B").format.columnWidth = 24;
+sheet.getRange("C:C").format.columnWidth = 12;
+workbook.recalculate();
+assert.deepEqual(sheet.getRange("A2:C2").values,[["Sample carton","ATTACHMENT-TEST",5]]);
+const preview = await workbook.render({sheetName:"Attachment Test",range:"A1:C2",format:"png"});
+await fs.writeFile(new URL("attachment-test-xlsx-preview.png",import.meta.url),new Uint8Array(await preview.arrayBuffer()));
+const output = await SpreadsheetFile.exportXlsx(workbook);
+await output.save(".tmp/Cardboard Attachment Test.xlsx");

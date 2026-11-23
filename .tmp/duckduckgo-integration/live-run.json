@@ -1,0 +1,1047 @@
+{
+  "job_id": 4,
+  "search_origin": "Genuine saved DuckDuckGo organic results; zero additional search requests/credits for demonstration",
+  "job": {
+    "id": 4,
+    "trigger_type": "Manual",
+    "actor": "admin@cardboardpackage.com",
+    "status": "Completed",
+    "stage": "Finished",
+    "filters": {
+      "product": "packaging",
+      "city": "",
+      "keywords": "",
+      "seed_urls": [],
+      "source_permission_confirmed": false,
+      "mode": "automatic"
+    },
+    "created_at": "2026-11-17T09:46:41.115Z",
+    "finished_at": "2026-11-17T09:46:54.675Z",
+    "found": 3,
+    "duplicates": 1,
+    "failed": 0,
+    "skipped": 6,
+    "error": null,
+    "search_results": [
+      {
+        "id": 1,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://hanifpackages.com.pk/",
+        "title": "Custom Packaging Manufacturers in Pakistan- Hanif Packages",
+        "snippet": "With over 30 years in the paper and packaging industry, we are one of the most established packaging makers in Pakistan — operating a nationwide footprint that spans corrugated cartons, custom-sized boxes, precision paper cores, and industrial-grade adhesives.",
+        "disposition": "Crawled",
+        "accessed_at": "2026-11-17T09:46:41.284Z"
+      },
+      {
+        "id": 2,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://www.pakpackages.com/",
+        "title": "Pak Packages: Premium Flexible Packaging Manufacturer in Lahore, Pakistan",
+        "snippet": "Pak Packages is a leading flexible packaging manufacturer in Lahore, Pakistan since 1988. Custom printed pouches, laminated films, rotogravure & flexographic printing, trusted by global brands and exported to 60+ countries.",
+        "disposition": "Crawled",
+        "accessed_at": "2026-11-17T09:46:41.311Z"
+      },
+      {
+        "id": 3,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://oasispackaging.pk/",
+        "title": "Oasis Packaging Industries (Pvt) Ltd. | Lahore, Pakistan|",
+        "snippet": "Manufacturer of all types of Flexible Packaging Material. Our products include Lamination films, Shrink films, Polyethylene films, Poly bags, Printed & Unprinted Shopping bags, Bread bags & bags for Industrial consumption.",
+        "disposition": "Cannot establish robots permission (HTTP 403)",
+        "accessed_at": "2026-11-17T09:46:41.340Z"
+      },
+      {
+        "id": 4,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://irshadsaeedpackaging.com/",
+        "title": "Flexible Packaging Manufacturer in Lahore, Pakistan | Irshad Saeed ...",
+        "snippet": "Established in 1980, Irshad Saeed Packaging has grown from a family-run vision into one of Pakistan's trusted flexible packaging manufacturers. With modern machinery from Turkey, Taiwan, and China, we specialize in extrusion, gravure printing, lamination, and food-grade packaging solutions.",
+        "disposition": "Crawled",
+        "accessed_at": "2026-11-17T09:46:41.366Z"
+      },
+      {
+        "id": 5,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://www.packages.com.pk/",
+        "title": "Home - Packages Group",
+        "snippet": "Packages Limited was established in 1956 as a joint venture between Ali Group of Pakistan and Akerlund & Rausing of Sweden and is renowned for providing premium packaging solutions to a range of Multinational customers.",
+        "disposition": "Crawled",
+        "accessed_at": "2026-11-17T09:46:41.391Z"
+      },
+      {
+        "id": 6,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://www.millipack.com/",
+        "title": "Milli Pack Pakistan | Processing & Packaging Solutions",
+        "snippet": "Milli Pack is Pakistan's leading Coding Machines, Meat & Food Processing, Packaging Machines, End of Line Equipment and Conveyor Fabrication Company",
+        "disposition": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.391Z"
+      },
+      {
+        "id": 7,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://megapack.pk/",
+        "title": "Custom Packaging Supplier Pakistan | MegaPack.pk",
+        "snippet": "As a trusted custom packaging supplier Pakistan, we craft professional grade mailer boxes and food packaging for your brand. High-quality printing with factory-direct rates. Explore our latest collection of shipping boxes and custom printed supplies.",
+        "disposition": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.441Z"
+      },
+      {
+        "id": 8,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://classicpackages.pk/",
+        "title": "Classic Packages | Custom Carton & Packaging Manufacturer in Pakistan",
+        "snippet": "Custom carton boxes, corrugated packaging, e-commerce boxes and printed packaging solutions from Classic Packages in Pakistan.",
+        "disposition": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.480Z"
+      },
+      {
+        "id": 9,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://primepackages.net/",
+        "title": "Prime Packages | Custom Packaging Manufacturer in Pakistan",
+        "snippet": "Prime Packages makes custom flyer bags, garment bags and loop handle shopping bags in Pakistan. In-house factory, made to order, on time delivery.",
+        "disposition": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.527Z"
+      },
+      {
+        "id": 10,
+        "job_id": 4,
+        "provider": "duckduckgo",
+        "query": "Pakistan packaging manufacturer",
+        "url": "https://gfg.com.pk/cpl/",
+        "title": "Cherat Packaging Limited",
+        "snippet": "The Company serves prominent clients both in Pakistan and globally other than the cement industry. Additionally, it offers packaging solutions for the fertilizer, sugar, wheat, chemicals, and other sectors.",
+        "disposition": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.558Z"
+      }
+    ],
+    "attempts": [
+      {
+        "id": 4,
+        "job_id": 4,
+        "lead_id": null,
+        "url": "https://www.millipack.com/",
+        "status": "Skipped",
+        "detail": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.419Z"
+      },
+      {
+        "id": 5,
+        "job_id": 4,
+        "lead_id": null,
+        "url": "https://megapack.pk/",
+        "status": "Skipped",
+        "detail": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.455Z"
+      },
+      {
+        "id": 6,
+        "job_id": 4,
+        "lead_id": null,
+        "url": "https://classicpackages.pk/",
+        "status": "Skipped",
+        "detail": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.502Z"
+      },
+      {
+        "id": 7,
+        "job_id": 4,
+        "lead_id": null,
+        "url": "https://primepackages.net/",
+        "status": "Skipped",
+        "detail": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.550Z"
+      },
+      {
+        "id": 8,
+        "job_id": 4,
+        "lead_id": null,
+        "url": "https://gfg.com.pk/cpl/",
+        "status": "Skipped",
+        "detail": "Per-job page limit reached",
+        "accessed_at": "2026-11-17T09:46:41.586Z"
+      },
+      {
+        "id": 9,
+        "job_id": 4,
+        "lead_id": null,
+        "url": "https://oasispackaging.pk/",
+        "status": "Skipped",
+        "detail": "Cannot establish robots permission (HTTP 403)",
+        "accessed_at": "2026-11-17T09:46:47.784Z"
+      },
+      {
+        "id": 10,
+        "job_id": 4,
+        "lead_id": 2,
+        "url": "https://hanifpackages.com.pk/",
+        "status": "Successful",
+        "detail": "Saved unverified supplier evidence",
+        "accessed_at": "2026-11-17T09:46:54.483Z"
+      },
+      {
+        "id": 11,
+        "job_id": 4,
+        "lead_id": 3,
+        "url": "https://www.pakpackages.com/",
+        "status": "Successful",
+        "detail": "Saved unverified supplier evidence",
+        "accessed_at": "2026-11-17T09:46:54.524Z"
+      },
+      {
+        "id": 12,
+        "job_id": 4,
+        "lead_id": 4,
+        "url": "https://irshadsaeedpackaging.com/",
+        "status": "Successful",
+        "detail": "Saved unverified supplier evidence",
+        "accessed_at": "2026-11-17T09:46:54.570Z"
+      },
+      {
+        "id": 13,
+        "job_id": 4,
+        "lead_id": 5,
+        "url": "https://www.packages.com.pk/",
+        "status": "Duplicate",
+        "detail": "Saved unverified supplier evidence",
+        "accessed_at": "2026-11-17T09:46:54.636Z"
+      }
+    ],
+    "activity": [
+      {
+        "id": 19,
+        "lead_id": null,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Searching permitted sources",
+        "detail": "",
+        "at": "2026-11-17T09:46:41.216Z"
+      },
+      {
+        "id": 20,
+        "lead_id": null,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Reusing saved DuckDuckGo organic results; no new search request",
+        "detail": "",
+        "at": "2026-11-17T09:46:41.255Z"
+      },
+      {
+        "id": 21,
+        "lead_id": null,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Search returned 10 results; 5 queued for guarded crawling",
+        "detail": "",
+        "at": "2026-11-17T09:46:41.622Z"
+      },
+      {
+        "id": 22,
+        "lead_id": null,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Crawling permitted pages",
+        "detail": "",
+        "at": "2026-11-17T09:46:41.644Z"
+      },
+      {
+        "id": 23,
+        "lead_id": null,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Extracting structured information",
+        "detail": "",
+        "at": "2026-11-17T09:46:53.877Z"
+      },
+      {
+        "id": 24,
+        "lead_id": null,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Validating source evidence",
+        "detail": "",
+        "at": "2026-11-17T09:46:54.438Z"
+      },
+      {
+        "id": 25,
+        "lead_id": null,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Checking duplicates and saving pending leads",
+        "detail": "",
+        "at": "2026-11-17T09:46:54.460Z"
+      },
+      {
+        "id": 26,
+        "lead_id": 2,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Lead created",
+        "detail": "web:https://hanifpackages.com.pk/:6f9b90efd2c5e67760bd922108c3fd810c03384a224d04508de539689940f9b5",
+        "at": "2026-11-17T09:46:54.479Z"
+      },
+      {
+        "id": 27,
+        "lead_id": 3,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Lead created",
+        "detail": "web:https://www.pakpackages.com/:0e0b92c2f5fc3d16aea8214a641a598dbc1d28017346daaea4ab9b81a29ab26a",
+        "at": "2026-11-17T09:46:54.522Z"
+      },
+      {
+        "id": 28,
+        "lead_id": 4,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Lead created",
+        "detail": "web:https://irshadsaeedpackaging.com/:3f6d026c3773894c3b91f595a14a2ab901008af6e091d14b3c1c2bf9ed222b50",
+        "at": "2026-11-17T09:46:54.567Z"
+      },
+      {
+        "id": 29,
+        "lead_id": 5,
+        "job_id": 4,
+        "actor": "discovery",
+        "action": "Duplicate linked",
+        "detail": "web:https://www.packages.com.pk/:567dada37b737dbc23b3c7fe79d5be057dfc36522a3ee3aceae2079cfb3aa992",
+        "at": "2026-11-17T09:46:54.609Z"
+      }
+    ]
+  },
+  "summary": {
+    "total": 5,
+    "web_discoveries": 5,
+    "website_submissions": 0,
+    "pending_review": 5,
+    "duplicates": 3,
+    "completed_jobs": 4,
+    "failed_jobs": 0,
+    "last_research": "2026-11-17T09:46:54.675Z",
+    "active": false,
+    "configuration": {
+      "seed_urls": [
+        "https://www.cbi.com.pk/"
+      ],
+      "allowed_domains": [
+        "cbi.com.pk"
+      ],
+      "search_provider": "duckduckgo",
+      "search_configured": true,
+      "automatic_ready": true,
+      "source_policy": "public",
+      "setup_errors": [],
+      "schedule_seconds": 0,
+      "extraction_provider": "deterministic",
+      "max_pages": 5,
+      "monthly_search_limit": 20,
+      "reserved_searches": 50,
+      "search_cache_seconds": 21600
+    },
+    "latest_job": {
+      "id": 4,
+      "trigger_type": "Manual",
+      "actor": "admin@cardboardpackage.com",
+      "status": "Completed",
+      "stage": "Finished",
+      "filters": {
+        "product": "packaging",
+        "city": "",
+        "keywords": "",
+        "seed_urls": [],
+        "source_permission_confirmed": false,
+        "mode": "automatic"
+      },
+      "created_at": "2026-11-17T09:46:41.115Z",
+      "finished_at": "2026-11-17T09:46:54.675Z",
+      "found": 3,
+      "duplicates": 1,
+      "failed": 0,
+      "skipped": 6,
+      "error": null
+    },
+    "schedule": {
+      "id": 1,
+      "enabled": false,
+      "interval_seconds": 3600,
+      "filters": {
+        "product": "corrugated packaging",
+        "city": "Lahore",
+        "keywords": "manufacturer"
+      },
+      "next_run_at": null,
+      "last_job_id": null,
+      "last_error": null,
+      "updated_at": "2026-11-16T13:33:30.546Z",
+      "updated_by": "environment",
+      "status": "Disabled",
+      "blocked_reason": null,
+      "last_job": null
+    },
+    "provider_check": {
+      "status": "Ready",
+      "checked_at": "2026-11-17T09:46:41.236Z",
+      "error": null,
+      "result_count": 10
+    },
+    "search_usage": {
+      "used": 4,
+      "limit": 20,
+      "reserved": 50,
+      "account": {
+        "this_month_usage": 3,
+        "plan_searches_left": 247,
+        "total_searches_left": 247,
+        "searches_per_month": 250,
+        "checked_at": "2026-11-17T09:37:38.927Z"
+      },
+      "cache_seconds": 21600
+    },
+    "mode": "unverified leads"
+  },
+  "extra_search_requests": 0,
+  "suppliers": [
+    {
+      "id": 5,
+      "company": "Packages Group",
+      "name_key": "packagesgroup",
+      "website": "https://www.packages.com.pk/",
+      "domain": "packages.com.pk",
+      "city": "Karachi",
+      "country": "Pakistan",
+      "products": [
+        "corrugated",
+        "carton",
+        "packaging",
+        "folding",
+        "flexible packaging"
+      ],
+      "email": "",
+      "phone": "+924235811541",
+      "source_type": "Automated Discovery",
+      "status": "Pending Review",
+      "duplicate_matches": [
+        {
+          "kind": "vendor",
+          "id": 12,
+          "name": "Packages Ltd (group parent)",
+          "reasons": [
+            "website domain"
+          ]
+        }
+      ],
+      "linked_lead_id": null,
+      "linked_vendor_id": null,
+      "discovered_at": "2026-11-17T09:46:54.609Z",
+      "updated_at": "2026-11-17T09:46:54.609Z",
+      "sources": [
+        {
+          "id": 5,
+          "lead_id": 5,
+          "source_key": "web:https://www.packages.com.pk/:567dada37b737dbc23b3c7fe79d5be057dfc36522a3ee3aceae2079cfb3aa992",
+          "source_type": "Automated Discovery",
+          "url": "https://www.packages.com.pk/",
+          "enquiry_id": null,
+          "job_id": 4,
+          "evidence": {
+            "extractor": "deterministic-html-v1",
+            "fields": {
+              "company": "Packages Group",
+              "website": "https://www.packages.com.pk/",
+              "city": "Karachi",
+              "country": "Pakistan",
+              "products": [
+                "corrugated",
+                "carton",
+                "packaging",
+                "folding",
+                "flexible packaging"
+              ],
+              "email": "",
+              "phone": "+924235811541"
+            },
+            "snippets": [
+              {
+                "field_value": "Packages Group",
+                "quote": "Home - Packages Group Skip to main content Packages Group Menu Home About us Our Story Profile of the Company Corporate Governance Board of Directors Audit & Risk Management Committ"
+              },
+              {
+                "field_value": "Karachi",
+                "quote": "d more The largest insurance company by market capitalization. Headquartered in Karachi, IGI offers insurance services such as Fire, Motor, Marine, Travel, Health Personal Accident, and Home Insurance. Read more Established in 1994, IGI Securities"
+              },
+              {
+                "field_value": "Pakistan",
+                "quote": "FLUENT TREATMENT PLANT One of the largest secondary EFFLUENT TREATMENT plant in Pakistan. READ MORE OUR Impact on Planet SOLAR ENERGY Our soalr energy initiatives reflects our effeorts to seize optimin renewable energy sources opportunities READ MO"
+              },
+              {
+                "field_value": "corrugated",
+                "quote": "istan. BSP is leading the market with production and sales of Paper & Board and Corrugated Packaging. Read more 1 Tri-Pack Films Limited is the top manufacturer of Biaxially Oriented and Cast Polypropylene (BOPP & CPP) packaging films in Pakistan. Re"
+              },
+              {
+                "field_value": "carton",
+                "quote": "ional customers. Packages Limited had its humble beginnings as a single Folding Carton unit and is now one of the largest conglomerates of Pakistan. Read more 1 Packages Convertors Limited (PCL) is Pakistan’s leading packaging solution provider. "
+              },
+              {
+                "field_value": "packaging",
+                "quote": "ct on Planet RESPONSIBLE SOURCING Better Life, Better Products with Responsible Packaging. READ MORE CEO's MESSAGE Packages Group’s mission is to provide excellence to improve the quality of living and to drive sustainability based on the triple bot"
+              },
+              {
+                "field_value": "folding",
+                "quote": "Multinational customers. Packages Limited had its humble beginnings as a single Folding Carton unit and is now one of the largest conglomerates of Pakistan. Read more 1 Packages Convertors Limited (PCL) is Pakistan’s leading packaging solution pro"
+              },
+              {
+                "field_value": "flexible packaging",
+                "quote": "ear Colombo, Sri Lanka, it is the leading manufacturer and solution provider of flexible packaging products in Sri Lanka. It is a joint venture between Packages Limited (79.1%) – Dilmah Ceylon Tea Company, Printcare (Ceylon) Limited and SACHA (20.9%). Read m"
+              }
+            ],
+            "text_excerpt": "Home - Packages Group Skip to main content Packages Group Menu Home About us Our Story Profile of the Company Corporate Governance Board of Directors Audit & Risk Management Committee Human Resource Committee IT & Digitization Committee Executive Committee Sustainability Committee (ESG) Auditor & Legal Advisor Patterns of Shareholding Organizational Structure Core Values & Code Of Conduct Group Companies Sustainability Sustainability at Packages Sustainability Reports Policies Gender Diversity Careers Current Opportunities Investors Financial Reports Investor Relations Shareholder Information Election of Directors Sitemap Partners Corporate Briefing Session Media News & Updates Corporate Newsletter Awards & Certifications Contact us Linkedin Menu Home About us Our Story Profile of the Company Corporate Governance Board of Directors Audit & Risk Management Committee Human Resource Committee IT & Digitization Committee Executive Committee Sustainability Committee (ESG) Auditor & Legal Advisor Patterns of Shareholding Organizational Structure Core Values & Code Of Conduct Group Companies Sustainability Sustainability at Packages Sustainability Reports Policies Gender Diversity Careers Current Opportunities Investors Financial Reports Investor Relations Shareholder Information Election of Directors Sitemap Partners Corporate Briefing Session Media News & Updates Corporate Newsletter Awards & Certifications Contact us [email protected] Facebook Linkedin Instagram Home About us Our Story Profile of the Company Corporate Governance Board of Directors Audit & Risk Management Committee Human Resource Committee IT & Digitization Committee Executive Committee Sustainability Committee (ESG) Auditor & Legal Advisor Patterns of Shareholding Organizational Structure Core Values & Code Of Conduct Group Companies Sustainability Sustainability at Packages Sustainability Reports Policies Gender Diversity Careers Current Opportunities Investors Financial Reports Investor Relations Shareholder Information Election of Directors Sitemap Partners Corporate Briefing Session Media News & Updates Corporate Newsletter Awards & Certifications Contact us Home About us Our Story Profile of the Company Corporate Governance Board of Directors Audit & Risk Management Committee Human Resource Committee IT & Digitization Committee Executive Committee Sustainability Committee (ESG) Auditor & Legal Advisor Patterns of Shareholding Organizational Structure Core Values & Code Of Conduct Group Companies Sustainability Sustainability at Packages Sustainability Reports Policies Gender Diversity Careers Current Opportunities Investors Financial Reports Investor Relations Shareholder Information Election of Directors Sitemap Partners Corporate Briefing Session Media News & Updates Corporate Newsletter Awards & Certifications Contact us Linkedin PACKAGES GROUP CREATING A BETTER TOMORROW OUR Impact on People GENDER DIVERSITY Packages Group is an equal opportunity employer which believes in providing self and respectful workplace for all employees. READ MORE OUR Impact on People EMPLOYEE ENGAGEMENT Taking employees opinion and ensuring their satisfaction with the work enviroment and culture is an important part of our philosophy. READ MORE OUR Impact on People INTERNAL JOB OPPORTUNITIES We believe in providing career growth & exposure opportunities to our employees. READ MORE OUR Impact on Communities EDUCATION Our commitment to give quality education to the communities with lack of resources and schools. READ MORE OUR Impact on Communities HEALTH Our commitment to welfare to providing medical facililties to the unpriviledged communities. READ MORE OUR Impact on Planet EFFLUENT TREATMENT PLANT One of the largest secondary EFFLUENT TREATMENT plant in Pakistan. READ MORE OUR Impact on Planet SOLAR ENERGY Our soalr energy initiatives reflects our effeorts to seize optimin renewable energy sources opportunities READ MORE OUR Impact on Planet SOLVENT RECOVERY PLANT Pioneers to Opt this technology among other competitors across Asia. READ MORE OUR Impact on Planet BIOMASS BOILER PLANT One of the largest Biomass Boiler Plants in Pakistan. READ MORE OUR Impact on Planet RESPONSIBLE SOURCING Better Life, Better Products with Responsible Packaging. READ MORE CEO's MESSAGE Packages Group’s mission is to provide excellence to improve the quality of living and to drive sustainability based on the triple bottom line approach of People, Planet and Prosperity . It is in keeping with those tenets and our embrace of the United Nations’ Sustainable Development Goals (SDGs) that we are accelerating our drive to help materialize sustainability for societies around the world.\n\nWe hope to become essential to each and every stakeholder, from employees and customers to business partners and investors, by contributing to better tomorrows in the communities that we are privileged to serve. Packages Group Companies 1 Packages Limited was established in 1956 as a joint venture between Ali Group of Pakistan and Akerlund & Rausing of Sweden and is renowned for providing premium packaging solutions to a range of Multinational customers. Packages Limited had its humble beginnings as a single Folding Carton unit and is now one of the largest conglomerates of Pakistan. Read more 1 Packages Convertors Limited (PCL) is Pakistan’s leading packaging solution provider. PCL is involved in the production and sales of packaging materials and tissue products. Read more 1 Bulleh Shah Packaging (Pvt.) Limited, a Packages Group Company, aims to provide responsible packaging solutions for brands in Pakistan. BSP is leading the market with production and sales of Paper & Board and Corrugated Packaging. Read more 1 Tri-Pack Films Limited is the top manufacturer of Biaxially Oriented and Cast Polypropylene (BOPP & CPP) packaging films in Pakistan. Read more 1 DIC Pakistan is the largest printing ink manufacturer in Pakistan which offers a wide range of colors using the latest technology to achieve the perfect matching to meet our customer’s printing requirements. A joint venture between Packages Limited and DIC Asia Pacific (Singapore). Read more 1 OmyaPack, a joint venture between Omya (Switzerland) and Packages Limited, is a producer of industrial minerals – mainly derived from calcium carbonate, dolomite and perlite – and a worldwide distributor of specialty chemicals. The company provides a wealth of innovative product solutions that contribute to its customers’​ competitiveness and productivity in multiple industries such as Construction, Paper & Board​, Polymers​, Food ​an​d Personal & Home Care. Read more 1 Starch Pack (Pvt.) Limited advanced modern facility in Kasur, Pakistan employs cutting-edge technology to create a diverse selection of corn-based starches and derivatives. Corn-based starches and their derivatives are used in various industries such as Paper & Board, Packaging, Textile, Food & Beverages, Pharmaceuticals, Confectionery, and Animal Feeds. 1 Based near Colombo, Sri Lanka, it is the leading manufacturer and solution provider of flexible packaging products in Sri Lanka. It is a joint venture between Packages Limited (79.1%) – Dilmah Ceylon Tea Company, Printcare (Ceylon) Limited and SACHA (20.9%). Read more 1 Chantler Packages, a flexible packaging manufacturer located in Mississauga that is specialized in packaging for the food industry. A joint venture between Packages Lanka (Private) Limited and Chantler Packaging Inc. Read more 1 Packages Limited’s recent venture in the form of a multipurpose high quality shopping mall with food court, cinemas and retail outlets, at Packages’ site in Lahore. It’s one of the largest shopping malls in Pakistan with hundreds of local and international brand outlets Read more 1 IGI Holdings Limited – formerly IGI Insurance Limited, a Packages Group Company, is a public listed company and was incorporated in 1953. Read more IGI Life provides consumers and businesses with life insurance, accident and health insurance, retirement planning, family takaful, and wealth management solutions. Read more The largest insurance company by market capitalization. Headquartered in Karachi, IGI offers insurance services such as Fire, Motor, Marine, Travel, Health Personal Accident, and Home Insurance. Read more Established in 1994, IGI Securities is a prestigious name in Pakistan’s financial services industry for over 20 years, setting the tone of integrity, insight, innovation, and the highest level of ethical standards amongst investment circles. The Company is a wholly-owned subsidiary of IGI Holdings Limited, a TREC holder of the Pakistan Stock Exchange, and a corporate member of the Pakistan Mercantile Exchange Read more 1 This is the first subsidiary of the Packages Limited in the UAE. The subsidiary is primarily engaged in commercial trading with import, export, distribution, and warehousing as its ancillary activities. 1 Hoechst Pakistan Limited (HPL) has a proud legacy of over 55 years of improving healthcare in Pakistan. From its days as Hoechst, Aventis, and Sanofi to its current incarnation as Hoechst Pakistan Limited, the company has saved countless lives and enhanced the quality of life for many more with its top-quality pharmaceutical products. Learn More Packages Group Companies Packages Limited Packages Limited was established in 1956 as a joint venture between Ali Group of Pakistan and Akerlund & Rausing of Sweden and is renowned for providing premium packaging solutions to a range of Multinational customers. Packages Limited had its humble beginnings as a single Folding Carton unit and is now one of the largest conglomerates of Pakistan. View More Packages Limited Packages Limited was established in 1956 as a joint venture between Ali Group of Pakistan and Akerlund & Rausing of Sweden and is renowned for providing premium packaging solutions to a range of Multinational customers. Packages Limited had its humble beginnings as a single Folding Carton unit and is now one of the largest conglomerates of Pakistan. View More Packages Convertors Limited Packages Convertors Limited (PCL) is Pakistan’s leading packaging solution provider. PCL is involved in the production and sales of packaging materials and tissue products. Learn More Packages Convertors Limited Packages Convertors Limited (PCL) is Pakistan’s leading packaging solution provider. PCL is involved in the production and sales of packaging materials and tissue products. Bulleh Shah Packaging Bulleh Shah Packaging (Pvt.) Limited, a Packages Group Company, aims to provide responsible packaging solutions for brands in Pakistan. BSP is leading the market with production and sales of Paper & Board and Corrugated Packaging. Learn More Bulleh Shah Packaging Bulleh Shah Packaging (Pvt.) Limited, a Packages Group Company, aims to provide responsible packaging solutions for brands in Pakistan. BSP is leading the market with production and sales of Paper & Board and Corrugated Packaging. Tri-Pack Films Limited Tri-Pack Films Limited is the top manufacturer of Biaxially Oriented and Cast Polypropylene (BOPP & CPP) packaging films in Pakistan. Learn More Tri-Pack Films Limited Tri-Pack Films Limited is the top manufacturer of Biaxially Oriented and Cast Polypropylene (BOPP & CPP) packaging films in Pakistan. DIC DIC Pakistan is the largest printing ink manufacturer in Pakistan which offers a wide range of colors using the latest technology to achieve the perfect matching to meet our customer’s printing requirements. A joint venture between Packages Limited and DIC Asia Pacific (Singapore). Learn More DIC DIC Pakistan is the largest printing ink manufacturer in Pakistan which offers a wide range of colors using the latest technology to achieve the perfect matching to meet our customer’s printing requirements. A joint venture between Packages Limited and DIC Asia Pacific (Singapore). OmyaPack OmyaPack, a joint venture between Omya (Switzerland) and Packages Limited, is",
+            "manufacturer_claim": true,
+            "search_reference": {
+              "provider": "duckduckgo",
+              "service": "serpapi",
+              "url": "https://www.packages.com.pk/",
+              "title": "Home - Packages Group",
+              "snippet": "Packages Limited was established in 1956 as a joint venture between Ali Group of Pakistan and Akerlund & Rausing of Sweden and is renowned for providing premium packaging solutions to a range of Multinational customers.",
+              "search_origin": "Saved real SerpApi DuckDuckGo result from initial integration validation",
+              "cached": true
+            },
+            "accessed_at": "2026-11-17T09:46:53.843Z"
+          },
+          "accessed_at": "2026-11-17T09:46:54.609Z"
+        }
+      ],
+      "history": [
+        {
+          "id": 29,
+          "lead_id": 5,
+          "job_id": 4,
+          "actor": "discovery",
+          "action": "Duplicate linked",
+          "detail": "web:https://www.packages.com.pk/:567dada37b737dbc23b3c7fe79d5be057dfc36522a3ee3aceae2079cfb3aa992",
+          "at": "2026-11-17T09:46:54.609Z"
+        }
+      ],
+      "research": [
+        {
+          "id": 13,
+          "job_id": 4,
+          "lead_id": 5,
+          "url": "https://www.packages.com.pk/",
+          "status": "Duplicate",
+          "detail": "Saved unverified supplier evidence",
+          "accessed_at": "2026-11-17T09:46:54.636Z"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "company": "Irshad Saeed Packaging Pvt. Ltd.",
+      "name_key": "irshadsaeedpackagingpvtltd",
+      "website": "https://irshadsaeedpackaging.com/",
+      "domain": "irshadsaeedpackaging.com",
+      "city": "Lahore",
+      "country": "Pakistan",
+      "products": [
+        "packaging",
+        "flexible packaging"
+      ],
+      "email": "",
+      "phone": "",
+      "source_type": "Automated Discovery",
+      "status": "Pending Review",
+      "duplicate_matches": [],
+      "linked_lead_id": null,
+      "linked_vendor_id": null,
+      "discovered_at": "2026-11-17T09:46:54.567Z",
+      "updated_at": "2026-11-17T09:46:54.567Z",
+      "sources": [
+        {
+          "id": 4,
+          "lead_id": 4,
+          "source_key": "web:https://irshadsaeedpackaging.com/:3f6d026c3773894c3b91f595a14a2ab901008af6e091d14b3c1c2bf9ed222b50",
+          "source_type": "Automated Discovery",
+          "url": "https://irshadsaeedpackaging.com/",
+          "enquiry_id": null,
+          "job_id": 4,
+          "evidence": {
+            "extractor": "deterministic-html-v1",
+            "fields": {
+              "company": "Irshad Saeed Packaging Pvt. Ltd.",
+              "website": "https://irshadsaeedpackaging.com/",
+              "city": "Lahore",
+              "country": "Pakistan",
+              "products": [
+                "packaging",
+                "flexible packaging"
+              ],
+              "email": "",
+              "phone": ""
+            },
+            "snippets": [
+              {
+                "field_value": "Lahore",
+                "quote": "Flexible Packaging Manufacturer in Lahore, Pakistan | Irshad Saeed Packaging Skip to content Home Departments Gravure Flexo Extrusion Injection Molding Bag Making Products Printed Rolls & Pouches Food "
+              },
+              {
+                "field_value": "Pakistan",
+                "quote": "Flexible Packaging Manufacturer in Lahore, Pakistan | Irshad Saeed Packaging Skip to content Home Departments Gravure Flexo Extrusion Injection Molding Bag Making Products Printed Rolls & Pouches Food Containers"
+              },
+              {
+                "field_value": "packaging",
+                "quote": "Flexible Packaging Manufacturer in Lahore, Pakistan | Irshad Saeed Packaging Skip to content Home Departments Gravure Flexo Extrusion Injection Molding Bag Making Products Printe"
+              },
+              {
+                "field_value": "flexible packaging",
+                "quote": "Flexible Packaging Manufacturer in Lahore, Pakistan | Irshad Saeed Packaging Skip to content Home Departments Gravure Flexo Extrusion Injection Molding Bag Making Products Printe"
+              }
+            ],
+            "text_excerpt": "Flexible Packaging Manufacturer in Lahore, Pakistan | Irshad Saeed Packaging Skip to content Home Departments Gravure Flexo Extrusion Injection Molding Bag Making Products Printed Rolls & Pouches Food Containers Plastic Films Certifications Sustainability About FAQ Contact Home Departments Gravure Flexo Extrusion Injection Molding Bag Making Products Printed Rolls & Pouches Food Containers Plastic Films Certifications Sustainability About FAQ Contact Request a Quote Menu Request a Quote Premium Flexible Packaging Solutions in Pakistan We specialize in Extrusion , Gravure printing, Flexo printing, Bag Making , and Injection Molding . Delivering export-quality custom flexible packaging solutions for food, FMCG, and industrial brands across Pakis tan and worldwide . 45+ Years of Experience in Packaging Who Are We? Established in 1980 , Irshad Saeed Packaging has grown from a family-run vision into one of Pakistan’s trusted flexible packaging manufacturers. With modern machinery from Turkey, Taiwan, and China , we specialize in extrusion, gravure printing, lamination, and food-grade packaging solutions. For 45+ years, we’ve focused on quality, consistency, and innovation, helping brands across FMCG , snacks, frozen foods, and consumer goods scale with reliable packaging they can trust. Learn More Need Custom Packaging Design for Your Brand? Looking for a Unique Flexible Packaging Design? Our design team helps brands create eye-catching packaging designs that stand out on shelves and print perfectly on flexible films, pouches, and labels . Whether you’re launching a new product or rebranding, we’ll turn your idea into print-ready artwork optimized for gravure and flexo printing. Get a Custom Design Quote Our Products Zip-Lock Bags Custom Printing Non-Woven Bags Food Containers Shrink Films LD Films PP Films HD Films Garbage Bags Tissue Roll Bags Glass Bags(Single/Double) Diaper Bags Courier/Flyer Bags Precision. Speed. Performance Flexo Printing Our Flexo Printing lines deliver crisp, vibrant, and high-speed results on films, paper, and labels. With advanced anilox rollers and quick-dry inks, we ensure color accuracy and minimal waste. Backed by over 45+ years of experience in flexible packaging manufacturing , Irshad Saeed Packaging provides reliable solutions for FMCG and export clients from our plant in Sundar Industrial Estate . Learn More Where Detail Meets Depth. Gravure Printing Our Gravure Printing department produces premium, high-definition packaging with rich tones and precise registration. Using engraved cylinders and premium inks, we guarantee consistency and durability across long runs. Known for quality and innovation, Irshad Saeed Packaging remains a trusted name in gravure printing in Pakistan , serving both local and international brands. Learn More Strong Films. Stronger Foundations. Extrusion Our Film Extrusion division manufactures multilayer films that form the base of durable laminates and packaging rolls. With advanced blown-film technology, we maintain exact thickness, strength, and clarity. Every structure is optimized for barrier protection, seal strength, and flexibility — ensuring superior packaging performance across food, detergent, and industrial segments. Learn More Shaping Precision into Strength. Injection Molding Our Injection Molding facility creates high-quality plastic parts, caps, and closures to complement flexible packaging. Using modern molding equipment, we achieve consistency, dimensional accuracy, and smooth finish for every piece. Serving both local and export packaging clients , we deliver durable molded components that meet global standards of quality and design. Learn More Your Trusted Partner in Flexible Packaging! With decades of expertise, Irshad Saeed Packaging delivers custom-engineered packaging for Pakistan’s top brands, from concept to shipment. Comprehensive In-House Production. Custom Packaging for Every Industry. Quality, Precision & Consistency. Let’s Create Something Unique Let’s Create Something Unique ? Flexible Packaging Manufacturing in Pakistan — From Film to Finished Pack At Irshad Saeed Packaging, we specialize in complete flexible packaging manufacturing — from film extrusion and gravure printing to lamination, slitting, and pouch making. Our fully in-house production setup in Sundar Industrial Estate, Lahore ensures consistent quality, faster delivery, and cost-efficient solutions trusted by food, FMCG, and export brands across Pakistan and beyond. About Bag Making Certifications Contact Departments Extrusion FAQ Flexo Food Containers Gravure Home Injection Molding Plastic Films Printed Packaging Rolls Sustainability Copyright © 2026 - Designed and managed by subi_verse",
+            "manufacturer_claim": true,
+            "search_reference": {
+              "provider": "duckduckgo",
+              "service": "serpapi",
+              "url": "https://irshadsaeedpackaging.com/",
+              "title": "Flexible Packaging Manufacturer in Lahore, Pakistan | Irshad Saeed ...",
+              "snippet": "Established in 1980, Irshad Saeed Packaging has grown from a family-run vision into one of Pakistan's trusted flexible packaging manufacturers. With modern machinery from Turkey, Taiwan, and China, we specialize in extrusion, gravure printing, lamination, and food-grade packaging solutions.",
+              "search_origin": "Saved real SerpApi DuckDuckGo result from initial integration validation",
+              "cached": true
+            },
+            "accessed_at": "2026-11-17T09:46:50.010Z"
+          },
+          "accessed_at": "2026-11-17T09:46:54.567Z"
+        }
+      ],
+      "history": [
+        {
+          "id": 28,
+          "lead_id": 4,
+          "job_id": 4,
+          "actor": "discovery",
+          "action": "Lead created",
+          "detail": "web:https://irshadsaeedpackaging.com/:3f6d026c3773894c3b91f595a14a2ab901008af6e091d14b3c1c2bf9ed222b50",
+          "at": "2026-11-17T09:46:54.567Z"
+        }
+      ],
+      "research": [
+        {
+          "id": 12,
+          "job_id": 4,
+          "lead_id": 4,
+          "url": "https://irshadsaeedpackaging.com/",
+          "status": "Successful",
+          "detail": "Saved unverified supplier evidence",
+          "accessed_at": "2026-11-17T09:46:54.570Z"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "company": "Pak Packages",
+      "name_key": "pakpackages",
+      "website": "https://www.pakpackages.com/",
+      "domain": "pakpackages.com",
+      "city": "Lahore",
+      "country": "Pakistan",
+      "products": [
+        "packaging",
+        "flexible packaging"
+      ],
+      "email": "info@pakpackages.com",
+      "phone": "+924235114103",
+      "source_type": "Automated Discovery",
+      "status": "Pending Review",
+      "duplicate_matches": [],
+      "linked_lead_id": null,
+      "linked_vendor_id": null,
+      "discovered_at": "2026-11-17T09:46:54.522Z",
+      "updated_at": "2026-11-17T09:46:54.522Z",
+      "sources": [
+        {
+          "id": 3,
+          "lead_id": 3,
+          "source_key": "web:https://www.pakpackages.com/:0e0b92c2f5fc3d16aea8214a641a598dbc1d28017346daaea4ab9b81a29ab26a",
+          "source_type": "Automated Discovery",
+          "url": "https://www.pakpackages.com/",
+          "enquiry_id": null,
+          "job_id": 4,
+          "evidence": {
+            "extractor": "deterministic-html-v1",
+            "fields": {
+              "company": "Pak Packages",
+              "website": "https://www.pakpackages.com/",
+              "city": "Lahore",
+              "country": "Pakistan",
+              "products": [
+                "packaging",
+                "flexible packaging"
+              ],
+              "email": "info@pakpackages.com",
+              "phone": "+924235114103"
+            },
+            "snippets": [
+              {
+                "field_value": "Pak Packages",
+                "quote": "Pak Packages: Premium Flexible Packaging Manufacturer in Lahore, Pakistan More than 35 years of experience Home About Us Our Businesses Products Industries Innovation Media"
+              },
+              {
+                "field_value": "Lahore",
+                "quote": "Pak Packages: Premium Flexible Packaging Manufacturer in Lahore, Pakistan More than 35 years of experience Home About Us Our Businesses Products Industries Innovation Media Blog Careers Contacts Request a Quote 35+ Years of"
+              },
+              {
+                "field_value": "info@pakpackages.com",
+                "quote": "ndustrial Estate, Kot Lakhpat, Lahore, Pakistan +92-42-35114103 +92-300-8440248 info@pakpackages.com Production Unit 1 9–11 Sundar Industrial Estate, Lahore, Pakistan +92-42-35114103 +44 7449 748137 asad.shafiq@pakpackages.com Production Unit 2 114-M, Quaid-e-"
+              },
+              {
+                "field_value": "Pakistan",
+                "quote": "Pak Packages: Premium Flexible Packaging Manufacturer in Lahore, Pakistan More than 35 years of experience Home About Us Our Businesses Products Industries Innovation Media Blog Careers Contacts Request a Quote 35+ Years of Packaging"
+              },
+              {
+                "field_value": "packaging",
+                "quote": "Pak Packages: Premium Flexible Packaging Manufacturer in Lahore, Pakistan More than 35 years of experience Home About Us Our Businesses Products Industries Innovation Media Blog Careers Contacts Reque"
+              },
+              {
+                "field_value": "flexible packaging",
+                "quote": "Pak Packages: Premium Flexible Packaging Manufacturer in Lahore, Pakistan More than 35 years of experience Home About Us Our Businesses Products Industries Innovation Media Blog Careers Contacts Reque"
+              }
+            ],
+            "text_excerpt": "Pak Packages: Premium Flexible Packaging Manufacturer in Lahore, Pakistan More than 35 years of experience Home About Us Our Businesses Products Industries Innovation Media Blog Careers Contacts Request a Quote 35+ Years of Packaging Excellence Flexible Packaging for Brands That Lead Pak Packages is a trusted flexible packaging manufacturer, providing printed films and custom pouches designed to protect products and help brands stand out. Request a Quote → Explore Products Reply within one business day ◆ Sustainable Flexible Packaging Solutions ◆ Color Experts Certified by GMG & Epson Academy ◆ High-Quality Recyclable Materials ◆ ISO-Certified Quality Standards ◆ Trusted by Industry Experts ◆ Sustainable Flexible Packaging Solutions ◆ Color Experts Certified by GMG & Epson Academy ◆ High-Quality Recyclable Materials ◆ ISO-Certified Quality Standards ◆ Trusted by Industry Experts By the numbers Built for Scale. Trusted Across Industries. Our manufacturing capabilities, industry experience, and global reach help us serve brands across diverse markets. More about us / 01 Heritage 0 + Years of manufacturing experience / 02 Reach 0 Industries across Food, Pharma, Retail & more / 03 Capacity 0 M+ Custom printed pouches supplied monthly / 04 Exports 0 + Countries served through our packaging exports. Flexible packaging, printed in every color. View all products → 01 Stand Up Pouch → 02 Four/Quad Side Seal → 03 Flat Bottom Pouch → 04 Spout / Nozzle Pouch → 05 Shaped / Die-Cut Pouch → 06 4D Pouch → 07 Printed Films → 08 Holography → Our Manufacturing Capabilities From film extrusion and high-quality printing to lamination, slitting, and pouch making, our integrated manufacturing capabilities ensure consistent packaging quality from start to finish. Swipe to explore → / 01 High-Speed Film Extrusion Advanced extrusion technology produces multi-layer films engineered for strength, durability, and reliable barrier performance. / 02 High-Quality Flexographic & Printing High-speed flexographic and rotogravure printing delivers sharp, detailed graphics with consistent colour and print quality. / 03 Multi-Layer Film Lamination Solvent and solvent-less lamination creates strong, reliable multi-layer structures for demanding packaging applications / 04 Precision Film Slitting High-speed reel slitting up to 400 m/min with accurate widths to meet specific packaging requirements. / 05 Advanced Pouch Manufacturing High-tech pouch-making lines manufacture a wide range of custom pouch formats with precise construction and consistent quality. / 06 Metallized Films Pak-Met metallization technology creates high-barrier films that help protect products from moisture, light, and oxygen. / 01 High-Speed Film Extrusion Advanced extrusion technology produces multi-layer films engineered for strength, durability, and reliable barrier performance. / 02 High-Quality Flexographic & Printing High-speed flexographic and rotogravure printing delivers sharp, detailed graphics with consistent colour and print quality. / 03 Multi-Layer Film Lamination Solvent and solvent-less lamination creates strong, reliable multi-layer structures for demanding packaging applications / 04 Precision Film Slitting High-speed reel slitting up to 400 m/min with accurate widths to meet specific packaging requirements. / 05 Advanced Pouch Manufacturing High-tech pouch-making lines manufacture a wide range of custom pouch formats with precise construction and consistent quality. / 06 Metallized Films Pak-Met metallization technology creates high-barrier films that help protect products from moisture, light, and oxygen. Industries we serve Packaging Made for Every Industry View all industries Rice Packaging Food & Beverage Pink Salt Packaging Food & Beverage Fertilizer Packaging Industrial & Agricultural Snacks & Confectionery Packaging Food & Beverage Pet Food & Pet Care Packaging Consumer Goods Trusted by Trusted by experts. Used by the leaders. Top brands across consumer food, retail and industrial sectors partner with us for flexible packaging at scale. Accredited Quality is always remembered. Independently audited and certified to international quality, food-safety, sustainability and ethical-trade standards. ISO 9001 FSSC 22000 Halal Global Recycled Standard Recycled Claim Standard Sedex FDA Registered Facility In good company Our Partners Start your project Let's package what you make. From one product to large-scale supply, tell us what you need, and our team will recommend the right film, pouch, or bag for your product. Request a Quote → Chat on WhatsApp Reply within one business day, on either channel. Where Quality Meets Innovation. Explore Home About Us Our Businesses Products Industries Innovation Media Blog Careers Contacts Locations Head Office 159-A/M, Quaid-e-Azam Industrial Estate, Kot Lakhpat, Lahore, Pakistan +92-42-35114103 +92-300-8440248 info@pakpackages.com Production Unit 1 9–11 Sundar Industrial Estate, Lahore, Pakistan +92-42-35114103 +44 7449 748137 asad.shafiq@pakpackages.com Production Unit 2 114-M, Quaid-e-Azam Industrial Estate, Kot Lakhpat, Lahore, Pakistan +92-42-35114103 info@pakpackages.com International Offices Europe Region 408 West Green Road, London, United Kingdom, Postcode: N15 3PX +44-7702003697 tayyab.shafiq@pakpackages.com North America Region 3898 El Camino Real Palo Alto, California, USA, Postcode: 94306 +1 (415) 985-5597 bilal.sadaqat@pakpackages.com © 2026 Pak Packages. All rights reserved. en",
+            "manufacturer_claim": true,
+            "search_reference": {
+              "provider": "duckduckgo",
+              "service": "serpapi",
+              "url": "https://www.pakpackages.com/",
+              "title": "Pak Packages: Premium Flexible Packaging Manufacturer in Lahore, Pakistan",
+              "snippet": "Pak Packages is a leading flexible packaging manufacturer in Lahore, Pakistan since 1988. Custom printed pouches, laminated films, rotogravure & flexographic printing, trusted by global brands and exported to 60+ countries.",
+              "search_origin": "Saved real SerpApi DuckDuckGo result from initial integration validation",
+              "cached": true
+            },
+            "accessed_at": "2026-11-17T09:46:47.420Z"
+          },
+          "accessed_at": "2026-11-17T09:46:54.522Z"
+        }
+      ],
+      "history": [
+        {
+          "id": 27,
+          "lead_id": 3,
+          "job_id": 4,
+          "actor": "discovery",
+          "action": "Lead created",
+          "detail": "web:https://www.pakpackages.com/:0e0b92c2f5fc3d16aea8214a641a598dbc1d28017346daaea4ab9b81a29ab26a",
+          "at": "2026-11-17T09:46:54.522Z"
+        }
+      ],
+      "research": [
+        {
+          "id": 11,
+          "job_id": 4,
+          "lead_id": 3,
+          "url": "https://www.pakpackages.com/",
+          "status": "Successful",
+          "detail": "Saved unverified supplier evidence",
+          "accessed_at": "2026-11-17T09:46:54.524Z"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "company": "Hanif Packages",
+      "name_key": "hanifpackages",
+      "website": "https://hanifpackages.com.pk/",
+      "domain": "hanifpackages.com.pk",
+      "city": "Karachi",
+      "country": "Pakistan",
+      "products": [
+        "corrugated",
+        "carton",
+        "packaging",
+        "paper bags",
+        "flexible packaging",
+        "boxes"
+      ],
+      "email": "",
+      "phone": "+92-336-2438565",
+      "source_type": "Automated Discovery",
+      "status": "Pending Review",
+      "duplicate_matches": [],
+      "linked_lead_id": null,
+      "linked_vendor_id": null,
+      "discovered_at": "2026-11-17T09:46:54.479Z",
+      "updated_at": "2026-11-17T09:46:54.479Z",
+      "sources": [
+        {
+          "id": 2,
+          "lead_id": 2,
+          "source_key": "web:https://hanifpackages.com.pk/:6f9b90efd2c5e67760bd922108c3fd810c03384a224d04508de539689940f9b5",
+          "source_type": "Automated Discovery",
+          "url": "https://hanifpackages.com.pk/",
+          "enquiry_id": null,
+          "job_id": 4,
+          "evidence": {
+            "extractor": "deterministic-html-v1",
+            "fields": {
+              "company": "Hanif Packages",
+              "website": "https://hanifpackages.com.pk/",
+              "city": "Karachi",
+              "country": "Pakistan",
+              "products": [
+                "corrugated",
+                "carton",
+                "packaging",
+                "paper bags",
+                "flexible packaging",
+                "boxes"
+              ],
+              "email": "",
+              "phone": "+92-336-2438565"
+            },
+            "snippets": [
+              {
+                "field_value": "Hanif Packages",
+                "quote": "Custom Packaging Manufacturers in Pakistan- Hanif Packages Skip to main content Hanif Packages Menu Home Products Paper Core & Tube Adhesives & Glue Book Binding Industry Cigarette Manufacturing Adhesive Corrugation In"
+              },
+              {
+                "field_value": "Karachi",
+                "quote": "tions, serving industries with consistent quality and reliability. F-294, SITE, Karachi, Pakistan +92-336-2438565 [email protected] Quick Links Home Products About Us Contact Us Certifications ISO 9001:2015 Certified Quality Assured Export Complia"
+              },
+              {
+                "field_value": "+92-336-2438565",
+                "quote": "ustries with consistent quality and reliability. F-294, SITE, Karachi, Pakistan +92-336-2438565 [email protected] Quick Links Home Products About Us Contact Us Certifications ISO 9001:2015 Certified Quality Assured Export Compliant Our Products Paper Core"
+              },
+              {
+                "field_value": "Pakistan",
+                "quote": "Custom Packaging Manufacturers in Pakistan- Hanif Packages Skip to main content Hanif Packages Menu Home Products Paper Core & Tube Adhesives & Glue Book Binding Industry Cigarette Manufacturing Adhesiv"
+              },
+              {
+                "field_value": "corrugated",
+                "quote": "e Paper Core & Tube Adhesive Tissue Industry Adhesive Wood & Furniture Adhesive Corrugated Cartons About Blog Contact Us Get Quote Get Quote Menu Home Products Paper Core & Tube Adhesives & Glue Book Binding Industry Cigarette Manufacturing Adhesive "
+              },
+              {
+                "field_value": "carton",
+                "quote": "e & Tube Adhesive Tissue Industry Adhesive Wood & Furniture Adhesive Corrugated Cartons About Blog Contact Us Get Quote Get Quote Menu Home Products Paper Core & Tube Adhesives & Glue Book Binding Industry Cigarette Manufacturing Adhesive Corruga"
+              },
+              {
+                "field_value": "packaging",
+                "quote": "Custom Packaging Manufacturers in Pakistan- Hanif Packages Skip to main content Hanif Packages Menu Home Products Paper Core & Tube Adhesives & Glue Book Binding Industry Cigar"
+              },
+              {
+                "field_value": "paper bags",
+                "quote": "to cater to a wide range of clientele which include packaging, tobacco, tissue, paper bags, book binding, hardware and more! Customized, Scalable Packaging Solutions This is the hidden part that will appear when users click \"Read More\". \r\n      Put t"
+              },
+              {
+                "field_value": "flexible packaging",
+                "quote": "ple Industries Our packaging solutions power diverse industries worldwide, from flexible packaging to consumer goods, ensuring quality and reliability at every step. Flexible Packaging Film rolls and flexible materials Paper Mills Large-scale paper productio"
+              },
+              {
+                "field_value": "boxes",
+                "quote": "de footprint of manufacturing and delivering corrugated cartons to custom-sized boxes and durable adhesives, as well as heavy-duty shipping boxes. Our vertically integrated supply chain enables us to have end-to-end control killing reliance on e"
+              }
+            ],
+            "text_excerpt": "Custom Packaging Manufacturers in Pakistan- Hanif Packages Skip to main content Hanif Packages Menu Home Products Paper Core & Tube Adhesives & Glue Book Binding Industry Cigarette Manufacturing Adhesive Corrugation Industry Adhesive Lamination & Printing Adhesive Offset Packaging Adhesive Paper Bag Manufacturing Adhesive Paper Core & Tube Adhesive Tissue Industry Adhesive Wood & Furniture Adhesive Corrugated Cartons About Blog Contact Us Get Quote Get Quote Menu Home Products Paper Core & Tube Adhesives & Glue Book Binding Industry Cigarette Manufacturing Adhesive Corrugation Industry Adhesive Lamination & Printing Adhesive Offset Packaging Adhesive Paper Bag Manufacturing Adhesive Paper Core & Tube Adhesive Tissue Industry Adhesive Wood & Furniture Adhesive Corrugated Cartons About Blog Contact Us ✨ Trusted Since 1993 30 Years of Excellence in Packaging Solutions Impactful Packaging That Builds Brands Explore Products Get Cutom Quote 30+ Years of Excellence 100+ Satisfied Clients 70,000+ Tonn Converted 50+ Products Our Product Range From precision-engineered paper cores to sustainable corrugated packaging and high-performance adhesives, we deliver quality solutions for every industrial need. Custom Specifications High Strength Eco-Friendly Paper Core & Tube Precision-engineered paper cores and tubes for textile, paper, and packaging industries View Details Custom Printing Export Ready Multiple Sizes Corrugated Cartons Durable, lightweight packaging solutions for shipping, storage, and retail applications View Details Custom Specifications High Strength Eco-Friendly Adhesives & Glue High-performance industrial adhesives for packaging, lamination, and manufacturing View Details View All Products Industries We Serve Trusted Across Multiple Industries Our packaging solutions power diverse industries worldwide, from flexible packaging to consumer goods, ensuring quality and reliability at every step. Flexible Packaging Film rolls and flexible materials Paper Mills Large-scale paper production Offset Packaging Printed packaging solutions Consumer Goods Retail and consumer products Trusted Partners Serving Industry Leaders Nationwide We’re proud to partner with industry leaders, providing reliable packaging solutions that meet the highest standards of quality and consistency. Join hundreds of satisfied clients worldwide Read Success Stories Hanif Packages is a trusted industry name in packaging and adhesive manufacturing in Pakistan. With a reputation built on precision, reliability, and consistency, we deliver high-performance packaging tailored to industrial and commercial needs. With a vast experience of over 40 years in the paper and conversion industry we have a nationwide footprint of manufacturing and delivering corrugated cartons to custom-sized boxes and durable adhesives, as well as heavy-duty shipping boxes. Our vertically integrated supply chain enables us to have end-to-end control killing reliance on external vendors. Thus we are able to cater to a wide range of clientele which include packaging, tobacco, tissue, paper bags, book binding, hardware and more! Customized, Scalable Packaging Solutions This is the hidden part that will appear when users click \"Read More\". \r\n      Put the rest of your content here. Read More Pakistan’s Leading Packaging Manufacturers Hanif Packages is a trusted packaging company in Pakistan with a reputation built on precision, reliability, and consistency. With over 30 years in the paper and packaging industry, we are one of the most established packaging makers in Pakistan — operating a nationwide footprint that spans corrugated cartons, custom-sized boxes, precision paper cores, and industrial-grade adhesives. Our vertically integrated supply chain gives us end-to-end control, eliminating dependence on third-party vendors and ensuring consistent quality at every stage. We serve a wide range of industries including textile, tobacco, tissue, paper bags, food, book binding, hardware, and more. Read More Customized, Scalable Packaging Solutions As a specialized custom packaging manufacturer, we understand that packaging must be both functional and brand-aligned. Our solutions are engineered to exact dimensions, weight specifications, and structural integrity requirements — ensuring every unit performs in transit and on the shelf. Full-Service Packaging & Adhesive Manufacturing Unlike suppliers who outsource components, Hanif Packages operates as a full-cycle packaging and adhesive manufacturer. Our in-house adhesive line is formulated for industry-grade bonding needs across a range of materials and substrates. This vertical integration ensures consistent quality, cost efficiency, and seamless procurement. A Diverse Range of High Quality Products We specialize in manufacturing a diverse range of high-quality packaging to meet the needs of various industrial applications — from corrugated cartons and paper cores to high-performance adhesives. Promoting Recyclable Packaging in Pakistan Sustainability is at the core of our innovation. As committed contributors to the future of recyclable packaging in Pakistan, we offer eco-conscious alternatives without compromising on performance. Our materials meet global standards for recyclability, helping clients align with evolving environmental regulations and consumer expectations. We manufacture packaging that protects your products — and the planet. Let’s Build Smarter Packaging—Together We don’t just supply packaging — we engineer it to support your operations, reduce waste, and elevate your brand. Connect with our team today to discuss your custom packaging requirements or request a quote. Your packaging challenges deserve reliable, future-ready solutions. Ready to Partner With Industry Leaders? Experience the reliability of 30+ years in packaging excellence. Contact us today for custom solutions backed by our integrated global supply chain. Get Cutom Quote Learn About Our Story For over 30 years, Hanif Packages has been Pakistan’s trusted partner for premium packaging solutions, serving industries with consistent quality and reliability. F-294, SITE, Karachi, Pakistan +92-336-2438565 [email protected] Quick Links Home Products About Us Contact Us Certifications ISO 9001:2015 Certified Quality Assured Export Compliant Our Products Paper Core & Tube Corrugated Cartons Adhesives & Glue Custom Solutions Industries Served Flexible Packaging Paper Mills Offset Packaging Consumer Goods Paper Bags Follow Us © 2026 Hanif Packages. All rights reserved. Privacy Policy   Terms of Service   Support",
+            "manufacturer_claim": true,
+            "search_reference": {
+              "provider": "duckduckgo",
+              "service": "serpapi",
+              "url": "https://hanifpackages.com.pk/",
+              "title": "Custom Packaging Manufacturers in Pakistan- Hanif Packages",
+              "snippet": "With over 30 years in the paper and packaging industry, we are one of the most established packaging makers in Pakistan — operating a nationwide footprint that spans corrugated cartons, custom-sized boxes, precision paper cores, and industrial-grade adhesives.",
+              "search_origin": "Saved real SerpApi DuckDuckGo result from initial integration validation",
+              "cached": true
+            },
+            "accessed_at": "2026-11-17T09:46:45.332Z"
+          },
+          "accessed_at": "2026-11-17T09:46:54.479Z"
+        }
+      ],
+      "history": [
+        {
+          "id": 26,
+          "lead_id": 2,
+          "job_id": 4,
+          "actor": "discovery",
+          "action": "Lead created",
+          "detail": "web:https://hanifpackages.com.pk/:6f9b90efd2c5e67760bd922108c3fd810c03384a224d04508de539689940f9b5",
+          "at": "2026-11-17T09:46:54.479Z"
+        }
+      ],
+      "research": [
+        {
+          "id": 10,
+          "job_id": 4,
+          "lead_id": 2,
+          "url": "https://hanifpackages.com.pk/",
+          "status": "Successful",
+          "detail": "Saved unverified supplier evidence",
+          "accessed_at": "2026-11-17T09:46:54.483Z"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "company": "Corruboard Industries",
+      "name_key": "corruboardindustries",
+      "website": "https://www.cbi.com.pk/",
+      "domain": "cbi.com.pk",
+      "city": "Lahore",
+      "country": "Pakistan",
+      "products": [
+        "corrugated",
+        "carton",
+        "packaging",
+        "boxes"
+      ],
+      "email": "info@cbi.com.pk",
+      "phone": "+924237333398",
+      "source_type": "Automated Discovery",
+      "status": "Pending Review",
+      "duplicate_matches": [],
+      "linked_lead_id": null,
+      "linked_vendor_id": null,
+      "discovered_at": "2026-11-16T13:04:51.536Z",
+      "updated_at": "2026-11-17T09:02:19.895Z",
+      "sources": [
+        {
+          "id": 1,
+          "lead_id": 1,
+          "source_key": "web:https://www.cbi.com.pk/:25db86c1416328bd0561b18af64fa6f1b96502531d74e22027b7c7b40e1119ea",
+          "source_type": "Automated Discovery",
+          "url": "https://www.cbi.com.pk/",
+          "enquiry_id": null,
+          "job_id": 1,
+          "evidence": {
+            "extractor": "deterministic-html-v1",
+            "fields": {
+              "company": "Corruboard Industries",
+              "website": "https://www.cbi.com.pk/",
+              "city": "Lahore",
+              "country": "Pakistan",
+              "products": [
+                "corrugated",
+                "carton",
+                "packaging",
+                "boxes"
+              ],
+              "email": "info@cbi.com.pk",
+              "phone": "+924237333398"
+            },
+            "snippets": [
+              {
+                "field_value": "Corruboard Industries",
+                "quote": "Corruboard Industries | Corrugated Packaging Manufacturer C O R R U B O A R D Corruboard Industries, Mehmood Booti Exit Ring Road Shadi pura, Bund Road, Lahore Established Since 198"
+              },
+              {
+                "field_value": "Lahore",
+                "quote": " R D Corruboard Industries, Mehmood Booti Exit Ring Road Shadi pura, Bund Road, Lahore Established Since 1986 ISO Certified Manufacturing +92-423-7333398-99 Call Us Home About Us Products Photo Gallery Certification Contact\r\n\t\t\t\t\t\t\t\t\t\t\tUs Get a Q"
+              },
+              {
+                "field_value": "info@cbi.com.pk",
+                "quote": "y Contact us Newsletter Sign up Contact info Phone : +92-423-7333398-99 Email : info@cbi.com.pk Location : Corruboard Industries, Mehmood Booti Exit Ring Road Shadi pura, Bund Road,\r\n\t\t\t\t\t\t\t\t\tLahore Website : www.cbi.com.pk Send Copyright ©\r\n\t\t\t\t\t2026 All"
+              },
+              {
+                "field_value": "Pakistan",
+                "quote": " Board Manufacturing Built for commercial and industrial packaging needs across Pakistan. Contact Us 35+ Years Industry Experience Reliable Packaging Manufacturing High Quality Corrugated Board Production Quality Packaging Manufacturing high-qualit"
+              },
+              {
+                "field_value": "corrugated",
+                "quote": "Corruboard Industries | Corrugated Packaging Manufacturer C O R R U B O A R D Corruboard Industries, Mehmood Booti Exit Ring Road Shadi pura, Bund Road, Lahore Established Since 1986 ISO Certifi"
+              },
+              {
+                "field_value": "carton",
+                "quote": "high-quality packaging since 1986. View Products Packaging That Protects Custom Carton and Board Manufacturing Built for commercial and industrial packaging needs across Pakistan. Contact Us 35+ Years Industry Experience Reliable Packaging Manufa"
+              },
+              {
+                "field_value": "packaging",
+                "quote": "Corruboard Industries | Corrugated Packaging Manufacturer C O R R U B O A R D Corruboard Industries, Mehmood Booti Exit Ring Road Shadi pura, Bund Road, Lahore Established Since 1986 ISO Certified Manufac"
+              },
+              {
+                "field_value": "boxes",
+                "quote": "ted industries. Our Products Our Products Packaging Solutions Corrugated Carton Boxes Strong and dependable carton packaging for commercial and industrial use. Carton , Packaging Corrugated Sheets High-quality corrugated sheets manufactured for "
+              }
+            ],
+            "text_excerpt": "Corruboard Industries | Corrugated Packaging Manufacturer C O R R U B O A R D Corruboard Industries, Mehmood Booti Exit Ring Road Shadi pura, Bund Road, Lahore Established Since 1986 ISO Certified Manufacturing +92-423-7333398-99 Call Us Home About Us Products Photo Gallery Certification Contact\r\n\t\t\t\t\t\t\t\t\t\t\tUs Get a Quote Corrugated Packaging Experts Reliable Corrugated Packaging Solutions Serving industries with high-quality packaging since 1986. View Products Packaging That Protects Custom Carton and Board Manufacturing Built for commercial and industrial packaging needs across Pakistan. Contact Us 35+ Years Industry Experience Reliable Packaging Manufacturing High Quality Corrugated Board Production Quality Packaging Manufacturing high-quality corrugated board and carton packaging for industrial and\r\n\t\t\t\t\t\tcommercial use. Experienced Manufacturing Over three decades of expertise in producing durable and reliable packaging materials. Reliable Supply Providing consistent packaging solutions for businesses across multiple industries. Welcome About us Established in 1986, Corruboard Industries has spent four decades building a reputation as a reliable manufacturer of high-quality corrugated and printed packaging. We work with some of Pakistan’s leading exporters, multinational companies and international brands, producing packaging designed to meet demanding standards of quality, consistency and compliance. As an FSC-certified company with ISO 9001, ISO 14001 and ISO 45001 certifications, our operations are aligned with internationally recognised standards for quality management, environmental responsibility, and occupational health and safety. Over the past 40 years, we have built long-standing relationships with our customers by combining dependable production, consistent quality and an understanding of the standards required by export-oriented industries. Our Products Our Products Packaging Solutions Corrugated Carton Boxes Strong and dependable carton packaging for commercial and industrial use. Carton , Packaging Corrugated Sheets High-quality corrugated sheets manufactured for versatile packaging\r\n\t\t\t\t\t\t\t\t\tapplications. Corrugated , Sheets Printed Packaging Boxes Custom printed packaging solutions designed for branding and product\r\n\t\t\t\t\t\t\t\t\tpresentation. Printed , Boxes Industrial Packaging Solutions Reliable packaging products developed for bulk supply and industrial\r\n\t\t\t\t\t\t\t\t\trequirements. Industrial , Packaging Factory Photo Gallery Partners Our Clients Interloop Azgard-9 Beacon Impex Sapphire Group Aims Hosiery Indus Plus Answer Khawaja Ind Ali Trading Vision Technology Comet Sports Mansha Brother Dr Fridge Ashraf Industries Rupali Group Bismillah Rice US Apparel Samad Apparel Ghani Group Need Custom Packaging Solutions? Contact Corruboard Industries for reliable packaging supply. contact us It’s The Best Solution We provide dependable corrugated packaging products designed to meet industrial and\r\n\t\t\t\t\t\tcommercial requirements with quality and consistency. About us Corruboard Industries is a trusted manufacturer of corrugated boards and carton packaging\r\n\t\t\t\t\t\tin Pakistan. With decades of manufacturing experience, the company provides durable and high-quality\r\n\t\t\t\t\t\tpackaging solutions for commercial and industrial clients. Navigation Home About us Products Certification Quality policy Photo Gallery Contact us Newsletter Sign up Contact info Phone : +92-423-7333398-99 Email : info@cbi.com.pk Location : Corruboard Industries, Mehmood Booti Exit Ring Road Shadi pura, Bund Road,\r\n\t\t\t\t\t\t\t\t\tLahore Website : www.cbi.com.pk Send Copyright ©\r\n\t\t\t\t\t2026 All Rights Reserved. Design & Developed by :",
+            "manufacturer_claim": true,
+            "accessed_at": "2026-11-16T13:04:51.433Z"
+          },
+          "accessed_at": "2026-11-17T09:02:19.895Z"
+        }
+      ],
+      "history": [
+        {
+          "id": 18,
+          "lead_id": 1,
+          "job_id": 3,
+          "actor": "discovery",
+          "action": "Duplicate linked",
+          "detail": "web:https://www.cbi.com.pk/:25db86c1416328bd0561b18af64fa6f1b96502531d74e22027b7c7b40e1119ea",
+          "at": "2026-11-17T09:02:19.897Z"
+        },
+        {
+          "id": 12,
+          "lead_id": 1,
+          "job_id": 2,
+          "actor": "discovery",
+          "action": "Duplicate linked",
+          "detail": "web:https://www.cbi.com.pk/:25db86c1416328bd0561b18af64fa6f1b96502531d74e22027b7c7b40e1119ea",
+          "at": "2026-11-17T08:58:59.691Z"
+        },
+        {
+          "id": 6,
+          "lead_id": 1,
+          "job_id": 1,
+          "actor": "discovery",
+          "action": "Lead created",
+          "detail": "web:https://www.cbi.com.pk/:25db86c1416328bd0561b18af64fa6f1b96502531d74e22027b7c7b40e1119ea",
+          "at": "2026-11-16T13:04:51.536Z"
+        }
+      ],
+      "research": [
+        {
+          "id": 3,
+          "job_id": 3,
+          "lead_id": 1,
+          "url": "https://www.cbi.com.pk/",
+          "status": "Duplicate",
+          "detail": "Saved unverified supplier evidence",
+          "accessed_at": "2026-11-17T09:02:19.899Z"
+        },
+        {
+          "id": 2,
+          "job_id": 2,
+          "lead_id": 1,
+          "url": "https://www.cbi.com.pk/",
+          "status": "Duplicate",
+          "detail": "Saved unverified supplier evidence",
+          "accessed_at": "2026-11-17T08:58:59.694Z"
+        },
+        {
+          "id": 1,
+          "job_id": 1,
+          "lead_id": 1,
+          "url": "https://www.cbi.com.pk/",
+          "status": "Successful",
+          "detail": "Saved unverified supplier evidence",
+          "accessed_at": "2026-11-16T13:04:51.538Z"
+        }
+      ]
+    }
+  ]
+}

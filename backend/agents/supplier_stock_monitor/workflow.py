@@ -3,11 +3,12 @@ import datetime as dt
 import hashlib
 import json
 import re
+from threading import Lock
 from decimal import Decimal
 from typing import TypedDict
 from langgraph.graph import StateGraph,START,END
 from agents.supplier_catalog_intake import parsers
-from . import ai,extraction
+from . import ai,extraction,mail
 from .models import Enquiry,Extracted
 from .storage import connection,required,settings,now,dump,audit,folder
 from .domain import inventory,sync_watch,eligibility,freshness,compare,timestamp
@@ -104,8 +105,9 @@ def propose(state):
                     needs_clarification=True
                     continue
                 changes=compare(before,clean,config)
-                conn.execute('INSERT INTO stock_proposals(message_id,watch_id,product_ref,before_data,proposed,evidence,warnings,errors,changes,baseline) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                 (message['id'],target['id'] if target else None,ref,dump(before),dump(clean),dump(record['evidence']),dump(warnings),dump(errors),dump(changes),target['version'] if target else ''))
+                proposal_id=conn.execute('INSERT INTO stock_proposals(message_id,watch_id,product_ref,before_data,proposed,evidence,warnings,errors,changes,baseline) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                 (message['id'],target['id'] if target else None,ref,dump(before),dump(clean),dump(record['evidence']),dump(warnings),dump(errors),dump(changes),target['version'] if target else '')).lastrowid
+                audit(conn,None,'Inventory update proposed',{'product_ref':ref},request['id'],message['id'],proposal_id)
                 needs_clarification=needs_clarification or bool(errors or warnings)
             omitted=[w['ref'] for w in watched if w['id'] not in seen]
             if omitted:
@@ -142,35 +144,81 @@ async def run_job(job_id):
 
 def recover():
     with connection() as conn:
+        conn.execute("UPDATE stock_jobs SET stage='Attachment review required' WHERE status IN ('Received','Failed') AND stage='Fetching provider attachments'")
         conn.execute("UPDATE stock_jobs SET status='Queued',stage='Recovered after restart' WHERE status='Processing'")
         conn.execute("UPDATE stock_messages SET status='Dispatch Uncertain',error='Restart interrupted dispatch; reconcile before any resend' WHERE status='Dispatching'")
 
 
-def tick():
+cycle_lock = Lock()
+next_cycle_at = None
+
+
+def cycle_scope(conn):
+    contacts = {}
+    for row in conn.execute("""SELECT c.id,c.vendor_id FROM stock_contacts c
+        JOIN stock_policies p ON p.vendor_id=c.vendor_id
+        WHERE p.enabled=1 AND p.excluded=0 AND p.opted_out=0 AND c.confirmed=1 AND c.do_not_contact=0
+        ORDER BY c.id"""):
+        if row['vendor_id'] not in contacts and not eligibility(conn,row['vendor_id'],row['id']):
+            contacts[row['vendor_id']] = row['id']
+    provider = mail.config()
+    return contacts, provider['mode'] == 'mock' or provider['live_ready']
+
+
+def tick(actor=None):
+    if not cycle_lock.acquire(blocking=False):
+        return {'status':'busy','message':'A monitoring cycle is already running.'}
+    try:
+        return run_cycle(actor)
+    except Exception:
+        with connection() as conn:
+            audit(conn,actor,'Monitoring cycle failed',{'error':'Inspect configuration and database integrity'})
+        raise
+    finally:
+        cycle_lock.release()
+
+
+def run_cycle(actor):
     with connection() as conn:
-        conn.execute('BEGIN IMMEDIATE');sync_watch(conn);config=settings(conn)
-        if config.paused:return
-        followups(conn)
+        conn.execute('BEGIN IMMEDIATE')
+        config=settings(conn)
+        contacts, provider_ready = cycle_scope(conn)
+        if config.paused:
+            return {'status':'skipped','message':'Monitoring is paused. Resume processing in Settings.'}
+        if not contacts:
+            return {'status':'skipped','message':'No eligible suppliers. Enable a monitoring policy for an approved supplier and confirm its contact in Suppliers.'}
+        if not provider_ready:
+            return {'status':'skipped','message':'The selected email provider is unavailable. Review authorization in Settings.'}
+        sync_watch(conn)
+        followup_drafts = len(followups(conn))
+        new_drafts = 0
         if config.automatic_drafts:
-            for policy in conn.execute('SELECT vendor_id FROM stock_policies WHERE enabled=1 AND excluded=0 AND opted_out=0').fetchall():
-                contact=conn.execute('SELECT id FROM stock_contacts WHERE vendor_id=? AND confirmed=1 AND do_not_contact=0 ORDER BY id LIMIT 1',(policy[0],)).fetchone()
-                if not contact or eligibility(conn,policy[0],contact[0]):continue
-                stale=[r[0] for r in conn.execute('SELECT id FROM stock_watch WHERE vendor_id=?',(policy[0],)).fetchall() if freshness(conn,inventory(conn,r[0]))['state'] in ('Stale','Expired','Awaiting supplier confirmation')]
+            for vendor_id,contact_id in contacts.items():
+                stale=[r[0] for r in conn.execute('SELECT id FROM stock_watch WHERE vendor_id=?',(vendor_id,)).fetchall() if freshness(conn,inventory(conn,r[0]))['state'] in ('Stale','Expired','Awaiting supplier confirmation')]
                 if stale:
-                    actor=conn.execute("SELECT actor FROM stock_audit WHERE action='Monitoring policy updated' AND json_extract(detail,'$.vendor_id')=? AND actor IS NOT NULL ORDER BY id DESC LIMIT 1",(policy[0],)).fetchone()
-                    if not actor:continue
-                    try:create_request(conn,Enquiry(vendor_id=policy[0],contact_id=contact[0],watch_ids=stale[:30]),actor[0])
+                    owner=conn.execute("SELECT actor FROM stock_audit WHERE action='Monitoring policy updated' AND json_extract(detail,'$.vendor_id')=? AND actor IS NOT NULL ORDER BY id DESC LIMIT 1",(vendor_id,)).fetchone()
+                    if not owner:continue
+                    try:
+                        create_request(conn,Enquiry(vendor_id=vendor_id,contact_id=contact_id,watch_ids=stale[:30]),owner[0])
+                        new_drafts += 1
                     except ValueError:pass
+        result = {'status':'completed','eligible_suppliers':len(contacts),'new_drafts':new_drafts,
+                  'followup_drafts':followup_drafts}
+        audit(conn,actor,'Monitoring cycle completed',result)
+        return {**result,'message':f'Monitoring cycle completed for {len(contacts)} eligible suppliers. No email was sent.'}
 
 
 async def worker():
+    global next_cycle_at
     last_tick=0
     while True:
-        if asyncio.get_running_loop().time()-last_tick>settings().monitor_interval_seconds:
+        interval=settings().monitor_interval_seconds
+        if asyncio.get_running_loop().time()-last_tick>interval:
             try:await asyncio.to_thread(tick)
-            except Exception:
-                with connection() as conn:audit(conn,None,'Monitoring cycle failed',{'error':'Monitoring cycle failed; inspect current configuration and database integrity'})
+            except Exception:await asyncio.sleep(1)
             last_tick=asyncio.get_running_loop().time()
+        remaining=max(0,interval-(asyncio.get_running_loop().time()-last_tick))
+        next_cycle_at=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(seconds=remaining)).isoformat()
         with connection() as conn:
             config=settings(conn)
             row=conn.execute("SELECT id FROM stock_jobs WHERE status='Queued' ORDER BY id LIMIT 1").fetchone() if not config.paused else None
@@ -199,6 +247,8 @@ def approve_proposal(conn,proposal_id,fields,actor,version,note,fx_ack=False):
         raise ValueError('Quantity publication requires an explicit unit and current availability approval')
     if 'price' in fields and (not all(f in fields for f in ('currency','price_unit'))):raise ValueError('Price approval requires currency and pricing basis')
     if 'currency' in fields and proposed.get('currency')!=current['data'].get('currency') and 'price' not in fields:raise ValueError('Currency changes require a reviewed price; no implicit conversion')
+    from agents.operations.api import enforce_action
+    enforce_action(conn, 'inventory_approval', proposal_id, actor, [version, sorted(fields), fx_ack, current['version']])
     data=current['data'].copy();extra=json.loads(current['details']);original=data.copy()
     for f in fields:data[f]=proposed[f]
     for f in ('quantity_unit','form','grade','availability','available_from','terms','notes'):

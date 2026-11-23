@@ -50,12 +50,14 @@ def ensure_schedule(conn):
 
 def schedule_status():
     with connection() as conn:
-        ensure_schedule(conn)
-        result = dict(conn.execute('SELECT * FROM discovery_schedule WHERE id=1').fetchone())
+        row = conn.execute('SELECT * FROM discovery_schedule WHERE id=1').fetchone()
+        result = dict(row) if row else {**default_schedule(), 'enabled': False, 'next_run_at': None,
+                                        'last_error': None, 'last_job_id': None}
         active = conn.execute("SELECT id FROM discovery_jobs WHERE status IN ('Queued','Running') LIMIT 1").fetchone()
         last = conn.execute('SELECT id,status,finished_at,error FROM discovery_jobs WHERE trigger_type=\'Scheduled\' ORDER BY id DESC LIMIT 1').fetchone()
     config = configuration()
-    result['filters'] = json.loads(result['filters'])
+    if row:
+        result['filters'] = json.loads(result['filters'])
     mode = research_mode(result['filters'], config)
     blocked = None
     if result['enabled']:
@@ -78,14 +80,32 @@ def schedule_status():
 
 def save_schedule(payload, actor):
     with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
         ensure_schedule(conn)
+        previous = dict(conn.execute('SELECT * FROM discovery_schedule WHERE id=1').fetchone())
+        previous_filters = json.loads(previous['filters'])
+        if payload['enabled'] and conn.execute("SELECT 1 FROM sqlite_master WHERE name='ops_policy_versions'").fetchone():
+            from fastapi import HTTPException
+            from agents.operations.api import enforce_configuration
+            principal = conn.execute("SELECT id FROM users WHERE email=? AND active=1 AND role='admin'", (actor,)).fetchone()
+            if not principal:
+                raise HTTPException(403, 'Admin required to enable Supplier Discovery')
+            enforce_configuration(conn, 'supplier-discovery', principal['id'], previous, payload)
         filters = dict(payload['filters'])
         if filters.get('rotation_enabled'):
-            previous = json.loads(conn.execute('SELECT filters FROM discovery_schedule WHERE id=1').fetchone()[0])
-            filters['_rotation_cursor'] = previous.get('_rotation_cursor', 0)
+            filters['_rotation_cursor'] = previous_filters.get('_rotation_cursor', 0)
             filters['mode'] = 'automatic'
-            payload = {**payload, 'interval_seconds': AUTOMATION_INTERVAL}
-        conn.execute('''UPDATE discovery_schedule SET enabled=?,interval_seconds=?,filters=?,next_run_at=?,last_error=NULL,
+        unchanged = (bool(previous['enabled']) == payload['enabled']
+                     and previous['interval_seconds'] == payload['interval_seconds']
+                     and previous_filters == filters)
+        next_run = previous['next_run_at'] if unchanged else future(payload['interval_seconds']) if payload['enabled'] else None
+        if not unchanged:
+            conn.execute('''UPDATE discovery_schedule SET enabled=?,interval_seconds=?,filters=?,next_run_at=?,last_error=NULL,
           updated_by=?,updated_at=? WHERE id=1''', (int(payload['enabled']), payload['interval_seconds'], json.dumps(filters),
-                                                   future(payload['interval_seconds']) if payload['enabled'] else None, actor, now()))
+                                                   next_run, actor, now()))
+            conn.execute('INSERT INTO discovery_activity(actor,action,detail,at) VALUES(?,?,?,?)',
+                         (actor,'Recurring discovery configured',json.dumps({
+                             'before':{**previous,'filters':previous_filters},
+                             'after':{**payload,'filters':filters,'next_run_at':next_run},
+                         }),now()))
     return schedule_status()

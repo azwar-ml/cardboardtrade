@@ -1,0 +1,18 @@
+{
+  "status": "PASS",
+  "base": "http://localhost:3000",
+  "backend": "http://127.0.0.1:8000",
+  "database": "frontend/data/trade.db",
+  "job_id": 1,
+  "job_status": "Completed",
+  "new": 1,
+  "duplicates": 0,
+  "failed": 0,
+  "web_discoveries": 1,
+  "company": "Corruboard Industries",
+  "source": "https://www.cbi.com.pk/",
+  "review_status": "Pending Review",
+  "refresh_persistence": "PASS",
+  "evidence": "PASS",
+  "nine_demos": "PASS"
+}

@@ -216,19 +216,53 @@ async def verify_account():
     return account
 
 
-async def duckduckgo_search(filters):
+def query_cache_key(query):
+    return hashlib.sha256(re.sub(r'\s+', ' ', query.lower()).encode()).hexdigest()
+
+
+def cache_cutoff(config):
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(
+        seconds=config['search_cache_seconds']
+    )).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+
+
+def preview_search(filters):
+    config = configuration()
+    query = query_for(filters)
+    with connection() as conn:
+        ledger = read_ledger(conn)
+    cached = ledger['cache'].get(query_cache_key(query))
+    if cached and cached['at'] > cache_cutoff(config):
+        available = 'results' in cached
+        return {'query': query, 'estimated_queries': 0,
+                'cache': 'Cached results' if available else 'Cooldown',
+                'blocked_reason': None if available else 'This query is in cooldown after a previous attempt.'}
+    reason = credit_pause_reason(ledger, config)
+    return {'query': query, 'estimated_queries': 0 if reason else 1,
+            'cache': 'Uncached', 'blocked_reason': reason}
+
+
+def record_search_accounting(conn, job_id, query, requests, cache):
+    if job_id is not None:
+        conn.execute('INSERT INTO discovery_activity(job_id,actor,action,detail,at) VALUES(?,?,?,?,?)',
+                     (job_id, 'discovery', 'Search accounting',
+                      json.dumps({'query':query, 'requests':requests, 'cache':cache}), now()))
+
+
+async def duckduckgo_search(filters, query_override=None, *, job_id=None):
     token = credential()
     if not token:
         raise SearchError('Search provider not configured. Set SERPAPI_API_KEY in backend/.env.')
     config = configuration()
-    query = query_for(filters)
-    digest = hashlib.sha256(re.sub(r'\s+', ' ', query.lower()).encode()).hexdigest()
+    query = query_override or query_for(filters)
+    digest = query_cache_key(query)
     with connection() as conn:
         ledger = read_ledger(conn)
         cached = ledger['cache'].get(digest)
-        cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=config['search_cache_seconds'])).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+        cutoff = cache_cutoff(config)
         if cached and cached['at'] > cutoff:
             if 'results' in cached:
+                record_search_accounting(conn, job_id, query, 0, 'hit')
                 return query, [{**r, 'cached': True} for r in cached['results']]
             raise SearchError('This search was already attempted recently. Wait for the cooldown; automatic repeat charges are blocked.')
     async with httpx.AsyncClient(timeout=30, trust_env=False, follow_redirects=False) as client:
@@ -247,6 +281,7 @@ async def duckduckgo_search(filters):
             cached = ledger['cache'].get(digest)
             if cached and cached['at'] > cutoff:
                 if 'results' in cached:
+                    record_search_accounting(conn, job_id, query, 0, 'hit')
                     return query, [{**r, 'cached': True} for r in cached['results']]
                 raise SearchError('This search was already attempted recently. Automatic repeat charges are blocked.')
             reason = credit_pause_reason(ledger, config)
@@ -257,6 +292,7 @@ async def duckduckgo_search(filters):
             ledger['cache'] = {k: v for k, v in ledger['cache'].items() if v['at'] > cutoff}
             ledger['cache'][digest] = {'at': now()}
             write_ledger(conn, ledger)
+            record_search_accounting(conn, job_id, query, 1, 'miss')
         payload = await safe_get(client, SEARCH_URL, {'engine': 'duckduckgo', 'q': query, 'api_key': token,
                                                      'kl': 'pk-en', 'safe': '1', 'm': 50})
     results = payload.get('organic_results', [])

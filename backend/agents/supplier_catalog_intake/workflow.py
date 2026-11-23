@@ -12,6 +12,18 @@ from .normalization import normalize, header_mapping, identity, validate, key
 from .storage import connection, now, dump, files_dir, audit, refresh_status, demo_allowed
 
 
+def source_blockers(raw, source, supplier):
+    names={key(supplier[field]) for field in ('name','code','legal_name') if supplier[field]}
+    identity_headers={'vendor','supplier','supplier name','vendor name','company','supplier code','supplier candidate'}
+    headers={key(header) for header in raw}
+    errors=[]
+    if source.get('identity_error') or any(key(value) not in names for header,value in raw.items() if value and key(header) in identity_headers):
+        errors.append('Source supplier differs from the selected vendor. Reject this row or import evidence under the correct supplier.')
+    if any(header.startswith('buyer target') or 'buyer target' in header for header in headers):
+        errors.append('Buyer RFQ benchmark values are not supplier offer evidence. Import an actual supplier specification or quotation.')
+    return errors
+
+
 def duplicates(conn, vendor, data, signature, row_id=None, job=None, target=None):
     matches, errors = [], []
     for item in conn.execute('SELECT id,data,identity FROM catalog_products WHERE vendor_id=?', (vendor,)):
@@ -103,13 +115,13 @@ def validate_node(state):
         known_names = {key(v[f]) for v in conn.execute('SELECT name,code,legal_name FROM vendors') for f in ('name','code','legal_name') if v[f]}
         skipped = 0
         for index, item in enumerate(rows, 1):
-            vendor_names = [key(v) for h,v in item['raw'].items() if key(h) in ('vendor','supplier','supplier name','vendor name','company','supplier code') and v]
+            vendor_names = [key(v) for h,v in item['raw'].items() if key(h) in ('vendor','supplier','supplier name','vendor name','company','supplier code','supplier candidate') and v]
             mismatch = any(v not in supplier_names for v in vendor_names)
             if mismatch and all(v in known_names for v in vendor_names):
                 skipped += 1
                 continue
             data, errors, warnings = normalize(item['raw'], header_mapping(item['raw'], mapping), job['created_at'])
-            if mismatch: errors.append('Source supplier identity differs from selected vendor; reject and import under the correct existing supplier')
+            errors.extend(source_blockers(item['raw'],{'identity_error':mismatch},supplier))
             demo = 'demo' in job['name'].lower() or any('demo' in str(v).lower() for h,v in item['raw'].items() if key(h) in ('notes','price source'))
             if demo and not demo_allowed(): errors.append('DEMO input is permitted only in an explicitly enabled disposable QA database')
             signature = identity(data)
@@ -174,8 +186,16 @@ async def worker():
 def publish(conn, job_id, ids, user):
     job = conn.execute('SELECT * FROM catalog_jobs WHERE id=?', (job_id,)).fetchone()
     if not job or job['status'] in ('Cancelled', 'Processing', 'Queued', 'Failed'): raise ValueError('Import is not ready to publish')
-    vendor = conn.execute('SELECT status FROM vendors WHERE id=?', (job['vendor_id'],)).fetchone()
-    if not vendor or vendor[0] == 'blocked': raise ValueError('Supplier is blocked')
+    vendor = conn.execute('SELECT name,code,legal_name,status FROM vendors WHERE id=?', (job['vendor_id'],)).fetchone()
+    if not vendor or vendor['status'] == 'blocked': raise ValueError('Supplier is blocked')
+    if not ids or len(ids) != len(set(ids)):
+        raise ValueError('Select distinct products')
+    rows = conn.execute('SELECT id,version,status FROM catalog_rows WHERE job_id=?', (job_id,)).fetchall()
+    approved = {row['id']:row['version'] for row in rows if row['status'] == 'Approved'}
+    if not set(ids) <= approved.keys():
+        raise ValueError('Every selected product must be Admin-approved')
+    from agents.operations.api import enforce_action
+    enforce_action(conn, 'catalog_publication', job_id, user, [(id, approved[id]) for id in sorted(ids)])
     for row_id in ids:
         row = conn.execute('SELECT * FROM catalog_rows WHERE id=? AND job_id=?', (row_id, job_id)).fetchone()
         if not row or row['status'] != 'Approved': raise ValueError('Every selected product must be Admin-approved')
@@ -183,6 +203,8 @@ def publish(conn, job_id, ids, user):
         _, conflicts = duplicates(conn, job['vendor_id'], data, identity(data), row_id, job_id, row['target_id'])
         if errors or conflicts: raise ValueError('; '.join(errors + conflicts))
         source = json.loads(row['source'])
+        blockers=source_blockers(json.loads(row['raw']),source,vendor)
+        if blockers: raise ValueError('; '.join(blockers))
         if source.get('demo') and not demo_allowed(): raise ValueError('Demo evidence cannot be published to business inventory')
         source['job_id'], source['row_id'] = job_id, row_id
         if row['target_id']:

@@ -1,14 +1,16 @@
 import json
+import os
 import sqlite3
 from typing import Optional, Literal
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from .storage import connection, now, sync_submissions, matches, domain
+from .storage import connection, now, matches, domain
 from .workflow import configuration, create_job, run_job, cancel_job
 from .safety import resolve_public
-from .providers import verify_account, fingerprint, SearchError, usage_status
-from .scheduling import schedule_status, save_schedule, research_mode, AUTOMATION_INTERVAL
-from .workflow import record_provider_check
+from .providers import verify_account, fingerprint, SearchError, usage_status, preview_search
+from .scheduling import schedule_status, save_schedule, research_mode
+from .workflow import record_provider_check, scheduler_runtime
+from .diagnostics import describe_job
 
 
 def admin(request: Request, cp_session: Optional[str] = Cookie(default=None)):
@@ -35,6 +37,18 @@ def admin(request: Request, cp_session: Optional[str] = Cookie(default=None)):
 router = APIRouter(prefix='/api/v1/discovery', dependencies=[Depends(admin)])
 
 
+@router.get('/public-evidence')
+def public_evidence():
+    with connection() as conn:
+        rows = conn.execute(
+            """SELECT id,job_id,detail FROM discovery_activity
+               WHERE action='Public supplier evidence recorded' AND json_valid(detail)
+               ORDER BY id DESC LIMIT 100"""
+        ).fetchall()
+    return {'items': [{**json.loads(row['detail']), 'id': row['id'], 'job_id': row['job_id']}
+                      for row in rows]}
+
+
 def decoded(row):
     result = dict(row)
     for field in ('products', 'duplicate_matches', 'filters', 'evidence'):
@@ -44,8 +58,7 @@ def decoded(row):
 
 
 @router.get('/summary')
-def summary():
-    sync_submissions()
+def summary(request: Request):
     with connection() as conn:
         total = conn.execute('SELECT count(*) FROM discovery_leads').fetchone()[0]
         website = conn.execute("SELECT count(DISTINCT lead_id) FROM discovery_sources WHERE source_type='Website Submission'").fetchone()[0]
@@ -55,25 +68,44 @@ def summary():
         jobs = dict(conn.execute('SELECT status,count(*) FROM discovery_jobs GROUP BY status'))
         last = conn.execute('SELECT * FROM discovery_jobs ORDER BY id DESC LIMIT 1').fetchone()
         success = conn.execute("SELECT finished_at FROM discovery_jobs WHERE status='Completed' AND found+duplicates>0 ORDER BY id DESC LIMIT 1").fetchone()
+        completed = conn.execute("SELECT MAX(finished_at) FROM discovery_jobs WHERE status='Completed'").fetchone()[0]
+        found = conn.execute("SELECT MAX(finished_at) FROM discovery_jobs WHERE status='Completed' AND found>0").fetchone()[0]
         checked = conn.execute('SELECT * FROM discovery_provider_check WHERE id=1').fetchone()
     provider_check = {k: checked[k] for k in ('status', 'checked_at', 'error', 'result_count')} if checked and checked['fingerprint'] == fingerprint() else {'status': 'Not checked', 'checked_at': None, 'error': None}
-    schedule = schedule_status()
+    schedule = effective_schedule(request, schedule_status())
     usage = usage_status()
     active = bool(jobs.get('Running', 0) + jobs.get('Queued', 0))
     agent_status = 'Running' if active else 'Paused' if not schedule['enabled'] or schedule['blocked_reason'] or usage['paused_reason'] else 'Error' if last and last['status'] == 'Failed' else 'Ready'
     return {'total': total, 'web_discoveries': web, 'website_submissions': website, 'pending_review': pending,
             'duplicates': duplicates, 'completed_jobs': jobs.get('Completed', 0), 'failed_jobs': jobs.get('Failed', 0),
             'last_research': success['finished_at'] if success else None, 'active': active, 'agent_status': agent_status,
+            'last_completed_research':completed, 'last_discovery_with_new_suppliers':found,
             'configuration': configuration(), 'latest_job': decoded(last) if last else None,
             'schedule': schedule, 'provider_check': provider_check,
             'search_usage': usage,
             'mode': 'unverified leads'}
 
 
+def effective_schedule(request, saved):
+    worker = getattr(request.app.state, 'discovery_scheduler_task', None)
+    if os.getenv('CARDBOARD_RECOVERY_MODE') == '1':
+        runtime, reason = 'Recovery Mode', 'Recovery mode suspends recurring execution.'
+    elif worker is None or worker.done():
+        runtime, reason = 'Unavailable', 'The discovery scheduler is not running.'
+    elif scheduler_runtime['last_error']:
+        runtime, reason = 'Unavailable', scheduler_runtime['last_error']
+    elif not saved['enabled'] or saved['blocked_reason']:
+        runtime, reason = 'Paused', saved['blocked_reason'] or 'Recurring discovery is disabled.'
+    else:
+        runtime, reason = 'Running', None
+    return {**saved, 'runtime':runtime, 'blocked_reason':reason,
+            'next_execution_at':saved['next_run_at'] if runtime=='Running' and saved['status']=='Scheduled' else None,
+            'last_tick_at':scheduler_runtime['last_tick_at']}
+
+
 @router.get('/leads')
 def leads(q: str = Query('', max_length=200), city: str = Query('', max_length=100), product: str = Query('', max_length=100),
           status: str = Query('', max_length=40), page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
-    sync_submissions()
     where, args = ['1=1'], []
     for column, value in [('company', q), ('city', city), ('products', product)]:
         if value:
@@ -112,10 +144,10 @@ class Research(BaseModel):
     seed_urls: list[str] = Field(default_factory=list, max_length=20)
     source_permission_confirmed: bool = False
     mode: Optional[Literal['automatic', 'manual', 'seeds']] = None
+    external_search_confirmed: bool = False
 
 
-@router.post('/jobs', status_code=202)
-def start(payload: Research, background: BackgroundTasks, user=Depends(admin)):
+def research_scope(payload):
     config = configuration()
     mode = payload.mode or ('manual' if payload.seed_urls else 'automatic' if config['search_provider'] == 'duckduckgo' else 'seeds')
     if mode == 'automatic':
@@ -134,10 +166,38 @@ def start(payload: Research, background: BackgroundTasks, user=Depends(admin)):
     for url in payload.seed_urls:
         if domain(url) not in config['allowed_domains'] and not payload.source_permission_confirmed:
             raise HTTPException(422, 'Confirm permission to research this public website, or use a configured permitted source')
+        from urllib.parse import urlsplit
+        try:
+            parsed = urlsplit(url)
+            if parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+                raise ValueError('Use an HTTP(S) public URL without credentials')
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    return mode, config
+
+
+@router.post('/jobs/preview')
+def preview(payload: Research, request: Request):
+    mode, config = research_scope(payload)
+    estimate = preview_search(payload.model_dump()) if mode == 'automatic' else {
+        'query':None, 'estimated_queries':0, 'cache':'Not applicable', 'blocked_reason':None,
+    }
+    return {**estimate, 'mode':mode, 'provider':'DuckDuckGo via SerpApi' if mode=='automatic' else 'Guarded public websites',
+            'source_policy':config['source_policy'], 'urls':payload.seed_urls or (config['seed_urls'] if mode != 'automatic' else []),
+            'scope':{key:getattr(payload,key) for key in ('city','product','keywords')},
+            'usage':usage_status(), 'scheduler_runtime':effective_schedule(request,schedule_status())['runtime']}
+
+
+@router.post('/jobs', status_code=202)
+def start(payload: Research, background: BackgroundTasks, user=Depends(admin)):
+    mode, _ = research_scope(payload)
+    if mode == 'automatic' and not payload.external_search_confirmed:
+        raise HTTPException(403, 'Confirm the manual search and potential provider credit before starting')
+    for url in payload.seed_urls:
         try:
             resolve_public(url)
         except (ValueError, OSError) as exc:
-            raise HTTPException(422, 'Invalid public source URL: ' + str(exc))
+            raise HTTPException(422, 'Invalid public source URL: ' + str(exc)) from exc
     try:
         job_id = create_job({**payload.model_dump(), 'mode': mode}, user['email'])
     except sqlite3.IntegrityError:
@@ -160,9 +220,10 @@ def job(job_id: int):
         row = conn.execute('SELECT * FROM discovery_jobs WHERE id=?', (job_id,)).fetchone()
         if not row:
             raise HTTPException(404, 'Job not found')
-        return {**decoded(row), 'search_results': [dict(r) for r in conn.execute('SELECT * FROM discovery_search_results WHERE job_id=? ORDER BY id', (job_id,))],
+        result = {**decoded(row), 'search_results': [dict(r) for r in conn.execute('SELECT * FROM discovery_search_results WHERE job_id=? ORDER BY id', (job_id,))],
                 'attempts': [dict(r) for r in conn.execute('SELECT * FROM discovery_attempts WHERE job_id=? ORDER BY id', (job_id,))],
                 'activity': [dict(r) for r in conn.execute('SELECT * FROM discovery_activity WHERE job_id=? ORDER BY id', (job_id,))]}
+    return {**result, 'diagnostics':describe_job(result)}
 
 
 @router.post('/jobs/{job_id}/cancel')
@@ -199,7 +260,7 @@ class ScheduleInput(BaseModel):
 
 
 @router.post('/schedule')
-def configure_schedule(payload: ScheduleInput, user=Depends(admin)):
+def configure_schedule(payload: ScheduleInput, request: Request, user=Depends(admin)):
     config = configuration()
     if payload.enabled:
         mode = 'automatic' if payload.filters.rotation_enabled else research_mode(payload.filters.model_dump(), config)
@@ -209,29 +270,38 @@ def configure_schedule(payload: ScheduleInput, user=Depends(admin)):
             raise HTTPException(422, ' '.join(config['setup_errors']) or 'Search provider not configured.')
         if mode == 'seeds' and not config['seed_urls']:
             raise HTTPException(422, 'Configure DuckDuckGo via SerpApi or permitted seeds before enabling recurring discovery')
-    return save_schedule(payload.model_dump(), user['email'])
+    return effective_schedule(request, save_schedule(payload.model_dump(), user['email']))
 
 
 @router.post('/schedule/pause')
-def pause_schedule(user=Depends(admin)):
+def pause_schedule(request: Request, user=Depends(admin)):
     existing = schedule_status()
-    return save_schedule({'enabled': False, 'interval_seconds': existing['interval_seconds'], 'filters': existing['filters']}, user['email'])
+    return effective_schedule(request, save_schedule({'enabled': False, 'interval_seconds': existing['interval_seconds'], 'filters': existing['filters']}, user['email']))
 
 
 @router.post('/schedule/resume')
-async def resume_schedule(user=Depends(admin)):
-    if not configuration()['automatic_ready']:
-        raise HTTPException(422, 'Configure DuckDuckGo/SerpApi before resuming automatic research.')
-    try:
-        await verify_account()  # Free account check only; activation never searches.
-    except SearchError as exc:
-        raise HTTPException(422, str(exc))
-    reason = usage_status()['paused_reason']
-    if reason:
-        raise HTTPException(422, reason)
+async def resume_schedule(request: Request, user=Depends(admin)):
     existing = schedule_status()
-    return save_schedule({'enabled': True, 'interval_seconds': AUTOMATION_INTERVAL,
-                          'filters': {**existing['filters'], 'mode': 'automatic', 'rotation_enabled': True}}, user['email'])
+    config = configuration()
+    filters = existing['filters']
+    if not filters.get('mode') and not any(filters.get(k) for k in ('product', 'city', 'keywords')) and config['automatic_ready']:
+        filters = {**filters, 'mode': 'automatic', 'rotation_enabled': True}
+    mode = research_mode(filters, config)
+    if mode == 'automatic':
+        if not config['automatic_ready']:
+            raise HTTPException(422, 'Configure DuckDuckGo/SerpApi before resuming automatic research.')
+        try:
+            await verify_account()
+        except SearchError as exc:
+            raise HTTPException(422, str(exc))
+        reason = usage_status()['paused_reason']
+        if reason:
+            raise HTTPException(422, reason)
+    elif not config['seed_urls']:
+        raise HTTPException(422, 'Configure permitted seeds before resuming recurring seed research.')
+    return effective_schedule(request, save_schedule({
+        'enabled': True, 'interval_seconds': existing['interval_seconds'], 'filters': filters,
+    }, user['email']))
 
 
 class Review(BaseModel):

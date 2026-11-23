@@ -52,6 +52,7 @@ CREATE TRIGGER IF NOT EXISTS stock_audit_no_update BEFORE UPDATE ON stock_audit 
 CREATE TRIGGER IF NOT EXISTS stock_audit_no_delete BEFORE DELETE ON stock_audit BEGIN SELECT RAISE(ABORT,'Stock audit is append only'); END;
 CREATE TABLE IF NOT EXISTS stock_delivery_events(
  id TEXT PRIMARY KEY, provider_id TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL, payload_hash TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS stock_delivery_events_provider ON stock_delivery_events(provider_id,created_at);
 CREATE TABLE IF NOT EXISTS stock_events(
  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, watch_id INTEGER REFERENCES stock_watch(id),
  proposal_id INTEGER UNIQUE REFERENCES stock_proposals(id), created_at TEXT NOT NULL, payload TEXT NOT NULL);
