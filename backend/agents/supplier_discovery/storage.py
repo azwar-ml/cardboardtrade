@@ -10,36 +10,7 @@ from urllib.parse import urlsplit
 SCHEMA = Path(__file__).with_name('schema.sql')
 
 
-def now():
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
-
-
-def database_path():
-    frontend = Path(__file__).resolve().parents[3] / 'frontend'
-    directory = Path(os.environ.get('TRADE_DATA_DIR') or frontend / 'data').expanduser()
-    if not directory.is_absolute():
-        directory = frontend / directory
-    return (directory / 'trade.db').resolve()
-
-
-def database_fingerprint():
-    import hashlib
-    return hashlib.sha256(str(database_path()).replace('\\', '/').lower().encode()).hexdigest()
-
-
-@contextlib.contextmanager
-def connection():
-    conn = sqlite3.connect(database_path(), timeout=20)
-    conn.row_factory = sqlite3.Row
-    conn.execute('PRAGMA foreign_keys=ON')
-    try:
-        yield conn
-        conn.commit()
-    except BaseException:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+from core.db import now, database_path, database_fingerprint, connection  # noqa: F401  (re-exported; code now lives in core/db.py)
 
 
 def migrate():
@@ -71,15 +42,36 @@ def domain(value):
 
 
 def matches(conn, data):
+    """Find leads and vendors that look like the same company.
+
+    An empty name key (for example a name written only in Urdu script) never matches: it carries no information.
+    Leads use the name_key, domain and email indexes. Vendors have no key column, so they are still compared in Python,
+    but only the four columns that are needed are read.
+    """
     found = []
-    for kind, table, name in [('lead', 'discovery_leads', 'company'), ('vendor', 'vendors', 'name')]:
-        for row in conn.execute(f'SELECT * FROM {table}'):
+    company_key = key(data['company'])
+    wanted_domain = data.get('domain') or ''
+    wanted_email = (data.get('email') or '').strip().lower()
+    clauses, params = [], []
+    if company_key:
+        clauses.append('name_key=?'); params.append(company_key)
+    if wanted_domain:
+        clauses.append('domain=?'); params.append(wanted_domain)
+    if wanted_email:
+        clauses.append('lower(trim(email))=?'); params.append(wanted_email)
+    sources = []
+    if clauses:
+        sources.append(('lead', 'company', conn.execute(
+            'SELECT id,company,website,domain,email FROM discovery_leads WHERE ' + ' OR '.join(clauses) + ' ORDER BY id', params)))
+    sources.append(('vendor', 'name', conn.execute('SELECT id,name,website,email FROM vendors ORDER BY id')))
+    for kind, name, rows in sources:
+        for row in rows:
             reasons = []
-            if key(row[name]) == key(data['company']):
+            if company_key and key(row[name]) == company_key:
                 reasons.append('company name')
-            if data.get('domain') and domain(row['website'] or '') == data['domain']:
+            if wanted_domain and domain(row['website'] or '') == wanted_domain:
                 reasons.append('website domain')
-            if data.get('email') and (row['email'] or '').strip().lower() == data['email'].strip().lower():
+            if wanted_email and (row['email'] or '').strip().lower() == wanted_email:
                 reasons.append('business email')
             if reasons:
                 found.append({'kind': kind, 'id': row['id'], 'name': row[name], 'reasons': reasons})

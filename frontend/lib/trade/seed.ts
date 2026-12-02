@@ -38,11 +38,16 @@ async function seed() {
     if (process.env.NODE_ENV === "production" && !process.env.CONSOLE_ADMIN_PASSWORD) {
       throw new Error("Set CONSOLE_ADMIN_PASSWORD before first production initialization.");
     }
+    // In production there is no safe default password, so sales users are only created when CONSOLE_SALES_PASSWORD is set.
+    const skipSales = process.env.NODE_ENV === "production" && !process.env.CONSOLE_SALES_PASSWORD;
+    if (skipSales) console.warn("[seed] CONSOLE_SALES_PASSWORD is not set in production, so the sales users were not created. Set it before the first start if you want them created.");
     d.transaction(() => {
       const users: [string, string, string, "admin" | "sales", string][] = [
         ["Admin", "admin@cardboardpackage.com", "AD", "admin", process.env.CONSOLE_ADMIN_PASSWORD ?? "admin123"],
-        ["Hamza Tariq", "hamza@cardboardpackage.com", "HT", "sales", process.env.CONSOLE_SALES_PASSWORD ?? "sales123"],
-        ["Sana Iqbal", "sana@cardboardpackage.com", "SI", "sales", process.env.CONSOLE_SALES_PASSWORD ?? "sales123"],
+        ...(skipSales ? [] : ([
+          ["Hamza Tariq", "hamza@cardboardpackage.com", "HT", "sales", process.env.CONSOLE_SALES_PASSWORD ?? "sales123"],
+          ["Sana Iqbal", "sana@cardboardpackage.com", "SI", "sales", process.env.CONSOLE_SALES_PASSWORD ?? "sales123"],
+        ] as [string, string, string, "admin" | "sales", string][])),
       ];
       const ins = d.prepare("INSERT OR IGNORE INTO users(name,email,initials,role,password_hash) VALUES (?,?,?,?,?)");
       for (const [n, e, i, r, p] of users) ins.run(n, e, i, r, hashPassword(p));
@@ -56,13 +61,13 @@ async function seed() {
       const used = new Set<string>();
       const vi = d.prepare(`INSERT INTO vendors(code,name,legal_name,city,address,website,email,phone,business_type,product_lines,evidence,export_evidence,certifications,sources,confidence,status,am_user_id,notes)
         VALUES (@code,@name,@legal_name,@city,@address,@website,@email,@phone,@business_type,@product_lines,@evidence,@export_evidence,@certifications,@sources,@confidence,'prospect',@am,@notes)`);
-      const am = (i: number) => (i % 2 ? 2 : 3);
+      const am = (i: number) => (skipSales ? null : i % 2 ? 2 : 3);
       ([...known, ...gap] as V[]).forEach((v, i) => vi.run({
         ...v, code: code(v.name, used), product_lines: JSON.stringify(v.product_lines), sources: JSON.stringify(v.sources), certifications: v.certifications ?? null, am: am(i),
         notes: [v.correction ? `Research note: ${v.correction}` : null, NO_DEMO.has(v.name) ? "Material / board source or group parent — not a box seller; no stock list." : null].filter(Boolean).join("\n") || null,
       }));
 
-      const uid = (ini: string) => (d.prepare("SELECT id FROM users WHERE initials = ?").get(ini) as { id: number }).id;
+      const uid = (ini: string) => (d.prepare("SELECT id FROM users WHERE initials = ?").get(ini) as { id: number } | undefined)?.id ?? null;
       const bi = d.prepare("INSERT INTO buyers(name,country,city,port_code,industry,interests,choice_pref,min_order_pcs,incoterm,language,am_user_id,status,blocked_reason,is_demo,notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,'DEMO buyer — fictional company for testing.')");
       const ci = d.prepare("INSERT INTO contacts(buyer_id,name,title,email,language,register,bounce,primary_contact) VALUES (?,?,?,?,?,?,?,?)");
       const ei = d.prepare("INSERT INTO buyer_events(buyer_id,kind,line,qty,at,note) VALUES (?,?,?,?,date('now', ?),'demo history')");

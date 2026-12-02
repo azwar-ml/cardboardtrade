@@ -12,13 +12,13 @@ MAX_EXPANDED = 60 * 1024 * 1024
 
 def check_file(name, content):
     kind = Path(name).suffix.lower().lstrip('.')
-    if kind not in ('xlsx', 'csv', 'pdf'):
-        raise ValueError('Supported formats: XLSX, CSV and PDF')
+    if kind not in ('xlsx', 'csv', 'pdf', 'docx', 'txt'):
+        raise ValueError('Supported formats: XLSX, CSV, PDF, DOCX and TXT')
     if not content:
         raise ValueError('File is empty')
-    if kind == 'xlsx':
+    if kind in ('xlsx', 'docx'):
         if not content.startswith(b'PK'):
-            raise ValueError('Invalid XLSX signature')
+            raise ValueError('Invalid Office document signature')
         try:
             with zipfile.ZipFile(io.BytesIO(content)) as archive:
                 entries = archive.infolist()
@@ -27,14 +27,20 @@ def check_file(name, content):
                 if any(e.flag_bits & 1 or e.filename.endswith('vbaProject.bin') or
                        (e.file_size > 1024 * 1024 and e.file_size > max(1, e.compress_size) * 250) for e in entries):
                     raise ValueError('Encrypted, macro or excessive compression workbook is not allowed')
-                if '[Content_Types].xml' not in archive.namelist() or 'xl/workbook.xml' not in archive.namelist():
-                    raise ValueError('Not an XLSX workbook')
+                required = 'xl/workbook.xml' if kind == 'xlsx' else 'word/document.xml'
+                if '[Content_Types].xml' not in archive.namelist() or required not in archive.namelist():
+                    raise ValueError('Office document content does not match its extension')
         except zipfile.BadZipFile:
-            raise ValueError('Corrupt XLSX archive')
+            raise ValueError('Corrupt Office document archive')
     elif kind == 'pdf' and not content.startswith(b'%PDF-'):
         raise ValueError('Invalid PDF signature')
-    elif kind == 'csv' and (b'\x00' in content or content.startswith((b'PK', b'%PDF-'))):
-        raise ValueError('CSV must contain plain text without NUL bytes')
+    elif kind in ('csv', 'txt') and (b'\x00' in content or content.startswith((b'PK', b'%PDF-'))):
+        raise ValueError('Text documents must contain plain text without NUL bytes')
+    if kind == 'txt':
+        try:
+            content.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            raise ValueError('TXT must use UTF-8 encoding') from None
     return kind
 
 
@@ -136,6 +142,43 @@ def parse(content, kind, limit=2000, mapping=None):
             warnings.extend(notes)
         if not result:
             warnings.append('PDF requires manual review: scanned or unstructured content cannot be extracted reliably')
+    elif kind == 'txt':
+        text = content.decode('utf-8-sig')
+        texts = [{'page': 1, 'text': text[:50000]}]
+        import re
+        rows = [re.split(r'\s{2,}|\t|\|', line.strip()) for line in text.splitlines() if line.strip()]
+        result, warnings = table_rows(rows, {'page': 1}, limit, mapping)
+        if not result:
+            warnings.append('TXT requires manual review: no explicit tabular product data was found')
+    elif kind == 'docx':
+        from defusedxml import ElementTree
+        from defusedxml.common import DefusedXmlException
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            document = archive.read('word/document.xml')
+        try:
+            root = ElementTree.fromstring(document)
+        except (ElementTree.ParseError, DefusedXmlException):
+            raise ValueError('DOCX document XML is invalid or unsafe') from None
+        namespace = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+        paragraphs = []
+        for paragraph in root.iter(namespace + 'p'):
+            value = ''.join(node.text or '' for node in paragraph.iter(namespace + 't')).strip()
+            if value:
+                paragraphs.append(value)
+        text = '\n'.join(paragraphs)[:50000]
+        texts = [{'page': 1, 'text': text}]
+        for table_index, table in enumerate(root.iter(namespace + 'tbl'), 1):
+            rows = []
+            for row in table.findall(namespace + 'tr'):
+                cells = []
+                for cell in row.findall(namespace + 'tc'):
+                    cells.append(''.join(node.text or '' for node in cell.iter(namespace + 't')).strip())
+                rows.append(cells)
+            values, notes = table_rows(rows, {'worksheet': 'DOCX table ' + str(table_index)}, limit - len(result), mapping)
+            result.extend(values)
+            warnings.extend(notes)
+        if not result:
+            warnings.append('DOCX requires manual review: no explicit product table was found')
     return result, warnings, texts
 
 

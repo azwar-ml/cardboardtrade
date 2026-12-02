@@ -18,7 +18,7 @@ def client(tmp_path,monkeypatch):
     with connection() as c:
         c.executescript(schema)
         c.execute("INSERT INTO users(id,name,email,initials,role,password_hash) VALUES(1,'Admin','admin@test.invalid','AD','admin','x'),(2,'Owner','owner@test.invalid','OW','sales','x'),(3,'Other','other@test.invalid','OT','sales','x')")
-        c.execute("INSERT INTO sessions VALUES('admin',1,'2099'),('owner',2,'2099'),('other',3,'2099')")
+        c.execute("INSERT INTO sessions VALUES('8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918',1,'2099'),('4c1029697ee358715d3a14a2add817c4b01651440de808371f78165ac90dc581',2,'2099'),('d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa',3,'2099')")
         c.execute("INSERT INTO buyers(id,name,country,am_user_id,is_demo) VALUES(1,'Buyer One','Pakistan',2,0)")
         c.execute("INSERT INTO contacts(buyer_id,name,email) VALUES(1,'Buyer','buyer@test.invalid')")
     foundation(connection);rfq_migrate(connection);discovery_migrate(connection);storage.migrate()

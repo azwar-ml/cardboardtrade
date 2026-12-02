@@ -1,5 +1,6 @@
 import json
-from typing import Literal
+from decimal import Decimal
+from typing import Literal,Optional
 from uuid import uuid4
 from fastapi import APIRouter,Depends,BackgroundTasks,HTTPException,Query
 from pydantic import Field
@@ -15,6 +16,10 @@ class Import(Strict):
 class RequirementReview(Reason):
     action:Literal['Approve','Reject']
     version:int=Field(ge=0)
+class Revision(Reason):
+    quantity:Decimal=Field(gt=0,le=1000000000)
+    delivery_location:Optional[str]=Field(None,max_length=300)
+    delivery_date:Optional[str]=None
 class CandidateDecision(Reason):
     action:Literal['Reject','Reconfirm Stock']
     version:int=Field(ge=0)
@@ -29,10 +34,10 @@ def visible_requirements(c,u):
         try:out.append(requirements.get(c,row['id'],u))
         except (HTTPException,ValueError):continue
     return out
-def visible_jobs(c,u):
-    out=[]
+def visible_jobs(c,u,state=None):
+    out=[];state={} if state is None else state
     for row in c.execute('SELECT id FROM buyer_match_jobs ORDER BY id DESC'):
-        try:out.append(service.get_job(c,row['id'],u))
+        try:out.append(service.get_job(c,row['id'],u,state))
         except (HTTPException,ValueError):continue
     return out
 def candidates(c,id):
@@ -41,22 +46,25 @@ def candidates(c,id):
         d={'id':row['id'],'job_id':id,**json.loads(row['payload'])};last=c.execute('SELECT * FROM buyer_match_decisions WHERE candidate_id=? ORDER BY id DESC LIMIT 1',(row['id'],)).fetchone()
         d['decision']=dict(last) if last else None;d['review_version']=last['id'] if last else 0;out.append(d)
     return sorted(out,key=lambda d:(d['status'] not in engine.COMPATIBLE,-engine.number(d['score'])))
-def shortlist_data(c,row,u):
-    d=dict(row);job=service.get_job(c,row['job_id'],u);d['payload']=json.loads(d['payload']);d['stale']=job['stale'] or job['needs_clarification'];d['buyer_name']=job['requirement']['buyer_name']
+def shortlist_data(c,row,u,state=None):
+    d=dict(row);job=service.get_job(c,row['job_id'],u,state);d['payload']=json.loads(d['payload']);d['stale']=job['stale'] or job['needs_clarification'];d['buyer_name']=job['requirement']['buyer_name']
     ids=[a['candidate_id'] for a in d['payload']['allocations']]
-    d['stale']=d['stale'] or any(x['id'] in ids and x['decision'] and x['decision']['action'] in ('Reject','Reconfirm Stock') for x in candidates(c,row['job_id']))
+    cands=candidates(c,row['job_id'])
+    d['stale']=d['stale'] or any(x['id'] in ids and x['decision'] and x['decision']['action'] in ('Reject','Reconfirm Stock') for x in cands)
+    names={x['id']:x['offer'] for x in cands}  # readable names for the allocation table
+    d['allocation_rows']=[{'candidate_id':a['candidate_id'],'quantity':a['quantity'],'supplier':names.get(a['candidate_id'],{}).get('supplier'),'product':names.get(a['candidate_id'],{}).get('product')} for a in d['payload']['allocations']]
     d['history']=[dict(r) for r in c.execute('SELECT * FROM buyer_match_decisions WHERE shortlist_id=? ORDER BY id DESC',(row['id'],))];return d
 
 @router.get('/summary')
 def summary(u=Depends(user)):
     with connection() as c:
-        jobs=visible_jobs(c,u);reqs=visible_requirements(c,u);fresh=[j for j in jobs if j['status']=='Completed' and not j['stale'] and not j['needs_clarification']]
+        state={};jobs=visible_jobs(c,u,state);reqs=visible_requirements(c,u);fresh=[j for j in jobs if j['status']=='Completed' and not j['stale'] and not j['needs_clarification']]
         cs=[d for j in fresh for d in candidates(c,j['id'])];sl=[]
         for r in c.execute('SELECT * FROM buyer_match_shortlists'):
-            try:sl.append(shortlist_data(c,r,u))
+            try:sl.append(shortlist_data(c,r,u,state))
             except HTTPException:continue
         unmatched_reviews=sum(not any(s['job_id']==j['id'] and not s['stale'] and s['status'] in ('Approved','Pending Review') for s in sl) for j in fresh)
-        return {'requirements_awaiting':sum(r['status']=='Approved' and not r['stale'] and not any(j['requirement_id']==r['id'] for j in fresh) for r in reqs),'jobs_completed':sum(j['status']=='Completed' for j in jobs),'eligible_matches':sum(d['status'] in engine.COMPATIBLE for d in cs),'partial_matches':sum(d['status']=='Partial Quantity' for d in cs),'needs_clarification':sum(d['status'] in ('Requires Clarification','Requires Stock Reconfirmation','Unknown') for d in cs),'pending_reviews':unmatched_reviews+sum(s['status']=='Pending Review' and not s['stale'] for s in sl),'approved_shortlists':sum(s['status']=='Approved' and not s['stale'] for s in sl),'inventory':inventory.status(c,config(c)),'provider':{'configured':ai.configured(),'authorized':ai.authorized()},'permissions':{'admin':u['role']=='admin'}}
+        return {'requirements_awaiting':sum(r['status']=='Approved' and not r['stale'] and not any(j['requirement_id']==r['id'] for j in fresh) for r in reqs),'jobs_completed':sum(j['status']=='Completed' for j in jobs),'eligible_matches':sum(d['status'] in engine.COMPATIBLE for d in cs),'partial_matches':sum(d['status']=='Partial Quantity' for d in cs),'needs_clarification':sum(d['status'] in ('Requires Clarification','Requires Stock Reconfirmation','Unknown') for d in cs),'pending_reviews':unmatched_reviews+sum(s['status']=='Pending Review' and not s['stale'] for s in sl),'approved_shortlists':sum(s['status']=='Approved' and not s['stale'] for s in sl),'inventory':inventory.status(c,config(c),state.get('offers')),'provider':{'configured':ai.configured(),'authorized':ai.authorized()},'permissions':{'admin':u['role']=='admin'}}
 @router.get('/sources')
 def sources(u=Depends(user)):
     with connection() as c:return {'items':requirements.available(c,u),'buyers':[dict(b) for b in c.execute("SELECT id,name,am_user_id FROM buyers WHERE is_demo=0 AND status!='blocked'") if u['role']=='admin' or b['am_user_id']==u['id']]}
@@ -82,6 +90,19 @@ def review_requirement(id:int,p:RequirementReview,u=Depends(admin)):
         enforce_action(c, 'buyer_requirement_approval', id, u['id'], [r['source_version'], p.version, p.action])
         c.execute('UPDATE buyer_match_requirements SET status=? WHERE id=?',('Approved' if p.action=='Approve' else 'Rejected',id));c.execute('INSERT INTO buyer_match_requirement_reviews(requirement_id,action,reason,actor_id,created_at) VALUES(?,?,?,?,?)',(id,p.action,p.reason,u['id'],now()));audit(c,u['id'],'Requirement '+p.action,id,{'reason':p.reason})
     return {'status':p.action}
+@router.post('/requirements/{id}/revise')
+def revise_requirement(id:int,p:Revision,u=Depends(admin)):
+    """Corrects quantity, delivery place or delivery date. Makes a NEW requirement that needs review again; the old one is closed, with an audit trail."""
+    with connection() as c:
+        c.execute('BEGIN IMMEDIATE');old=requirements.get(c,id,u)
+        if old['status']=='Rejected':raise HTTPException(409,'This requirement is already closed')
+        data={**old['payload'],'quantity':p.quantity,'delivery_location':p.delivery_location,'delivery_date':p.delivery_date}
+        req=Requirement(**data)
+        new=requirements.save(c,req,'manual','revision-of-'+str(id)+'-'+uuid4().hex[:8],'0',digest(req.model_dump(mode='json')),u)
+        c.execute('UPDATE buyer_match_requirements SET status=? WHERE id=?',('Rejected',id))
+        c.execute('INSERT INTO buyer_match_requirement_reviews(requirement_id,action,reason,actor_id,created_at) VALUES(?,?,?,?,?)',(id,'Reject','Replaced by revision #'+str(new['id'])+': '+p.reason,u['id'],now()))
+        audit(c,u['id'],'Requirement revised',id,{'new_requirement_id':new['id'],'reason':p.reason})
+        return {'status':'Revised','requirement_id':new['id'],'message':'A new revision was created and needs review again.'}
 @router.post('/run',status_code=202)
 def run(p:Run,background:BackgroundTasks,u=Depends(reviewer)):
     with connection() as c:
@@ -147,10 +168,10 @@ def save_shortlist(p:Selection,u=Depends(reviewer)):
         return shortlist_data(c,row,u)
 @router.get('/shortlists')
 def shortlists(u=Depends(user)):
-    out=[]
+    out=[];state={}
     with connection() as c:
         for row in c.execute('SELECT * FROM buyer_match_shortlists ORDER BY id DESC'):
-            try:out.append(shortlist_data(c,row,u))
+            try:out.append(shortlist_data(c,row,u,state))
             except HTTPException:continue
     return {'items':out}
 @router.post('/shortlists/{id}/review')
@@ -185,3 +206,6 @@ def save_settings(p:Settings,u=Depends(admin)):
         enforce_configuration(c, 'buyer-matching', u['id'], c.execute('SELECT * FROM buyer_match_settings').fetchone(), p.model_dump(mode='json'))
         c.execute('UPDATE buyer_match_settings SET payload=?',(p.model_dump_json(),));audit(c,u['id'],'Matching settings saved',None,p.model_dump(mode='json'))
     return settings(u)
+
+from . import sourcing
+router.include_router(sourcing.router)

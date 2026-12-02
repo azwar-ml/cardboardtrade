@@ -64,7 +64,8 @@ def run(job_id):
         c.execute('BEGIN IMMEDIATE');job=c.execute('SELECT * FROM buyer_intent_jobs WHERE id=?',(job_id,)).fetchone()
         if not job or job['status']!='Queued':return
         if c.execute("SELECT 1 FROM buyer_intent_jobs WHERE status='Running'").fetchone():return
-        c.execute("UPDATE buyer_intent_jobs SET status='Running',stage='Validate source / load buyer context',attempt=attempt+1 WHERE id=?",(job_id,));config=Settings.model_validate_json(job['policy']);source=Source.model_validate_json(job['snapshot'])
+        if not c.execute("UPDATE buyer_intent_jobs SET status='Running',stage='Validate source / load buyer context',attempt=attempt+1 WHERE id=? AND status='Queued'",(job_id,)).rowcount:return
+        config=Settings.model_validate_json(job['policy']);source=Source.model_validate_json(job['snapshot'])
     try:
         result,priority,rationale,completeness,opportunity=asyncio.run(asyncio.wait_for(graph_analysis(job_id,source,config,bool(job['use_ai'])),timeout=config.job_timeout_seconds))
         progress(job_id,'Detect changes / generate follow-up recommendations')

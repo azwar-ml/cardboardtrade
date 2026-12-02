@@ -2,6 +2,7 @@ import asyncio
 import datetime as dt
 import hashlib
 import json
+import logging
 import re
 from threading import Lock
 from decimal import Decimal
@@ -74,15 +75,22 @@ def propose(state):
             audit(conn,None,'Reply processing stopped for closed request',{},request['id'],message['id'])
             return {}
         if eligibility(conn,request['vendor_id'],request['contact_id']):raise ValueError('Supplier/contact is no longer eligible; review the conversation')
-        if re.search(r'\b(unsubscribe|do not contact|stop emailing|opt.out)\b',text,re.I):
+        # Quoted text is already removed; also drop signature and mailing-list footer lines so they cannot trigger these rules.
+        body=extraction.strip_footer(text)
+        opted_out=bool(re.search(r'\b(unsubscribe|do not contact|stop emailing|opt.out)\b',body,re.I))
+        declined=bool(re.search(r'\b(not interested|decline this request|cannot supply)\b',body,re.I))
+        if opted_out:
+            # Conservative: stop all outreach at once. Other open requests are flagged for human review, never auto-declined.
             conn.execute('UPDATE stock_policies SET opted_out=1 WHERE vendor_id=?',(request['vendor_id'],))
-            conn.execute("UPDATE stock_requests SET status='Declined',next_followup_at=NULL WHERE vendor_id=? AND status NOT IN ('Closed','Cancelled')",(request['vendor_id'],))
+            flagged=[r[0] for r in conn.execute("SELECT id FROM stock_requests WHERE vendor_id=? AND id<>? AND status NOT IN ('Closed','Cancelled','Declined','Completed','Under Review')",(request['vendor_id'],request['id']))]
+            conn.execute("UPDATE stock_requests SET status='Under Review',next_followup_at=NULL WHERE vendor_id=? AND id<>? AND status NOT IN ('Closed','Cancelled','Declined','Completed')",(request['vendor_id'],request['id']))
             conn.execute("UPDATE stock_messages SET status='Cancelled' WHERE vendor_id=? AND direction='outgoing' AND status IN ('Draft','Approved')",(request['vendor_id'],))
-            audit(conn,None,'Supplier opt-out recorded',{},request['id'],message['id'])
-        elif re.search(r'\b(not interested|decline this request|cannot supply)\b',text,re.I):
+            audit(conn,None,'Supplier opt-out recorded; outreach stopped, open requests flagged for Admin review',{'flagged_requests':flagged},request['id'],message['id'])
+        if declined and not opted_out and not state['records']:
             conn.execute("UPDATE stock_requests SET status='Declined',next_followup_at=NULL WHERE id=?",(request['id'],))
             audit(conn,None,'Supplier decline recorded',{},request['id'],message['id'])
         else:
+            if declined and not opted_out:audit(conn,None,'Decline wording found alongside stock details; Admin must review the proposals',{},request['id'],message['id'])
             watched=[inventory(conn,i) for i in json.loads(request['watch_ids'])];seen=set();needs_clarification=bool(state['warnings'])
             for record in state['records']:
                 ref=record['data']['product_ref']
@@ -114,7 +122,7 @@ def propose(state):
                 audit(conn,None,'Products omitted; existing values preserved',{'refs':omitted},request['id'],message['id'])
                 needs_clarification=True
             conn.execute("UPDATE stock_requests SET status='Under Review',next_followup_at=NULL WHERE id=?",(request['id'],))
-            if needs_clarification or not state['records']:
+            if (needs_clarification or not state['records']) and not opted_out:
                 add_draft(conn,request,None,clarification='Please confirm any missing prices, currencies, quantity units, omitted products or conflicting specifications. No missing value has been assumed.')
         conn.execute("UPDATE stock_jobs SET status='Completed',stage='Admin review',error=?,updated_at=? WHERE id=?",('; '.join(state['warnings'])[:1500] or None,now(),job['id']))
         conn.execute("UPDATE stock_messages SET extraction_status='Processed' WHERE id=?",(message['id'],))
@@ -212,18 +220,23 @@ async def worker():
     global next_cycle_at
     last_tick=0
     while True:
-        interval=settings().monitor_interval_seconds
-        if asyncio.get_running_loop().time()-last_tick>interval:
-            try:await asyncio.to_thread(tick)
-            except Exception:await asyncio.sleep(1)
-            last_tick=asyncio.get_running_loop().time()
-        remaining=max(0,interval-(asyncio.get_running_loop().time()-last_tick))
-        next_cycle_at=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(seconds=remaining)).isoformat()
-        with connection() as conn:
-            config=settings(conn)
-            row=conn.execute("SELECT id FROM stock_jobs WHERE status='Queued' ORDER BY id LIMIT 1").fetchone() if not config.paused else None
-        if row:await run_job(row[0])
-        else:await asyncio.sleep(1)
+        try:
+            interval=settings().monitor_interval_seconds
+            if asyncio.get_running_loop().time()-last_tick>interval:
+                try:await asyncio.to_thread(tick)
+                except Exception:await asyncio.sleep(1)
+                last_tick=asyncio.get_running_loop().time()
+            remaining=max(0,interval-(asyncio.get_running_loop().time()-last_tick))
+            next_cycle_at=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(seconds=remaining)).isoformat()
+            with connection() as conn:
+                config=settings(conn)
+                row=conn.execute("SELECT id FROM stock_jobs WHERE status='Queued' ORDER BY id LIMIT 1").fetchone() if not config.paused else None
+            if row:await run_job(row[0])
+            else:await asyncio.sleep(1)
+        except asyncio.CancelledError:raise
+        except Exception:
+            logging.getLogger(__name__).exception('Stock monitor worker loop failed; retrying')
+            await asyncio.sleep(5)
 
 
 def approve_proposal(conn,proposal_id,fields,actor,version,note,fx_ack=False):
@@ -299,6 +312,8 @@ def approve_proposal(conn,proposal_id,fields,actor,version,note,fx_ack=False):
     conn.execute("UPDATE stock_proposals SET status='Approved',approved_fields=?,reviewed_by=?,reviewed_at=?,review_note=?,version=version+1 WHERE id=?",(dump(fields),actor,now(),note,proposal_id))
     audit(conn,actor,'Inventory update approved',{'before':original,'after':updated['data'],'fields':fields,'fx_pkr_per_usd':str(fx) if fx else None,'source_id':message['source_id']},request['id'],message['id'],proposal_id)
     conn.execute("INSERT INTO stock_events(kind,watch_id,proposal_id,created_at,payload) VALUES('Inventory updated',?,?,?,?)",(current['id'],proposal_id,now(),dump({'fields':fields,'confirmed_at':confirmed})))
+    from agents.supplier_discovery.portal import stage_monitor_update
+    stage_monitor_update(conn,current['catalog_id'],message,proposal_id,fields,data,actor)
     if not conn.execute("SELECT 1 FROM stock_proposals p JOIN stock_messages m ON m.id=p.message_id WHERE m.request_id=? AND p.status='Pending'",(request['id'],)).fetchone() and not conn.execute("SELECT 1 FROM stock_messages WHERE request_id=? AND direction='outgoing' AND status IN ('Draft','Approved')",(request['id'],)).fetchone():
         conn.execute("UPDATE stock_requests SET status='Completed',next_followup_at=NULL WHERE id=?",(request['id'],))
     return {'status':'Approved','fields':fields}

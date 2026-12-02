@@ -26,7 +26,7 @@ def stock(database,monkeypatch):
     migrate_drafts()
     with storage.connection() as c:
         c.execute("INSERT INTO vendors(id,code,name,status,email) VALUES(1,'QA','QA Approved Supplier','active','supplier@fixture.invalid'),(2,'NO','Unapproved Supplier','prospect','other@fixture.invalid')")
-        c.execute("INSERT INTO discovery_leads(id,company,name_key,linked_vendor_id,source_type,discovered_at,updated_at) VALUES(1,'QA Approved Supplier','qaapproved',1,'Website Submission',?,?)",(storage.now(),storage.now()))
+        c.execute("INSERT INTO discovery_leads(id,company,name_key,country,linked_vendor_id,source_type,discovered_at,updated_at) VALUES(1,'QA Approved Supplier','qaapproved','Pakistan',1,'Website Submission',?,?)",(storage.now(),storage.now()))
         c.execute("INSERT INTO qualification_jobs(id,lead_id,kind,status,actor,input,fingerprint,created_at,report,review_status) VALUES(1,1,'verification','Completed','QA','{}','fixture',?,?, 'Reviewed')",(storage.now(),storage.dump({'findings':[{'category':'identity','result':'Supported'}]})))
         c.execute("INSERT INTO stock_policies(vendor_id,enabled,updated_at) VALUES(1,1,?),(2,1,?)",(storage.now(),storage.now()))
         c.execute("INSERT INTO stock_contacts(id,vendor_id,name,email,confirmed,reference,created_at) VALUES(1,1,'Supplier Contact','supplier@fixture.invalid',1,'Fixture verified contact',?),(2,2,'Other','other@fixture.invalid',1,'Fixture contact',?)",(storage.now(),storage.now()))

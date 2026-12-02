@@ -8,6 +8,8 @@ import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { LINES } from "@/lib/trade/catalog";
 import { lanes } from "@/lib/trade/pricing";
 import { PageHead, Panel, Pill, Td, Th, fmtDate, fmtDateTime, fmtInt, statusTone } from "@/components/console/ui";
+import { Breadcrumbs, EmptyState, StatusBadge, SummaryStrip } from "@/components/console/workspace";
+import { loadProfile } from "../data";
 
 export const metadata = { title: "Buyer" };
 
@@ -60,13 +62,31 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
   const sent = db().prepare("SELECT m.id, m.status, m.sent_at, m.subject, s.id sid, s.name FROM sendout_messages m JOIN sendouts s ON s.id = m.sendout_id WHERE m.buyer_id = ? ORDER BY m.id DESC").all(id) as { id: number; status: string; sent_at: string | null; subject: string; sid: number; name: string }[];
   const users = db().prepare("SELECT id, name FROM users WHERE active = 1").all() as { id: number; name: string }[];
   const interests = json<string[]>(b.interests, []);
+  const profile = loadProfile(id, user)!;
+  const elig = profile.eligibility;
   return (
     <>
       {saveError && <p role="alert">{saveError}</p>}{saved && <p role="status">Buyer saved.</p>}
-      <p className="mb-2 text-sm text-stone"><Link href="/console/buyers" className="underline">Buyers</Link> / {b.name}</p>
+      <Breadcrumbs items={[{ label: "Buyers", href: "/console/buyers" }, { label: b.name }]} />
       <PageHead title={b.name} sub={`${b.industry ?? ""} · ${b.city ? b.city + ", " : ""}${b.country}`}>{b.is_demo ? <Pill tone="muted">demo buyer</Pill> : null}<Pill tone={statusTone(b.status)}>{b.status}</Pill></PageHead>
-      <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <Panel className="p-5">
+      <Panel className={"mb-4 p-4 " + (elig.allowed ? "" : "border-l-4 !border-l-[#b3261e]")}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Pill tone={elig.allowed ? "good" : elig.kind === "demo" ? "muted" : "bad"}>{elig.label}</Pill>
+          <p className="text-sm">{elig.reason}</p>
+        </div>
+        <p className="mt-2 text-[12.5px] text-stone">Rule: target buyers are in Gulf countries, the USA and the European Union. Country on file: <strong className="text-ink">{b.country || "not set"}</strong>.{!elig.allowed && elig.kind !== "demo" && elig.kind !== "blocked" ? " This buyer cannot be linked to an RFQ, matched or quoted unless the country on file is corrected." : ""}</p>
+      </Panel>
+      {profile.restricted && <p className="mb-3 text-sm text-stone">RFQ, matching, quotation and sourcing details are shown only to admins and to this buyer&apos;s account manager.</p>}
+      <SummaryStrip items={[
+        { label: "Enquiries", value: profile.enquiries.length },
+        { label: "RFQs", value: profile.restricted ? "—" : profile.rfqs.length },
+        { label: "Requirements", value: profile.restricted ? "—" : profile.matches.length },
+        { label: "Shortlists", value: profile.restricted ? "—" : profile.matches.reduce((n, m) => n + m.shortlists, 0) },
+        { label: "Quotations", value: profile.restricted ? "—" : profile.quotes.length },
+        { label: "Sendouts", value: sent.length },
+      ]} />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr]">
+        <Panel className="min-w-0 p-5">
           <form action={save.bind(null,id,version)} className="grid gap-3 sm:grid-cols-2">
             <input type="hidden" name="id" value={b.id} />
             <div><label className="field-label">Company</label><input name="name" required defaultValue={b.name} className="field" /></div>
@@ -85,8 +105,8 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
             <div className="sm:col-span-2">{user.role === "admin" && <button className="btn btn-ink">Save</button>}</div>
           </form>
         </Panel>
-        <div className="space-y-6">
-          <Panel>
+        <div className="min-w-0 space-y-6">
+          <Panel className="min-w-0 overflow-x-auto">
             <p className="label-mono border-b border-line px-4 py-3 text-stone">Contacts</p>
             <table className="w-full"><tbody>{contacts.map((c) => <tr key={c.id}><Td>{c.title ? c.title + " " : ""}{c.name}{c.primary_contact ? <span className="ml-1"><Pill tone="muted">primary</Pill></span> : null}<span className="block text-[12px] text-stone">{c.email}</span></Td><Td>{c.language} · {c.register}</Td><Td>{c.bounce !== "none" ? <Pill tone={c.bounce === "hard" ? "bad" : "warn"}>{c.bounce} bounce</Pill> : null}</Td></tr>)}</tbody></table>
             <div className="space-y-2 border-t border-line p-4">{user.role === "admin" && contacts.map((c) => <form key={`edit-${c.id}`} action={saveContact.bind(null,b.id,c.id,recordVersion([c.name,c.email,c.language,c.register]))} className="grid grid-cols-2 gap-2 rounded border border-line p-2">
@@ -103,7 +123,7 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
               <button className="btn btn-line col-span-2 !h-10 text-ink">Add contact</button>
             </form>}
           </Panel>
-          <Panel>
+          <Panel className="min-w-0 overflow-x-auto">
             <p className="label-mono border-b border-line px-4 py-3 text-stone">Purchase & RFQ history (drives matching signals)</p>
             <table className="w-full"><tbody>{events.map((e) => <tr key={e.id}><Td><Pill tone={e.kind === "purchase" ? "good" : "info"}>{e.kind}</Pill></Td><Td>{e.line}</Td><Td className="text-right tabular-nums">{fmtInt(e.qty)} pcs</Td><Td className="text-stone">{fmtDate(e.at)}</Td></tr>)}</tbody></table>
             {user.role === "admin" && <form action={addEvent.bind(null,b.id,randomUUID())} className="grid grid-cols-2 gap-2 border-t border-line p-4">
@@ -114,12 +134,39 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
               <button className="btn btn-line col-span-2 !h-10 text-ink">Log event</button>
             </form>}
           </Panel>
-          <Panel>
+          <Panel className="min-w-0 overflow-x-auto">
             <p className="label-mono border-b border-line px-4 py-3 text-stone">Sendouts received</p>
             <table className="w-full"><thead><tr><Th>Sendout</Th><Th>Status</Th><Th>Sent</Th></tr></thead><tbody>{sent.map((m) => <tr key={m.id}><Td><Link href={`/console/sendouts/${m.sid}/send`} className="underline">{m.name}</Link></Td><Td><Pill tone={statusTone(m.status)}>{m.status}</Pill></Td><Td className="text-stone">{fmtDateTime(m.sent_at)}</Td></tr>)}</tbody></table>
             {!sent.length && <p className="px-4 py-5 text-sm text-stone">Nothing sent yet.</p>}
           </Panel>
         </div>
+      </div>
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Panel className="min-w-0 overflow-x-auto">
+          <p className="label-mono border-b border-line px-4 py-3 text-stone">Enquiries</p>
+          <table className="w-full"><tbody>{profile.enquiries.map((e) => <tr key={e.id}><Td><Link href={`/console/enquiries/${encodeURIComponent(e.id)}`} className="underline">{e.product || e.subject || "Enquiry"}</Link><span className="block text-[12px] text-stone">{e.quantity ?? "Quantity not given"} · {e.email}</span></Td><Td className="text-stone">{fmtDate(e.received_at)}</Td><Td>{e.rfq_id ? <Pill tone="info">RFQ created</Pill> : <Pill tone="muted">No RFQ</Pill>}</Td></tr>)}</tbody></table>
+          {!profile.enquiries.length && <EmptyState title="No enquiries">Enquiries are matched to this buyer by company name or contact email.</EmptyState>}
+        </Panel>
+        <Panel className="min-w-0 overflow-x-auto">
+          <p className="label-mono border-b border-line px-4 py-3 text-stone">RFQs</p>
+          <table className="w-full"><tbody>{profile.rfqs.map((r) => <tr key={r.id}><Td><Link href={`/console/admin/agents/buyer-rfq?rfq=${encodeURIComponent(r.id)}`} className="font-mono text-[12px] underline">{r.id}</Link><span className="block text-[12px] text-stone">{r.subject || "No subject"}</span></Td><Td><StatusBadge status={r.state} /></Td><Td>{r.linked ? <Pill tone="good">linked</Pill> : <Pill tone="warn" title="Same contact email, but the RFQ is not linked to this buyer">email match only</Pill>}</Td></tr>)}</tbody></table>
+          {!profile.rfqs.length && <EmptyState title="No RFQs">An RFQ appears here once it is linked to this buyer in RFQ Triage.</EmptyState>}
+        </Panel>
+        <Panel className="min-w-0 overflow-x-auto">
+          <p className="label-mono border-b border-line px-4 py-3 text-stone">Match results</p>
+          <table className="w-full"><tbody>{profile.matches.map((m) => <tr key={m.id}><Td><Link href="/console/admin/agents/buyer-matching" className="underline">{m.product}</Link><span className="block text-[12px] text-stone">{m.quantity ?? "—"} · requirement #{m.id}</span></Td><Td>{m.job_id ? <><StatusBadge status={m.job_status} /><span className="block text-[12px] text-stone">{m.code ? m.code.replaceAll("_", " ").toLowerCase() : ""}</span></> : <Pill tone="muted">not matched</Pill>}</Td><Td className="text-[12px]">{m.shortlists ? `${m.shortlists} shortlist${m.shortlists > 1 ? "s" : ""}` : "no shortlist"}{m.sourcing_id ? <span className="block text-stone">sourcing #{m.sourcing_id}: {m.sourcing_status}</span> : null}</Td></tr>)}</tbody></table>
+          {!profile.matches.length && <EmptyState title="No match results">Requirements prepared from this buyer&apos;s RFQs and enquiries show here after they are matched.</EmptyState>}
+        </Panel>
+        <Panel className="min-w-0 overflow-x-auto">
+          <p className="label-mono border-b border-line px-4 py-3 text-stone">Quotation history</p>
+          <table className="w-full"><tbody>{profile.quotes.map((q) => <tr key={q.id}><Td>Sales record #{q.id}<span className="block text-[12px] text-stone">from shortlist #{q.shortlist_id}</span></Td><Td><StatusBadge status={q.status} /></Td><Td className="text-stone">{fmtDate(q.created_at)}</Td></tr>)}</tbody></table>
+          {!profile.quotes.length && <EmptyState title="No quotations" actions={<Link href="/console/admin/agents/buyer-discovery?tab=Export%20Quotations" className="btn">Open export quotations</Link>}>A quotation needs an approved, complete shortlist for this buyer.</EmptyState>}
+        </Panel>
+        <Panel className="min-w-0 overflow-x-auto lg:col-span-2">
+          <p className="label-mono border-b border-line px-4 py-3 text-stone">Matching activity (audit)</p>
+          <table className="w-full"><tbody>{profile.audit.map((a) => <tr key={a.id}><Td>{a.action}</Td><Td className="text-stone">{fmtDateTime(a.created_at)}</Td></tr>)}</tbody></table>
+          {!profile.audit.length && <p className="px-4 py-5 text-sm text-stone">No matching activity recorded for this buyer.</p>}
+        </Panel>
       </div>
     </>
   );

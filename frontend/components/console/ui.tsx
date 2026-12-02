@@ -41,3 +41,13 @@ export function Td({ children, className = "", title, colSpan }: { children?: Re
 export const fmtInt = (n: number | null | undefined) => (n == null ? "—" : Math.round(n).toLocaleString("en-US"));
 export const fmtDate = (s: string | null | undefined) => (s ? new Date(s.includes("T") ? s : s.replace(" ", "T") + "Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 export const fmtDateTime = (s: string | null | undefined) => (s ? new Date(s.includes("T") ? s : s.replace(" ", "T") + "Z").toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+
+/** Placeholder bars while a dashboard loads. Announced to screen readers as a status. */
+export function LoadingSkeleton({ label = "Loading…", rows = 4 }: { label?: string; rows?: number }) {
+  return (
+    <div role="status" aria-busy="true" className="mt-4 rounded-[8px] border border-line bg-paper p-5">
+      <span className="sr-only">{label}</span>
+      <div className="grid animate-pulse gap-3" aria-hidden="true">{Array.from({ length: rows }, (_, i) => <div key={i} className="h-5 rounded bg-bone" style={{ width: `${95 - i * 9}%` }} />)}</div>
+    </div>
+  );
+}

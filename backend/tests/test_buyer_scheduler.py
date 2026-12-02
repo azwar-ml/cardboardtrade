@@ -48,11 +48,11 @@ def test_exactly_one_registered_worker(monkeypatch):
 def test_provider_policy_and_budget_blocks(monkeypatch):
     monkeypatch.setattr(scheduler,'live_enabled',lambda:True)
     monkeypatch.setattr(scheduler,'configuration',lambda:{'search_configured':False})
-    assert scheduler.readiness({})=='Search provider unavailable'
+    assert scheduler.readiness({'country':'United States'})=='Search provider unavailable'
     monkeypatch.setattr(scheduler,'configuration',lambda:{'search_configured':True})
-    assert scheduler.readiness({})=='Buyer allowed domains required'
+    assert scheduler.readiness({'country':'United States'})=='Buyer allowed domains required'
     monkeypatch.setattr(scheduler,'usage_status',lambda:{'used':20,'limit':20,'paused_reason':None})
-    assert scheduler.readiness({'source_policy':'public'})=='Search budget exhausted'
+    assert scheduler.readiness({'country':'United States','source_policy':'public'})=='Search budget exhausted'
 
 def test_worker_uses_shared_executor_once(monkeypatch):
     calls=[]

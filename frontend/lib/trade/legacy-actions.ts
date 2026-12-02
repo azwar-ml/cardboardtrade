@@ -1,9 +1,8 @@
 ﻿import "server-only";
 
 import { createHash } from "node:crypto";
-import path from "node:path";
 import { cookies } from "next/headers";
-import { DATA_DIR } from "./db";
+import { backendBase, expectedDatabaseIdentity } from "./backend-proxy";
 
 export function recordVersion(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -12,9 +11,9 @@ export function recordVersion(value: unknown) {
 export async function saveLegacy(resource: string, payload: object): Promise<string | null> {
   const token = (await cookies()).get("cp_session")?.value;
   if (!token) return "Sign in before saving.";
-  const database = createHash("sha256").update(path.join(DATA_DIR, "trade.db").replaceAll("\\", "/").toLowerCase()).digest("hex");
+  const database = expectedDatabaseIdentity();
   try {
-    const response = await fetch(`${process.env.AGENTS_API_URL ?? "http://127.0.0.1:8000"}/api/v1/operations/legacy/${resource}`, {
+    const response = await fetch(`${backendBase("operations", ["AGENTS_API_URL"])}/api/v1/operations/legacy/${resource}`, {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(15000),
       headers: { "Content-Type": "application/json", Cookie: `cp_session=${token}`, "X-Expected-Trade-Database": database },
       body: JSON.stringify(payload),

@@ -31,12 +31,12 @@ export default async function UploadDetail({ params }: { params: Promise<{ id: s
   const steps = [["Uploaded", true], ["Checked", ["checked", "published", "superseded"].includes(u.status)], ["Published", ["published", "superseded"].includes(u.status)]] as const;
   return (
     <>
-      <p className="mb-2 text-sm text-stone"><Link href="/console/uploads" className="underline">List Upload</Link> / U-{String(id).padStart(4, "0")}</p>
+      <p className="mb-2 text-sm text-stone"><Link href="/console/uploads" className="underline">Catalog &amp; List Uploads</Link> / U-{String(id).padStart(4, "0")}</p>
       <PageHead title={u.vendor} sub={<>Uploaded {fmtDateTime(u.created_at)}{u.by_name ? ` by ${u.by_name}` : ""}{u.note ? ` · ${u.note}` : ""}</>}>
         <Pill tone={statusTone(u.status)}>{u.status}</Pill>
       </PageHead>
 
-      <ol className="mb-6 flex gap-2">
+      <ol className="mb-6 flex flex-wrap gap-2">
         {steps.map(([label, done], i) => <li key={label} className={`flex items-center gap-2 rounded-full px-3 py-1 text-sm ring-1 ${done ? "bg-ink text-white ring-ink" : "text-stone ring-line"}`}><span className="font-mono text-[11px]">{i + 1}</span>{label}</li>)}
         {u.status === "failed" && <li className="rounded-full bg-[#fbe6e1] px-3 py-1 text-sm text-[#a12d16]">Check failed</li>}
       </ol>

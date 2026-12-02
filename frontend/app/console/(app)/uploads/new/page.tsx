@@ -20,20 +20,26 @@ async function upload(fd: FormData) {
   const raw = await Promise.all(raws.map(async (f) => storeFile(Buffer.from(await f.arrayBuffer()), f.name, f.type)));
   if (pasted) raw.push(storeFile(Buffer.from(pasted, "utf8"), `email_text_${new Date().toISOString().slice(0, 10)}.txt`, "text/plain"));
   const transformed = storeFile(Buffer.from(await (t as File).arrayBuffer()), (t as File).name, (t as File).type);
-  const id = await createUpload({ vendorId, raw, transformed, userId: user.id, note: String(fd.get("note") ?? "") || undefined });
+  let id: number;
+  try {
+    id = await createUpload({ vendorId, raw, transformed, userId: user.id, note: String(fd.get("note") ?? "") || undefined });
+  } catch (e) {
+    // Show the real reason instead of a blank 500 page. The files stay on disk; the user can retry.
+    redirect(`/console/uploads/new?error=failed&reason=${encodeURIComponent(e instanceof Error ? e.message.slice(0, 200) : "unknown error")}`);
+  }
   redirect(`/console/uploads/${id}`);
 }
 
-export default async function NewUpload({ searchParams }: { searchParams: Promise<{ vendor?: string; error?: string }> }) {
+export default async function NewUpload({ searchParams }: { searchParams: Promise<{ vendor?: string; error?: string; reason?: string }> }) {
   await requireUser();
-  const { vendor, error } = await searchParams;
+  const { vendor, error, reason } = await searchParams;
   const vendors = db().prepare(`SELECT v.id, v.name, v.city, v.status, (SELECT count(*) FROM items i WHERE i.vendor_id = v.id AND i.status='online') online,
     (SELECT max(created_at) FROM uploads u WHERE u.vendor_id = v.id) last FROM vendors v WHERE v.status != 'blocked' ORDER BY v.name`).all() as { id: number; name: string; city: string; status: string; online: number; last: string | null }[];
   return (
     <>
-      <p className="mb-2 text-sm text-stone"><Link href="/console/uploads" className="underline">List Upload</Link> / New upload</p>
-      <PageHead title="New Upload" />
-      {error && <p role="alert" className="mb-4 rounded-[6px] bg-[#fbe6e1] px-4 py-3 text-sm text-[#a12d16]">{error === "type" ? "The transformed file must be our template as .xlsx or .csv." : "Choose a vendor, add the raw file (or paste the email text) and the transformed file."}</p>}
+      <p className="mb-2 text-sm text-stone"><Link href="/console/uploads" className="underline">Catalog &amp; List Uploads</Link> / New upload</p>
+      <PageHead title="New Upload" sub="Add the vendor's raw file and the same stock in our template. The check runs right after upload." />
+      {error && <p role="alert" className="mb-4 rounded-[6px] bg-[#fbe6e1] px-4 py-3 text-sm text-[#a12d16]">{error === "type" ? "The transformed file must be our template as .xlsx or .csv." : error === "failed" ? `The upload could not be saved: ${reason ?? "unknown error"}. Try again; if it repeats, check the website log.` : "Choose a vendor, add the raw file (or paste the email text) and the transformed file."}</p>}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,46rem)_1fr]">
         <UploadForm action={upload} vendors={vendors} preselect={vendor} />
         <div className="space-y-4">

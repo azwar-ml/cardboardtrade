@@ -1,14 +1,33 @@
-import asyncio,json,logging
+import asyncio,contextlib,contextvars,json,logging
 from fastapi import HTTPException
 from langgraph.graph import StateGraph,START,END
 from .storage import connection,settings,now,digest,dump,audit,event
 from . import inventory,requirements,engine,ai
 
-def get_job(c,id,u):
+_shared_state=contextvars.ContextVar('buyer_match_shared_state',default=None)
+@contextlib.contextmanager
+def shared_inventory():
+    """Inside this block every get_job call without its own state shares one inventory read. Use it only around read-only
+    views that call get_job many times (for example a list of quotes). Do not write inventory data inside the block."""
+    token=_shared_state.set({})
+    try:yield
+    finally:_shared_state.reset(token)
+
+def current_state(c):
+    """What every job is compared with: the inventory version and the policy digest right now. Costs one full inventory read."""
+    config=settings(c);offers=inventory.offers(c,config)
+    return {'version':inventory.version(offers),'policy':digest(config.model_dump(mode='json')),'offers':offers}
+
+def get_job(c,id,u,state=None):
+    """state is an optional dict shared by all get_job calls of one request. The first call fills it, so listing N jobs reads
+    the inventory once, not N times. Without it each call reads the inventory itself, as before."""
     row=c.execute('SELECT * FROM buyer_match_jobs WHERE id=?',(id,)).fetchone()
     if not row:raise HTTPException(404,'Match job not found')
     d=dict(row);r=requirements.get(c,d['requirement_id'],u);d['requirement']=r;d['snapshot']=json.loads(d['snapshot']);d['policy']=json.loads(d['policy']);d['result']=json.loads(d['result']) if d['result'] else None
-    current=inventory.offers(c,settings(c));d['stale']=r['stale'] or r['status']!='Approved' or inventory.version(current)!=d['inventory_version'] or digest(d['policy'])!=digest(settings(c).model_dump(mode='json'))
+    if state is None:state=_shared_state.get()
+    if state is None:state={}
+    if not state:state.update(current_state(c))
+    d['stale']=r['stale'] or r['status']!='Approved' or state['version']!=d['inventory_version'] or digest(d['policy'])!=state['policy']
     d['invalidation']=dict(c.execute('SELECT * FROM buyer_match_invalidations WHERE job_id=?',(id,)).fetchone() or {})
     d['needs_clarification']=bool(c.execute("SELECT 1 FROM buyer_match_decisions WHERE job_id=? AND action='Needs Clarification' LIMIT 1",(id,)).fetchone())
     d['stale']=d['stale'] or bool(d['invalidation']) or r['review_version']!=d['snapshot'].get('review_version',0);return d
@@ -51,7 +70,8 @@ def run(id):
     with connection() as c:
         c.execute('BEGIN IMMEDIATE');row=c.execute('SELECT * FROM buyer_match_jobs WHERE id=?',(id,)).fetchone()
         if not row or row['status']!='Queued' or c.execute("SELECT 1 FROM buyer_match_jobs WHERE status='Running'").fetchone():return
-        job=dict(row);c.execute("UPDATE buyer_match_jobs SET status='Running',stage='Validate requirement source / normalize',attempt=attempt+1 WHERE id=?",(id,))
+        job=dict(row)
+        if not c.execute("UPDATE buyer_match_jobs SET status='Running',stage='Validate requirement source / normalize',attempt=attempt+1 WHERE id=? AND status='Queued'",(id,)).rowcount:return
     try:
         from .models import Settings
         from agents.operations.api import enforce_action
@@ -93,8 +113,9 @@ def synchronize():
     with connection() as c:
         c.execute('BEGIN IMMEDIATE')
         rows=c.execute("SELECT * FROM buyer_match_jobs WHERE status='Completed' AND id NOT IN (SELECT job_id FROM buyer_match_invalidations) ORDER BY id DESC").fetchall()
+        state={}  # one inventory read for the whole pass
         for row in rows:
-            try:stale=get_job(c,row['id'],{'id':row['actor_id'],'role':'admin'})['stale']
+            try:stale=get_job(c,row['id'],{'id':row['actor_id'],'role':'admin'},state)['stale']
             except (HTTPException,ValueError):stale=True
             if stale:
                 reason='Requirement, supplier offer, stock confirmation or matching policy changed'

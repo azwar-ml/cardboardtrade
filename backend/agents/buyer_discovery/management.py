@@ -10,9 +10,11 @@ from .workflow import live_enabled
 
 class Settings(BaseModel):
     model_config=ConfigDict(extra='forbid')
-    country:str=Field('Pakistan',max_length=100)
-    city:str=Field('Lahore',max_length=100)
-    industry:str=Field('food manufacturers',max_length=150)
+    international:bool=True
+    lead_limit:int=Field(10,ge=1,le=10)
+    country:str=Field('United States',max_length=100)
+    city:str=Field('',max_length=100)
+    industry:str=Field('bulk packaging buyers',max_length=150)
     product:str=Field('corrugated cartons',max_length=150)
     keywords:str=Field('',max_length=200)
     buyer_type:str=Field('',max_length=100)
@@ -22,7 +24,7 @@ class Settings(BaseModel):
     timeout_seconds:int=Field(180,ge=30,le=600)
     execution_mode:Literal['manual','scheduled']='manual'
     ai_enrichment:bool=False
-    provider:Literal['duckduckgo']='duckduckgo'
+    provider:Literal['duckduckgo','searxng']='duckduckgo'
     source_policy:Literal['allowlist','public']='allowlist'
     allowed_domains:list[str]=Field(default_factory=list,max_length=20)
     max_queries:int=Field(1,ge=1,le=3)

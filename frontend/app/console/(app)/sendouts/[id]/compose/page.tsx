@@ -8,6 +8,8 @@ import { portByCode } from "@/lib/trade/catalog";
 import { generateMessages, getSendout, messages, sendTest } from "@/lib/trade/sendout";
 import { PageHead, Panel, Pill } from "@/components/console/ui";
 import Steps from "@/components/console/Steps";
+import PricingNotes from "@/components/console/PricingNotes";
+import { CFR_ESTIMATE_LABEL } from "@/lib/trade/pricing";
 
 export const metadata = { title: "Compose & review" };
 
@@ -17,16 +19,22 @@ async function saveBase(fd: FormData) {
   const id = Number(fd.get("id"));
   const force = fd.get("force") === "1";
   const options = { includePrice: fd.get("includePrice") === "on", attachList: fd.get("attachList") === "on", pickedForYou: fd.get("pickedForYou") === "on", minLotPcs: Number(fd.get("minLot")) || null, incoterm: String(fd.get("incoterm")) === "FOB" ? "FOB" : "CFR" };
+  const sender = Number(fd.get("sender"));
+  // Only an active user may be the sender.
+  if (!db().prepare("SELECT 1 FROM users WHERE id = ? AND active = 1").get(sender)) return;
   db().prepare("UPDATE sendouts SET name = ?, subject = ?, body = ?, options = ?, sender_id = ? WHERE id = ? AND status = 'draft'")
-    .run(String(fd.get("name") ?? ""), String(fd.get("subject") ?? ""), String(fd.get("body") ?? ""), JSON.stringify(options), Number(fd.get("sender")), id);
+    .run(String(fd.get("name") ?? ""), String(fd.get("subject") ?? ""), String(fd.get("body") ?? ""), JSON.stringify(options), sender, id);
   generateMessages(id, force);
   revalidatePath(`/console/sendouts/${id}/compose`);
 }
 async function saveMessage(fd: FormData) {
   "use server";
   await requireUser();
-  db().prepare("UPDATE sendout_messages SET subject = ?, body = ?, overridden = 1 WHERE id = ? AND status = 'queued'").run(String(fd.get("subject")), String(fd.get("body")), Number(fd.get("mid")));
-  revalidatePath(`/console/sendouts/${fd.get("id")}/compose`);
+  const id = Number(fd.get("id"));
+  // The message must belong to this sendout, and the sendout must still be a draft.
+  db().prepare("UPDATE sendout_messages SET subject = ?, body = ?, overridden = 1 WHERE id = ? AND sendout_id = ? AND status = 'queued' AND EXISTS (SELECT 1 FROM sendouts WHERE id = ? AND status = 'draft')")
+    .run(String(fd.get("subject")), String(fd.get("body")), Number(fd.get("mid")), id, id);
+  revalidatePath(`/console/sendouts/${id}/compose`);
 }
 async function removeMessage(fd: FormData) {
   "use server";
@@ -66,6 +74,7 @@ export default async function Compose({ params, searchParams }: { params: Promis
     <>
       <PageHead title="Buyer Sendouts" />
       <Steps active={2} id={id} />
+      {o.includePrice && <PricingNotes cfr={o.incoterm === "CFR"} />}
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         {[[msgs.length, "Emails"], [langs.size, "Languages"], [o.attachList ? "Excel" : "None", "Attachment"], [sender?.initials ?? "—", "Sending as"]].map(([v, l]) => <Panel key={String(l)} className="p-4"><p className="font-display text-2xl">{v}</p><p className="label-mono text-stone">{l}</p></Panel>)}
       </div>
@@ -86,7 +95,7 @@ export default async function Compose({ params, searchParams }: { params: Promis
               {tog("attachList", "Attach material list", "Excel per buyer, priced to their port", o.attachList)}
               {tog("pickedForYou", "Add “picked for you” line", "Mentions their purchase / RFQ history", o.pickedForYou)}
               <div className="grid grid-cols-2 gap-3 pt-2">
-                <div><label className="field-label">Price basis</label><select name="incoterm" defaultValue={o.incoterm} className="field text-sm"><option value="CFR">CFR buyer port</option><option value="FOB">FOB Karachi</option></select></div>
+                <div><label className="field-label">Price basis</label><select name="incoterm" defaultValue={o.incoterm} className="field text-sm"><option value="CFR">CFR buyer port (estimate — freight not confirmed)</option><option value="FOB">FOB Karachi</option></select></div>
                 <div><label className="field-label">Min lot pcs</label><input name="minLot" type="number" defaultValue={o.minLotPcs ?? ""} placeholder="none" className="field text-sm" /></div>
               </div>
               <div className="pt-3"><label className="field-label">Send as</label><select name="sender" defaultValue={s.sender_id ?? ""} className="field text-sm">{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
@@ -117,7 +126,7 @@ export default async function Compose({ params, searchParams }: { params: Promis
                     <p className="text-[13px] text-stone">To: <span className="text-ink">{m.contact} &lt;{m.email}&gt;</span> · From: {sender?.name} · Cardboard Package <span className="ml-1"><Pill>{m.language}</Pill></span> <Pill>{m.register}</Pill>{m.bounce === "soft" && <span className="ml-1"><Pill tone="warn">soft bounce</Pill></span>}</p>
                     <p className="mt-3 font-medium">{m.subject}</p>
                     <pre className="mt-2 whitespace-pre-wrap font-sans text-[14px] leading-relaxed text-ink/90">{m.body}</pre>
-                    {o.attachList && <p className="mt-3 inline-flex items-center gap-2 rounded-[6px] bg-bone px-3 py-2 text-[13px]">📎 CP_material_list.xlsx · {items} positions · {o.includePrice ? (o.incoterm === "CFR" && port ? `CFR ${port.port}` : "FOB Karachi") : "make best offer"}</p>}
+                    {o.attachList && <p className="mt-3 inline-flex items-center gap-2 rounded-[6px] bg-bone px-3 py-2 text-[13px]">📎 CP_material_list.xlsx · {items} positions · {o.includePrice ? (o.incoterm === "CFR" && port ? CFR_ESTIMATE_LABEL.replace("CFR", `CFR ${port.port}`) : "FOB Karachi") : "make best offer"}</p>}
                     <details className="mt-3">
                       <summary className="cursor-pointer text-sm underline">Edit this email</summary>
                       <form action={saveMessage} className="mt-3 space-y-2">

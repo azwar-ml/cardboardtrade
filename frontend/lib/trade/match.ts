@@ -2,6 +2,7 @@ import "server-only";
 import { db, json } from "./db";
 import { lane } from "./pricing";
 import { stockRequiresConfirmation } from "./inventory-freshness";
+import { buyerMarket } from "./geography";
 
 export type Item = {
   id: number; ref: string; vendor_id: number; upload_id: number; line: string; family: string; description: string | null; style: string | null; choice: string;
@@ -21,8 +22,17 @@ export const CAP_DAYS = 7;
 
 export function listingItems(uploadIds: number[]): Item[] {
   if (!uploadIds.length) return [];
-  return db().prepare(`SELECT i.* FROM items i JOIN vendors v ON v.id = i.vendor_id WHERE i.status = 'online' AND v.status != 'blocked'
-    AND (i.valid_until IS NULL OR i.valid_until = '' OR i.valid_until >= date('now'))
+  const d = db();
+  if (!d.prepare("SELECT 1 FROM sqlite_master WHERE type='view' AND name='stock_inventory_freshness'").get()) return [];
+  return d.prepare(`SELECT i.* FROM items i JOIN vendors v ON v.id = i.vendor_id
+    JOIN uploads u ON u.id=i.upload_id
+    JOIN stock_watch w ON w.item_id=i.id AND w.vendor_id=i.vendor_id
+    JOIN stock_messages m ON m.id=w.source_message_id AND m.vendor_id=i.vendor_id
+    WHERE i.status='online' AND v.status='active' AND i.qty>0
+    AND i.price_source!='demo-model' AND lower(coalesce(u.note,'')) NOT LIKE 'demo list generated%'
+    AND date(i.valid_until)>=date('now') AND m.direction='incoming' AND m.simulated=0 AND m.status!='Quarantined'
+    AND EXISTS(SELECT 1 FROM stock_policies p WHERE p.vendor_id=i.vendor_id AND p.enabled=1 AND p.excluded=0 AND p.opted_out=0)
+    AND EXISTS(SELECT 1 FROM stock_proposals p WHERE p.watch_id=w.id AND p.message_id=m.id AND p.status='Approved')
     AND i.upload_id IN (${uploadIds.map(() => "?").join(",")}) ORDER BY i.line, i.length_mm`).all(...uploadIds).filter(row => !stockRequiresConfirmation((row as Item).id)) as Item[];
 }
 
@@ -64,7 +74,9 @@ export function matchBuyers(uploadIds: number[], opts: { sendoutId?: number } = 
     const contact = contacts.find((c) => c.buyer_id === b.id && c.bounce === "none") ?? null;
     const ls = lastSent.get(b.id) ?? null;
     let excluded: string | null = null;
+    const market = buyerMarket(b.country);
     if (b.status === "blocked") excluded = `Blocked: ${b.blocked_reason ?? "no reason recorded"}`;
+    else if (!market.allowed) excluded = `Outside target market: ${market.reason}`;
     else if (!contact) excluded = "No non-bounced email contact. Update the contact before sending.";
     else if (ls && Date.now() - new Date(ls + "Z").getTime() < capMs) excluded = `Sent ${ls.slice(0, 10)} — inside the ${CAP_DAYS}-day cap`;
     if (contact?.bounce === "soft") signals.push({ label: "Soft bounce", points: 0, tone: "warn" });

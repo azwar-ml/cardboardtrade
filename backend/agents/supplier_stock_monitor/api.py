@@ -564,6 +564,11 @@ async def webhook(request:Request):
         if not conn.execute('INSERT OR IGNORE INTO stock_delivery_events VALUES(?,?,?,?,?)',(identifier,provider_id,kind,now(),hashlib.sha256(raw).hexdigest())).rowcount:return {'duplicate':True}
         statuses={'email.sent':'Sent','email.delivered':'Delivered','email.delivery_delayed':'Delivery Delayed',
                   'email.bounced':'Bounced','email.complained':'Complained','email.failed':'Delivery Failed'}
+        if kind in statuses and conn.execute("SELECT 1 FROM sqlite_master WHERE name='supplier_access_tokens'").fetchone():
+            previous=conn.execute('SELECT status FROM supplier_access_tokens WHERE provider_id=?',(provider_id,)).fetchone()
+            negative={'Bounced','Complained','Delivery Failed'}
+            if previous and previous['status'] not in negative and (previous['status']!='Delivered' or statuses[kind] in negative):
+                conn.execute('UPDATE supplier_access_tokens SET status=? WHERE provider_id=?',(statuses[kind],provider_id))
         message=conn.execute("SELECT * FROM stock_messages WHERE provider_id=? AND direction='outgoing'",(provider_id,)).fetchone()
         if message and kind in statuses:
             failure=kind in ('email.complained','email.bounced','email.failed')

@@ -153,6 +153,9 @@ def activity(agent: Agent, page: int = Query(1, ge=1, le=1000000)):
 
 @router.post('/pricing/policy')
 def pricing_settings(payload: pricing.PricingPolicy, user=Depends(admin)):
+    from core.profit_policy import DEFAULT_BAND
+    if not DEFAULT_BAND[0] <= payload.minimum_margin <= DEFAULT_BAND[1]:
+        raise HTTPException(422, f'Minimum margin must be between {DEFAULT_BAND[0]} and {DEFAULT_BAND[1]} percent (owner band, D-009)')
     return configure('pricing', payload, user['id'])
 
 

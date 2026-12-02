@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DATABASE = ROOT / 'frontend' / 'data' / 'trade.db'
 OPERATIONS_TABLES = {'ops_policy_versions', 'ops_evaluations', 'ops_decisions', 'ops_audit'}
 OPERATIONS_INDEXES = {'ops_policy_latest', 'ops_eval_history', 'ops_audit_history'}
+EMAIL_WORKSPACE_TABLES = {'email_message_state', 'email_rfq_processing'}
+EMAIL_WORKSPACE_INDEXES = {'email_rfq_processing_status'}
 RESEARCH_TABLES = {
     'buyer_discovery_leads', 'buyer_discovery_sources', 'buyer_discovery_activity',
     'buyer_discovery_jobs', 'buyer_discovery_job_reports', 'discovery_jobs', 'discovery_activity',
@@ -95,6 +97,7 @@ def main():
     actions.add_argument('--compare', action='store_true')
     actions.add_argument('--compare-research-inserts', type=Path, metavar='BACKUP')
     actions.add_argument('--compare-operations-migration', type=Path, metavar='BACKUP')
+    actions.add_argument('--compare-email-workspace-migration', type=Path, metavar='BACKUP')
     parser.add_argument('--allow-new-sessions', action='store_true',
                         help='Allow appended login sessions in an Operations migration comparison')
     args = parser.parse_args()
@@ -140,6 +143,25 @@ def main():
             if source.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or source.execute('PRAGMA foreign_key_check').fetchone():
                 raise SystemExit('Canonical database integrity or foreign key check failed')
             print(f"Preserved all {len(baseline['tables'])} original tables. Four empty Operations tables and three indexes added.")
+        elif args.compare_email_workspace_migration:
+            baseline = json.loads(args.baseline.read_text(encoding='utf-8'))
+            with closing(connect(args.compare_email_workspace_migration)) as backup:
+                if json.loads(json.dumps(manifest(backup))) != baseline:
+                    raise SystemExit('Backup differs from the verified baseline')
+                query = "SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name"
+                baseline_schema = backup.execute(query).fetchall()
+                live_schema = source.execute(query).fetchall()
+                additions = set(live_schema) - set(baseline_schema)
+                expected = ({('table', name) for name in EMAIL_WORKSPACE_TABLES} |
+                            {('index', name) for name in EMAIL_WORKSPACE_INDEXES})
+                if set(baseline_schema) - set(live_schema) or {(kind, name) for kind, name, _ in additions} != expected:
+                    raise SystemExit('Unexpected Email workspace schema differences')
+            changed = [name for name, value in baseline['tables'].items() if current['tables'].get(name) != value]
+            if changed or any(current['tables'][name]['count'] for name in EMAIL_WORKSPACE_TABLES):
+                raise SystemExit(f'Unexpected row changes. Existing tables changed: {changed}')
+            if source.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or source.execute('PRAGMA foreign_key_check').fetchone():
+                raise SystemExit('Canonical database integrity or foreign key check failed')
+            print(f"Preserved all {len(baseline['tables'])} original tables. Two empty Email workspace tables and one index added.")
         else:
             baseline = json.loads(args.baseline.read_text(encoding='utf-8'))
             changed = sorted(name for name in current['tables'].keys() | baseline['tables'].keys()

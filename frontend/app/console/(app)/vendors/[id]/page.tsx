@@ -5,6 +5,20 @@ import { db, json } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
 import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, fmtInt, statusTone } from "@/components/console/ui";
+import { ErrorState, StatusBadge } from "@/components/console/workspace";
+import { Fact, Section, VerifiedBadge, portalLabel, sourceLabel } from "@/components/console/supplier-ui";
+import { portalGet } from "@/lib/trade/supplier-workspace";
+
+type Profile = {
+  facts: { source: string; portal: string; verification: string; products: number; approved_products: number; verified_lots: number; last_confirmed: string | null; pending: number };
+  application: { id: string; company: string; status: string; created_at: string } | null; lead: { id: number; company: string } | null;
+  contacts: { label: string; name: string | null; email: string | null; phone: string | null }[]; categories: string[];
+  catalog: { products: number; sample: { id: number; name: string }[]; jobs: Record<string, number> };
+  stock: { id: number; title: string; quantity: number | null; confirmed: string | null; valid_until: string | null; decision: string | null; verified: boolean; age_days: number | null }[];
+  documents: { id: number; revision_id: number; title: string; decision: string | null; file_kind: string | null; scan_status: string | null; created_at: string }[];
+  activity: { action: string; detail: string; created_at: string; actor_name: string | null }[];
+  duplicates: { id: number; name: string; status: string; reasons: string[] }[];
+};
 
 export const metadata = { title: "Vendor" };
 
@@ -34,16 +48,54 @@ export default async function Vendor({ params, searchParams }: { params: Promise
   const users = db().prepare("SELECT id, name, initials FROM users WHERE active = 1 ORDER BY name").all() as { id: number; name: string; initials: string }[];
   const lots = db().prepare("SELECT line, choice, count(*) n, sum(qty) pcs FROM items WHERE vendor_id = ? AND status='online' GROUP BY line, choice ORDER BY line").all(id) as { line: string; choice: string; n: number; pcs: number }[];
   const uploads = db().prepare("SELECT id, status, rows_ok, rows_total, created_at FROM uploads WHERE vendor_id = ? ORDER BY id DESC").all(id) as { id: number; status: string; rows_ok: number; rows_total: number; created_at: string }[];
+  const profileResult = user.role === "admin" ? await portalGet<Profile>(`/admin/vendors/${id}/profile`) : null;
+  const pr = profileResult?.ok ? profileResult.data : null;
   const field = (k: string, val: React.ReactNode) => (<div className="grid grid-cols-[9rem_1fr] gap-3 border-b border-line/70 py-2.5 text-sm last:border-0"><dt className="text-stone">{k}</dt><dd className="min-w-0 break-words">{val || <span className="text-stone">—</span>}</dd></div>);
   return (
     <>
       {saveError && <p role="alert">{saveError}</p>}{saved && <p role="status">Supplier saved.</p>}
       <p className="mb-2 text-sm text-stone"><Link href="/console/vendors" className="underline">Vendors</Link> / {v.code}</p>
       <PageHead title={v.name} sub={v.legal_name ?? undefined}>
+        {user.role === "admin" && <Link href={`/console/vendors/${v.id}/management`} className="btn btn-ink">Supplier management</Link>}
         <Pill tone={statusTone(v.status)}>{v.status}</Pill>
         <Link href={`/console/uploads/new?vendor=${v.id}`} className="btn btn-ink !h-10">Upload a list</Link>
         <Link href={`/console/inventory?vendor=${v.id}`} className="btn btn-line !h-10 text-ink">View stock</Link>
       </PageHead>
+      {profileResult && !profileResult.ok && <div className="mb-6"><ErrorState what="The portal profile of this supplier" failure={profileResult} retryHref={`/console/vendors/${id}`} /></div>}
+      {pr && <div className="mb-6 grid gap-4 lg:grid-cols-2">
+        <Section title="Onboarding and verification">
+          <dl>
+            <Fact label="Source">{sourceLabel[pr.facts.source]}{pr.application && <> · <Link className="underline" href={`/console/supplier-enquiries/${pr.application.id}`}>application {pr.application.id.slice(0, 8)}</Link></>}{pr.lead && <> · discovery lead #{pr.lead.id}</>}</Fact>
+            <Fact label="Portal account">{portalLabel[pr.facts.portal]}</Fact>
+            <Fact label="Company verification"><VerifiedBadge state={pr.facts.verification} /></Fact>
+            <Fact label="Products approved">{pr.facts.approved_products} of {pr.facts.products}</Fact>
+            <Fact label="Waiting for review">{pr.facts.pending ? <Link className="underline" href="/console/verification">{pr.facts.pending} item(s)</Link> : "Nothing"}</Fact>
+            <Fact label="Account manager">{v.am_user_id ? users.find((u) => u.id === v.am_user_id)?.name : null}</Fact>
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link className="btn !h-9 !px-3 text-sm" href={`/console/vendors/${v.id}/management`}>Supplier management</Link>
+            <Link className="btn !h-9 !px-3 text-sm" href={`/console/supplier-invitations/new?vendor=${v.id}`}>Invite to portal</Link>
+            <Link className="btn !h-9 !px-3 text-sm" href="/console/verification">Verification Center</Link>
+          </div>
+        </Section>
+        <Section title="Contacts and categories">
+          <ul className="grid gap-2 text-sm">{pr.contacts.map((c, i) => <li key={i}><b className="font-medium">{c.label}</b>{c.name ? ` · ${c.name}` : ""}<div className="text-stone">{[c.email, c.phone].filter(Boolean).join(" · ") || "No contact details"}</div></li>)}</ul>
+          <div className="mt-3 flex flex-wrap gap-1">{pr.categories.length ? pr.categories.map((c) => <Pill key={c}>{c}</Pill>) : <span className="text-sm text-stone">No categories recorded.</span>}</div>
+        </Section>
+        <Section title="Catalog and stock freshness">
+          <p className="mb-2 text-sm">{pr.catalog.products} published catalog product(s){Object.keys(pr.catalog.jobs).length ? ` · files: ${Object.entries(pr.catalog.jobs).map(([k, n]) => `${n} ${k}`).join(", ")}` : ""}. Verified lots: <b>{pr.facts.verified_lots}</b>{pr.facts.last_confirmed ? `, last confirmed ${pr.facts.last_confirmed}` : ""}.</p>
+          {pr.stock.length === 0 ? <p className="text-sm text-stone">The supplier has not submitted any stock lot in the portal.</p> : <ul className="grid gap-1.5 text-sm">{pr.stock.map((s) => <li key={s.id} className="flex flex-wrap items-center gap-2"><Link className="underline" href={`/console/verification/${s.id}`}>{s.title}</Link><span className="text-stone">{s.quantity} pcs · confirmed {s.confirmed ?? "—"}</span><StatusBadge status={s.verified ? "verified" : s.decision ?? "pending review"} /></li>)}</ul>}
+        </Section>
+        <Section title="Documents">
+          {pr.documents.length === 0 ? <p className="text-sm text-stone">No business documents uploaded.</p> : <ul className="grid gap-1.5 text-sm">{pr.documents.map((d) => <li key={d.id} className="flex flex-wrap items-center gap-2"><Link className="underline" href={`/console/verification/${d.id}`}>{d.title}</Link><StatusBadge status={d.decision ?? "pending review"} /><a className="text-stone underline" href={`/api/supplier-files/${d.revision_id}?admin=1`}>Download</a></li>)}</ul>}
+        </Section>
+        {pr.duplicates.length > 0 && <Section title="Possible duplicates" note="Open the other record instead of creating a new one.">
+          <ul className="grid gap-1.5 text-sm">{pr.duplicates.map((d) => <li key={d.id}><Link className="underline" href={`/console/vendors/${d.id}`}>{d.name}</Link> <span className="text-stone">{d.reasons.join(", ")}</span></li>)}</ul>
+        </Section>}
+        <Section title="Activity history">
+          {pr.activity.length === 0 ? <p className="text-sm text-stone">No portal activity yet.</p> : <ul className="grid gap-1.5 text-[13px]">{pr.activity.slice(0, 12).map((a, i) => <li key={i}>{a.action} <span className="text-stone">· {a.actor_name ?? "Supplier"} · {fmtDateTime(a.created_at)}</span></li>)}</ul>}
+        </Section>
+      </div>}
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
         <Panel className="p-5">
           <dl>

@@ -5,7 +5,7 @@ import ExcelJS from "exceljs";
 import nodemailer from "nodemailer";
 import { db, OUTBOX_DIR, json } from "./db";
 import type { Contact, Item, Match } from "./match";
-import { pcsPer40, pricingSettings, quote } from "./pricing";
+import { pcsPer40, pricingSettings, quote, CFR_ESTIMATE_LABEL, CFR_ESTIMATE_NOTE } from "./pricing";
 import { storeFile, fileAbs } from "./uploads";
 
 export type SendoutOptions = { includePrice: boolean; attachList: boolean; pickedForYou: boolean; minLotPcs: number | null; incoterm: "CFR" | "FOB" };
@@ -48,7 +48,7 @@ export function composeFor(m: Match, base: { subject: string; body: string }, o:
   const origins = [...new Set(items.map((i) => i.location))];
   const port = m.port;
   const priceLine = !o.includePrice ? "Prices on request: send us your best offer per piece in USD."
-    : o.incoterm === "CFR" && port ? `Prices are per piece CFR ${port}, in USD, freight included.` : "Prices are per piece FOB Karachi, in USD.";
+    : o.incoterm === "CFR" && port ? `Prices are per piece ${CFR_ESTIMATE_LABEL.replace("CFR", "CFR " + port)}, in USD. Freight is an estimate and is not confirmed; the final price is confirmed only in a written quotation.` : "Prices are per piece FOB Karachi, in USD.";
   const vars = { week: isoWeek(), lines: lines.slice(0, 3).join(", ") + (lines.length > 3 ? " +" + (lines.length - 3) : ""), count: items.length, pcs: items.reduce((s, i) => s + i.qty, 0).toLocaleString("en-US"), origins: origins.join(", "), priceLine, company: m.buyer.name };
   const c = m.contact as Contact;
   const g = GREET[c.language] ?? GREET.EN;
@@ -86,9 +86,13 @@ export async function buildAttachment(m: Match, items: Item[], o: SendoutOptions
   const ws = wb.addWorksheet("Material list", { views: [{ state: "frozen", ySplit: 4 }] });
   ws.getCell("A1").value = `Cardboard Package · material list for ${m.buyer.name}`;
   ws.getCell("A1").font = { bold: true, size: 13 };
-  ws.getCell("A2").value = !o.includePrice ? "Prices on request — enter your offer per piece (USD) in the last column." : o.incoterm === "CFR" && m.port ? `Prices per piece in USD, CFR ${m.port}. Valid 7 days, subject to availability.` : "Prices per piece in USD, FOB Karachi. Valid 7 days, subject to availability.";
+  ws.getCell("A2").value = !o.includePrice ? "Prices on request — enter your offer per piece (USD) in the last column." : o.incoterm === "CFR" && m.port ? `Prices per piece in USD, ${CFR_ESTIMATE_LABEL.replace("CFR", "CFR " + m.port)}. Valid 7 days, subject to availability. Not a binding quotation.` : "Prices per piece in USD, FOB Karachi. Valid 7 days, subject to availability.";
   ws.getCell("A2").font = { size: 9, color: { argb: "FF62666D" } };
-  const cols = ["Ref", "Product", "Description", "Style", "Choice", "Notes (2nd choice)", "Ply / flute", "Size L×W×H mm", "Print", "Coating", "Food safe", "Qty available", "MOQ", o.includePrice ? `Price USD/pc ${o.incoterm === "CFR" && m.port ? "CFR" : "FOB"}` : "Price", "Pcs per 40HC", "Ready in (days)", "Your qty", "Your offer USD/pc"];
+  if (o.includePrice && o.incoterm === "CFR" && m.port) {
+    ws.getCell("A3").value = `Note: ${CFR_ESTIMATE_NOTE}`;
+    ws.getCell("A3").font = { size: 9, italic: true, color: { argb: "FF8A3A1B" } };
+  }
+  const cols = ["Ref", "Product", "Description", "Style", "Choice", "Notes (2nd choice)", "Ply / flute", "Size L×W×H mm", "Print", "Coating", "Food safe", "Qty available", "MOQ", o.includePrice ? `Price USD/pc ${o.incoterm === "CFR" && m.port ? CFR_ESTIMATE_LABEL : "FOB"}` : "Price", "Pcs per 40HC", "Ready in (days)", "Your qty", "Your offer USD/pc"];
   const head = ws.getRow(4); head.values = cols; head.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 9 };
   head.eachCell((c) => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0E1013" } }; c.alignment = { wrapText: true, vertical: "middle" }; });
   head.height = 30;

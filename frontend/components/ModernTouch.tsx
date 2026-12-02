@@ -42,7 +42,7 @@ function RequestPanel() {
         ))}
       </dl>
       <div className="px-6 py-5">
-        <p className="label-mono text-stone">Vendor fit</p>
+        <div className="flex flex-wrap items-center justify-between gap-2"><p className="label-mono text-stone">Vendor fit</p><span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-stone">Illustrative example, not live data</span></div>
         <ul className="mt-4 space-y-4">
           {vendors.map((v, i) => (
             <li key={v.name} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 sm:grid-cols-[12rem_1fr_auto]">

@@ -4,11 +4,14 @@ from .models import Requirement
 from .normalization import normalize
 from .storage import digest,dump,now,audit
 from agents.buyer_intent.sources import load,buyer_access
+from agents.buyer_discovery.geography import buyer_row_block
 
 def owner(c,buyer,u):
     b=c.execute('SELECT id,name,is_demo,status FROM buyers WHERE id=?',(buyer,)).fetchone()
     if not b or b['is_demo'] or b['status']=='blocked':raise HTTPException(422,'A genuine, unblocked existing buyer is required')
     if not buyer_access(c,buyer,u):raise HTTPException(403,'Buyer belongs to another account')
+    blocked=buyer_row_block(c,buyer)
+    if blocked:raise HTTPException(422,blocked)
     return dict(b)
 
 def source(c,kind,id,u):

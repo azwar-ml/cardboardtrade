@@ -1,52 +1,20 @@
-import { currentUser } from "@/lib/trade/auth";
-import { cookies } from "next/headers";
-import { DATA_DIR } from "@/lib/trade/db";
-import pathModule from "node:path";
-import { createHash } from "node:crypto";
+import { proxyToBackend } from "@/lib/trade/backend-proxy";
 
 export const runtime = "nodejs";
-
-async function proxy(req: Request, context: { params: Promise<{ path: string[] }> }) {
-  const user = await currentUser();
-  if (!user) return Response.json({ detail: "Sign in required" }, { status: 401 });
-  if (user.role !== "admin") return Response.json({ detail: "Admin access required" }, { status: 403 });
-  if (req.method !== "GET" && req.headers.get("origin")) {
-    try {
-      const origin = new URL(req.headers.get("origin")!);
-      if (origin.host !== req.headers.get("host") || !["http:", "https:"].includes(origin.protocol)) {
-        return Response.json({ detail: "Untrusted origin" }, { status: 403 });
-      }
-    } catch { return Response.json({ detail: "Invalid origin" }, { status: 403 }); }
-  }
-  const { path } = await context.params;
-  if (!path.every((part) => /^[a-z0-9-]+$/.test(part))) return Response.json({ detail: "Invalid path" }, { status: 400 });
-  const root = process.env.AGENTS_API_URL ?? "http://127.0.0.1:8000";
-  const target = `${root.replace(/\/$/, "")}/api/v1/discovery/${path.join("/")}${new URL(req.url).search}`;
-  try {
-    const response = await fetch(target, {
-      method: req.method, cache: "no-store", signal: AbortSignal.timeout(15000),
-      headers: { "Content-Type": "application/json", Cookie: `cp_session=${(await cookies()).get("cp_session")?.value ?? ""}` },
-      ...(req.method === "GET" ? {} : { body: await req.text() }),
-    });
-    const expected = createHash("sha256").update(pathModule.join(DATA_DIR, "trade.db").replaceAll("\\", "/").toLowerCase()).digest("hex");
-    const identity = response.headers.get("X-Trade-Database");
-    if (identity && identity !== expected) {
-      return Response.json({ detail: "Discovery is connected to a different database. Restart both services with start-local.ps1 so they share the existing records.", code: "DISCOVERY_DATABASE_MISMATCH" }, { status: 503 });
-    }
+type Ctx = { params: Promise<{ path: string[] }> };
+const forward = (req: Request, ctx: Ctx) => proxyToBackend(req, ctx.params, {
+  service: "discovery", prefix: "discovery", auth: "admin", timeoutMs: 15000, identity: "lenient",
+  identityMessage: { detail: "Discovery is connected to a different database. Restart both services with start-local.ps1 so they share the existing records.", code: "DISCOVERY_DATABASE_MISMATCH" },
+  unavailable: { detail: "Supplier Discovery is offline. Start both services with .\\start-local.ps1, then select Retry.", code: "DISCOVERY_OFFLINE", status: 503 },
+  inspect: ({ response, identity, path, base }) => {
+    const fail = (detail: string, code: string) => Response.json({ detail, code }, { status: 503, headers: { "Cache-Control": "no-store" } });
     if (response.status === 404 && path.length === 1 && ["summary", "leads", "jobs"].includes(path[0])) {
-      return Response.json({ detail: `The backend at ${new URL(root).origin} does not provide Supplier Discovery (HTTP 404). Stop the old demo backend and start backend/.venv/Scripts/python.exe backend/run.py on port 8000.`, code: "DISCOVERY_ROUTES_MISSING" }, { status: 503 });
+      return fail(`The backend at ${new URL(base).origin} does not provide Supplier Discovery (HTTP 404). Stop the old demo backend and start backend/.venv/Scripts/python.exe backend/run.py on port 8000.`, "DISCOVERY_ROUTES_MISSING");
     }
-    if (response.status === 401) {
-      return Response.json({ detail: "The backend could not validate your Admin session. Set the same absolute TRADE_DATA_DIR for Next.js and FastAPI, then sign in again.", code: "DISCOVERY_SESSION_MISMATCH" }, { status: 503 });
-    }
-    if (response.ok && !identity) {
-      return Response.json({ detail: "The service on port 8000 is outdated. Restart both services with start-local.ps1, then Retry.", code: "DISCOVERY_INSTANCE_UNVERIFIED" }, { status: 503 });
-    }
-    return new Response(await response.text(), { status: response.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-  } catch {
-    return Response.json({ detail: "Supplier Discovery is offline. Start both services with .\\start-local.ps1, then select Retry.", code: "DISCOVERY_OFFLINE" }, { status: 503 });
-  }
-}
-
-export const GET = proxy;
-export const POST = proxy;
+    if (response.status === 401) return fail("The backend could not validate your Admin session. Set the same absolute TRADE_DATA_DIR for Next.js and FastAPI, then sign in again.", "DISCOVERY_SESSION_MISMATCH");
+    if (response.ok && !identity) return fail("The service on port 8000 is outdated. Restart both services with start-local.ps1, then Retry.", "DISCOVERY_INSTANCE_UNVERIFIED");
+    return null;
+  },
+});
+export const GET = forward;
+export const POST = forward;

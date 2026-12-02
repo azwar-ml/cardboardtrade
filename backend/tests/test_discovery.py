@@ -26,7 +26,7 @@ def database(tmp_path, monkeypatch):
     conn = sqlite3.connect(tmp_path / 'trade.db')
     conn.executescript(schema)
     conn.execute("INSERT INTO users(id,name,email,initials,role,password_hash) VALUES(1,'Admin','admin@test.invalid','AD','admin','unused'),(2,'Sales','sales@test.invalid','SL','sales','unused')")
-    conn.execute("INSERT INTO sessions VALUES('admin-token',1,'2099-01-01T00:00:00.000Z'),('sales-token',2,'2099-01-01T00:00:00.000Z')")
+    conn.execute("INSERT INTO sessions VALUES('10a4c7c9fc5206d6f36dc6944a81bb6f4a3cb0e25014ae3b12e6c3e52712292a',1,'2099-01-01T00:00:00.000Z'),('1459c1919124e2bfdfd372a02a68538a0d459aaade3352984220c0dcba5aaee8',2,'2099-01-01T00:00:00.000Z')")
     conn.commit()
     conn.close()
     storage.migrate()
@@ -173,9 +173,9 @@ def test_manual_trigger_and_overlap(database):
 def test_scheduler_configuration_and_execution(database, monkeypatch):
     monkeypatch.setenv('DISCOVERY_SCHEDULE_SECONDS', '3600')
     assert workflow.configuration()['schedule_seconds'] == 3600
-    from agents.supplier_discovery.scheduling import schedule_status
-    schedule_status()
+    from agents.supplier_discovery.scheduling import schedule_status, ensure_schedule
     with storage.connection() as conn:
+        ensure_schedule(conn)
         conn.execute('UPDATE discovery_schedule SET next_run_at=?', (storage.now(),))
     async def fake_run(id):
         with storage.connection() as conn:
@@ -559,3 +559,79 @@ def test_search_duplicate_domains_and_irrelevant_results_not_crawled(database, m
     with storage.connection() as conn:
         assert conn.execute('SELECT count(*) FROM discovery_leads').fetchone()[0] == 1
         assert conn.execute('SELECT skipped FROM discovery_jobs WHERE id=?', (id,)).fetchone()[0] == 3
+
+
+def test_summary_metrics_completed_and_productive_jobs(database, monkeypatch):
+    monkeypatch.setenv('CARDBOARD_RECOVERY_MODE', '1')
+    with storage.connection() as conn:
+        # Job 5: productive run
+        conn.execute("INSERT INTO discovery_jobs(id,trigger_type,actor,status,stage,filters,created_at,finished_at,found,duplicates,skipped) VALUES(5,'Scheduled','scheduler','Completed','Finished','{}','2026-11-19T10:41:17.722Z','2026-11-19T10:42:01.829Z',4,3,4)")
+        # Job 7: completed with 12 skipped
+        conn.execute("INSERT INTO discovery_jobs(id,trigger_type,actor,status,stage,filters,created_at,finished_at,found,duplicates,skipped) VALUES(7,'Scheduled','scheduler','Completed','Finished','{}','2026-11-23T06:27:24.766Z','2026-11-23T06:27:28.112Z',0,0,12)")
+        # Insert 10 allowlist attempts, 1 listing attempt, 1 no-permitted attempt for Job 7
+        for i in range(10):
+            conn.execute("INSERT INTO discovery_attempts(job_id,url,status,detail,accessed_at) VALUES(7,?, 'Skipped', 'Search result domain is not permitted by the configured allowlist', '2026-11-23T06:27:27.000Z')", (f'https://domain{i}.com/',))
+        conn.execute("INSERT INTO discovery_attempts(job_id,url,status,detail,accessed_at) VALUES(7,'https://directory.invalid/', 'Skipped', 'Listing or irrelevant search result', '2026-11-23T06:27:27.500Z')")
+        conn.execute("INSERT INTO discovery_attempts(job_id,url,status,detail,accessed_at) VALUES(7,'', 'Skipped', 'No permitted search results or configured seed URLs; no suppliers fabricated', '2026-11-23T06:27:28.000Z')")
+
+    client = TestClient(app)
+    client.cookies.set('cp_session', 'admin-token')
+    res = client.get('/api/v1/discovery/summary')
+    assert res.status_code == 200
+    data = res.json()
+    assert data['last_completed_research'] == '2026-11-23T06:27:28.112Z'
+    assert data['last_completed_job']['id'] == 7
+    assert data['last_productive_discovery'] == '2026-11-19T10:42:01.829Z'
+    assert data['last_productive_job']['id'] == 5
+    assert data['latest_job']['id'] == 7
+    assert data['latest_job']['diagnostics']['reasons']['Domain not permitted by allowlist'] == 10
+    assert data['latest_job']['diagnostics']['reasons']['Irrelevant or listing'] == 1
+    assert data['latest_job']['diagnostics']['reasons']['No permitted candidates'] == 1
+    assert data['schedule']['runtime'] == 'Suspended — Recovery Mode'
+    assert data['schedule']['can_execute'] is False
+
+
+def test_admin_schedule_controls_mutations_and_validation(database):
+    client = TestClient(app)
+    payload = {
+        'enabled': True,
+        'interval_seconds': 172800,
+        'filters': {
+            'product': 'corrugated packaging',
+            'city': 'Lahore',
+            'keywords': 'manufacturer',
+            'mode': 'seeds'
+        }
+    }
+    # Anonymous blocked
+    assert client.post('/api/v1/discovery/schedule', json=payload).status_code == 401
+    # Sales blocked
+    client.cookies.set('cp_session', 'sales-token')
+    assert client.post('/api/v1/discovery/schedule', json=payload).status_code == 403
+    # Invalid interval (<60s) blocked
+    client.cookies.set('cp_session', 'admin-token')
+    invalid = {**payload, 'interval_seconds': 30}
+    assert client.post('/api/v1/discovery/schedule', json=invalid).status_code == 422
+    # Admin save works
+    resp = client.post('/api/v1/discovery/schedule', json=payload)
+    assert resp.status_code == 200
+    saved = resp.json()
+    assert saved['enabled'] is True
+    assert saved['interval_seconds'] == 172800
+    assert saved['filters']['product'] == 'corrugated packaging'
+    assert saved['filters']['city'] == 'Lahore'
+    assert saved['filters']['keywords'] == 'manufacturer'
+    assert saved['next_run_at'] is not None
+
+    # Verify reload from summary
+    summary = client.get('/api/v1/discovery/summary').json()
+    assert summary['schedule']['enabled'] is True
+    assert summary['schedule']['interval_seconds'] == 172800
+    assert summary['schedule']['filters']['city'] == 'Lahore'
+
+    # Admin disable works
+    disable_payload = {**payload, 'enabled': False}
+    resp = client.post('/api/v1/discovery/schedule', json=disable_payload)
+    assert resp.status_code == 200
+    assert resp.json()['enabled'] is False
+    assert resp.json()['next_run_at'] is None

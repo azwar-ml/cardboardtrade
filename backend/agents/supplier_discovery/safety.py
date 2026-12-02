@@ -66,7 +66,9 @@ def fetch(url, redirects=3):
             data = response.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
                 raise ValueError('Response exceeds 2 MB limit')
-            return response.status, data.decode('utf-8', errors='replace'), url, response.getheader('Content-Type', '')
+            content_type = response.getheader('Content-Type', '')
+            from .extraction import decode_body  # declared charset, meta tag, UTF-8, then Windows-1252 (accented names survive)
+            return response.status, decode_body(data, content_type), url, content_type
         finally:
             if control and sock:
                 control.detach(sock)

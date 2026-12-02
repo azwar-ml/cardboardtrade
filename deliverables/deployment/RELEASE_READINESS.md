@@ -1,5 +1,13 @@
 # Release readiness
 
+## 2026-11-23 final Email/RFQ workspace evidence
+
+**Verdict remains: ready for deployment-team review; hold staging, production and unsupervised external operations.**
+
+The Email/RFQ workspace blocker is closed locally. All nine sections are backend-connected, deterministic RFQ processing supports CSV/XLSX/PDF/DOCX/TXT, draft duplication and pre-send outbox states are complete, and exact approval/send controls remain enforced. The final suite is 402 passed with four non-failing dependency/deprecation warnings. Python application compilation, direct TypeScript, full ESLint and production build pass. Authenticated Chromium verified all ten agents and Email Operations with seven new screenshots. Two recovery restarts passed.
+
+All 98 original canonical table fingerprints, schedules and key IDs match the pre-work WAL-consistent backup. The only schema change is two empty additive Email workspace tables and one index. No live provider or AI call was made. Resend domain verification, provider-authorized inbound/outbound staging acceptance, supported Python runtime upgrade, monitoring and staging security sign-off remain release prerequisites.
+
 **Verdict: Ready for deployment-team review. Hold staging, production and unsupervised external operations.**
 
 | Milestone | Outcome | Evidence or condition |

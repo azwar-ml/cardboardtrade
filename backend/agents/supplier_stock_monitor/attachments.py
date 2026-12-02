@@ -11,6 +11,20 @@ from agents.supplier_catalog_intake.parsers import check_file
 FAILURE_PREFIX='Attachment retrieval: '
 
 
+def scan_file(path, required=False):
+    scanner=shutil.which('clamscan')
+    if not scanner:
+        if required:raise ValueError('A malware scanner is required but unavailable')
+        return 'Unavailable: scanner not installed'
+    try:
+        result=subprocess.run([scanner,'--no-summary',str(path)],capture_output=True,timeout=20)
+    except (OSError,subprocess.TimeoutExpired):
+        raise ValueError('Malware scanner failed; attachment rejected') from None
+    if result.returncode==1:raise ValueError('Malware detected; attachment rejected')
+    if result.returncode!=0:raise ValueError('Malware scanner failed; attachment rejected')
+    return 'Clean'
+
+
 def prepare(name,data,limit):
     if len(data)>limit:raise ValueError('Attachment exceeds configured limit')
     name=Path(str(name).replace('\\','/')).name[:150]
@@ -18,15 +32,9 @@ def prepare(name,data,limit):
     digest=hashlib.sha256(data).hexdigest();stored=digest+'.'+kind;target=folder('attachments')/stored
     created=not target.exists()
     if created:target.write_bytes(data)
-    scan='Unavailable: scanner not installed';scanner=shutil.which('clamscan')
     try:
-        if scanner:
-            result=subprocess.run([scanner,'--no-summary',str(target)],capture_output=True,timeout=20)
-            if result.returncode==1:raise ValueError('Malware detected; attachment rejected')
-            if result.returncode!=0:raise ValueError('Malware scanner failed; attachment rejected')
-            scan='Clean'
-        elif os.getenv('STOCK_REQUIRE_MALWARE_SCAN')=='true':raise ValueError('A malware scanner is required but unavailable')
-    except (ValueError,subprocess.TimeoutExpired):
+        scan=scan_file(target,required=os.getenv('STOCK_REQUIRE_MALWARE_SCAN')=='true')
+    except ValueError:
         if created:target.unlink(missing_ok=True)
         raise ValueError('Attachment malware validation failed or unavailable; attachment rejected') from None
     return {'name':name,'kind':kind,'sha256':digest,'size':len(data),'stored_name':stored,'scan_status':scan,'data':data}

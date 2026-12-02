@@ -9,3 +9,5 @@ CREATE TABLE IF NOT EXISTS buyer_discovery_schedule (id INTEGER PRIMARY KEY CHEC
 INSERT OR IGNORE INTO buyer_discovery_schedule(id,updated_at,updated_by) VALUES(1,datetime('now'),'system');
 CREATE TABLE IF NOT EXISTS buyer_discovery_job_reports (job_id INTEGER PRIMARY KEY REFERENCES buyer_discovery_jobs(id), payload TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE IF NOT EXISTS buyer_discovery_ai_runs (job_id INTEGER PRIMARY KEY REFERENCES buyer_discovery_jobs(id), status TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS buyer_discovery_status ON buyer_discovery_leads(status);
+CREATE INDEX IF NOT EXISTS buyer_discovery_linked_buyer ON buyer_discovery_leads(linked_buyer_id);

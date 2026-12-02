@@ -62,3 +62,4 @@ CREATE TABLE IF NOT EXISTS buyer_rfq_replies (
  id INTEGER PRIMARY KEY, clarification_id INTEGER NOT NULL REFERENCES buyer_rfq_clarifications(id),
  source_id TEXT NOT NULL UNIQUE, body TEXT NOT NULL, actor_id INTEGER NOT NULL, created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS buyer_rfqs_content_hash ON buyer_rfqs(content_hash);

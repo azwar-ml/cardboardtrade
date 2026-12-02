@@ -32,3 +32,14 @@ CREATE TRIGGER IF NOT EXISTS match_input_no_update BEFORE UPDATE OF snapshot,pol
 CREATE TRIGGER IF NOT EXISTS match_requirement_no_update BEFORE UPDATE OF payload,normalized,source_type,source_id,source_key,source_version,buyer_id ON buyer_match_requirements BEGIN SELECT RAISE(ABORT,'Prepare a new requirement version'); END;
 CREATE TRIGGER IF NOT EXISTS match_req_review_no_update BEFORE UPDATE ON buyer_match_requirement_reviews BEGIN SELECT RAISE(ABORT,'Requirement review history is immutable'); END;
 CREATE TRIGGER IF NOT EXISTS match_req_review_no_delete BEFORE DELETE ON buyer_match_requirement_reviews BEGIN SELECT RAISE(ABORT,'Requirement review history is immutable'); END;
+CREATE INDEX IF NOT EXISTS buyer_match_candidates_job ON buyer_match_candidates(job_id);
+CREATE INDEX IF NOT EXISTS buyer_match_events_processed ON buyer_match_events(processed);
+CREATE TABLE IF NOT EXISTS buyer_sourcing_requests(id INTEGER PRIMARY KEY,requirement_id INTEGER NOT NULL REFERENCES buyer_match_requirements(id),job_id INTEGER REFERENCES buyer_match_jobs(id),gap_code TEXT NOT NULL,snapshot TEXT NOT NULL,categories TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open','Research queued','Candidates found','Offers verified','Closed','Cancelled')),research_state TEXT NOT NULL DEFAULT 'Not queued',version INTEGER NOT NULL DEFAULT 0,close_reason TEXT,created_by INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS buyer_sourcing_one_open ON buyer_sourcing_requests(requirement_id) WHERE status NOT IN ('Closed','Cancelled');
+CREATE TABLE IF NOT EXISTS buyer_sourcing_candidates(id INTEGER PRIMARY KEY,request_id INTEGER NOT NULL REFERENCES buyer_sourcing_requests(id),lead_id INTEGER NOT NULL,note TEXT NOT NULL DEFAULT '',linked_by INTEGER NOT NULL,created_at TEXT NOT NULL,UNIQUE(request_id,lead_id));
+CREATE TABLE IF NOT EXISTS buyer_sourcing_events(id INTEGER PRIMARY KEY,request_id INTEGER NOT NULL REFERENCES buyer_sourcing_requests(id),action TEXT NOT NULL,detail TEXT NOT NULL DEFAULT '{}',actor_id INTEGER NOT NULL,created_at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS sourcing_snapshot_no_update BEFORE UPDATE OF requirement_id,snapshot,gap_code,created_by,created_at ON buyer_sourcing_requests BEGIN SELECT RAISE(ABORT,'Sourcing request snapshots are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS sourcing_request_no_delete BEFORE DELETE ON buyer_sourcing_requests BEGIN SELECT RAISE(ABORT,'Sourcing requests are kept for audit'); END;
+CREATE TRIGGER IF NOT EXISTS sourcing_event_no_update BEFORE UPDATE ON buyer_sourcing_events BEGIN SELECT RAISE(ABORT,'Sourcing history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS sourcing_event_no_delete BEFORE DELETE ON buyer_sourcing_events BEGIN SELECT RAISE(ABORT,'Sourcing history is immutable'); END;
+CREATE INDEX IF NOT EXISTS buyer_sourcing_candidates_request ON buyer_sourcing_candidates(request_id);

@@ -20,7 +20,7 @@ with storage.connection() as c:
 used=8
 def config():return {'search_configured':True,'source_policy':'allowlist','allowed_domains':[],'setup_errors':[],'automatic_ready':True,'search_provider':'duckduckgo'}
 def usage():return {'used':used,'limit':20,'reserved':0,'paused_reason':None}
-async def search(filters,query_override=None):
+async def search(filters,query_override=None,**kw):
     global used
     used+=1
     return query_override,[{'url':f'https://mockfood{i}.invalid/','title':f'QA Research Foods {i}','snippet':'Manufacturer of food in Lahore Pakistan'} for i in range(3)]

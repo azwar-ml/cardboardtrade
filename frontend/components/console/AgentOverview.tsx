@@ -2,99 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Boxes, Search, Users, Settings2 } from "lucide-react";
-import { AGENT_DEMOS } from "@/lib/trade/agents";
-import { Pill } from "./ui";
+import { ArrowUpRight, Boxes, RefreshCw, Search, Settings2, Users } from "lucide-react";
+import { AGENTS } from "@/lib/trade/agents";
+import { buildStatus, fetchAgent, fetchPlatform, type AgentStatus, type Platform } from "@/lib/trade/agent-status";
+import { Panel, Pill } from "./ui";
 
-const groups = [{ name: "Supplier", group: "Supplier agents", count: 4 }, { name: "Buyer", group: "Buyer agents", count: 4 }, { name: "Operations", group: "Shared operations", count: 2 }] as const;
+const groups = [{ name: "Supplier", group: "Supplier agents" }, { name: "Buyer", group: "Buyer agents" }, { name: "Operations", group: "Shared operations" }] as const;
 type Category = typeof groups[number]["name"];
-type Status = "Active" | "Paused" | "Setup Required" | "Needs Review" | "Processing" | "Failed";
-type Summary = {
-  status?: string;
-  agent_status?: string;
-  active?: boolean | number;
-  active_job?: object | null;
-  pending?: number;
-  pending_review?: number;
-  awaiting_review?: number;
-  failed?: number;
-  high_priority_reviews?: number;
-  eligible_sources?: number;
-  pending_reviews?: number;
-  evaluations?: number;
-  schedule?: { blocked_reason?: string | null };
-  ai_blocked_reason?: string | null;
-  inventory?: {code?: string};
-  counts?: Record<string, number>;
-};
-
-const routes = {
-  "supplier-discovery": "discovery",
-  "supplier-qualification": "qualification",
-  "supplier-catalog": "catalog",
-  "supplier-stock": "stock",
-  "buyer-discovery": "buyer-discovery",
-  "buyer-rfq": "buyer-rfq",
-  "buyer-intent": "buyer-intent",
-  "buyer-matching": "buyer-matching",
-  "ops-pricing": "operations/pricing",
-  "ops-compliance": "operations/compliance",
-} as const;
-type AgentId = keyof typeof routes;
-type Readiness = {status: Status; detail: string};
-
-function count(value?: number) {
-  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("Invalid backend summary");
-  return value;
-}
-
-function readiness(id: AgentId, data: Summary): Readiness {
-  switch (id) {
-    case "supplier-discovery": {
-      const pending = count(data.pending_review);
-      const state = {Running:"Processing", Paused:"Paused", Error:"Failed", Ready:"Active"} as const;
-      if (!data.agent_status || !(data.agent_status in state)) throw new Error("Invalid discovery status");
-      return {status:state[data.agent_status as keyof typeof state], detail:data.schedule?.blocked_reason || `${pending} suppliers pending review`};
-    }
-    case "supplier-qualification": {
-      const pending = count(data.pending);
-      return {status:data.active ? "Processing" : pending ? "Needs Review" : data.ai_blocked_reason ? "Setup Required" : "Active", detail:`${pending} suppliers pending review`};
-    }
-    case "supplier-catalog": {
-      const pending = count(data.awaiting_review);
-      return {status:data.status === "Paused" ? "Paused" : data.active ? "Processing" : pending ? "Needs Review" : data.failed ? "Failed" : "Active", detail:`${pending} imported rows awaiting review`};
-    }
-    case "supplier-stock": {
-      const state = {"Monitoring Paused":"Paused", "Setup Required":"Setup Required", "Provider Unavailable":"Setup Required", "Processing":"Processing", "Attention Required":"Failed", "Monitoring Active":"Active"} as const;
-      if (!data.status || !(data.status in state)) throw new Error("Invalid stock status");
-      return {status:state[data.status as keyof typeof state], detail:`${count(data.counts?.monitored_suppliers)} monitored suppliers`};
-    }
-    case "buyer-discovery": {
-      const pending = count(data.counts?.["Pending Review"]);
-      const status = data.active_job ? "Processing" : data.status === "Live execution disabled" ? "Paused" : data.status === "Research configured" ? pending ? "Needs Review" : "Active" : "Setup Required";
-      return {status, detail:`${pending} research candidates pending review`};
-    }
-    case "buyer-rfq": {
-      const pending = count(data.counts?.awaiting_review);
-      return {status:pending ? "Needs Review" : data.counts?.extraction_failed ? "Failed" : "Active", detail:`${pending} RFQs awaiting review`};
-    }
-    case "buyer-intent": {
-      const pending = count(data.high_priority_reviews);
-      return {status:pending ? "Needs Review" : "Active", detail:`${count(data.eligible_sources)} eligible sources`};
-    }
-    case "buyer-matching": {
-      const pending = count(data.pending_reviews);
-      const missing = data.inventory?.code === "NO_VERIFIED_INVENTORY";
-      return {status:missing ? "Setup Required" : pending ? "Needs Review" : "Active", detail:missing ? "Verified supplier inventory required" : `${pending} pending match reviews`};
-    }
-    default: {
-      const statuses: Status[] = ["Active","Paused","Setup Required","Needs Review","Processing","Failed"];
-      const status = statuses.find(entry => entry === data.status);
-      if (!status) throw new Error("Invalid Operations status");
-      return {status, detail:`${count(data.evaluations)} evaluations recorded`};
-    }
-  }
-}
 
 function categoryFromQuery(value?: string): Category {
   const normalized = value?.toLowerCase();
@@ -103,41 +17,67 @@ function categoryFromQuery(value?: string): Category {
 
 export default function AgentOverview({ initialCategory }: { initialCategory?: string }) {
   const [tab, setTab] = useState<Category>(() => categoryFromQuery(initialCategory));
-  const [statuses, setStatuses] = useState<Partial<Record<AgentId, Readiness>>>({});
-  useEffect(() => {
-    const controller = new AbortController();
-    async function check(id: AgentId) {
-      try {
-        const response = await fetch(`/api/console/${routes[id]}/summary`, {cache:"no-store", signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
-        if (!response.ok) throw new Error("Backend unavailable");
-        const next = readiness(id, await response.json());
-        if (!controller.signal.aborted) setStatuses(previous => ({...previous, [id]:next}));
-      } catch {
-        if (!controller.signal.aborted) setStatuses(previous => ({...previous, [id]:{status:"Failed", detail:"Backend summary unavailable"}}));
-      }
-    }
-    void Promise.all((Object.keys(routes) as AgentId[]).map(check));
-    const timer = setInterval(() => void check("supplier-discovery"), 5000);
-    return () => {controller.abort(); clearInterval(timer);};
-  }, []);
+  const [statuses, setStatuses] = useState<Record<string, AgentStatus>>({});
+  const [platform, setPlatform] = useState<Platform | undefined>(undefined);
+  const [tick, setTick] = useState(0);
 
-  const selected = groups.find(group => group.name === tab)!;
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const shared = await fetchPlatform();
+      if (!live) return;
+      setPlatform(shared);
+      await Promise.all(AGENTS.map(async (agent) => {
+        const result = await fetchAgent(agent.route);
+        if (live) setStatuses((previous) => ({ ...previous, [agent.id]: buildStatus(agent, result, shared) }));
+      }));
+    })();
+    return () => { live = false; };
+  }, [tick]);
+
+  const backend = platform === undefined ? null : platform?.health;
+  const selected = groups.find((group) => group.name === tab)!;
   return <>
-    <div role="tablist" aria-label="Agent groups" className="mb-6 flex gap-1 border-b border-line">
-      {groups.map(group => <button key={group.name} role="tab" id={`tab-${group.name}`} aria-controls="agent-cards" aria-selected={tab === group.name} onClick={() => setTab(group.name)} className={`border-b-2 px-3 py-3 text-sm transition-colors sm:px-5 ${tab === group.name ? "border-accent font-semibold text-accent" : "border-transparent text-stone hover:text-ink"}`}>{group.name} ({group.count})</button>)}
+    <Panel className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <span className="label-mono text-stone">Backend</span>
+        {backend === null ? <Pill tone="muted">Checking</Pill>
+          : backend && backend.reachable && backend.status === 200 ? <Pill tone="good">Reachable</Pill>
+          : <Pill tone="bad">{backend && backend.reachable ? `Error ${backend.status}` : "Not reachable"}</Pill>}
+        <span className="text-xs text-stone">Reachable only means the website can talk to the backend. Each card below says separately whether the agent is set up and whether it has run.</span>
+      </div>
+      <button type="button" onClick={() => { setStatuses({}); setTick((t) => t + 1); }} className="btn btn-line !h-9 gap-1.5 text-sm"><RefreshCw className="size-3.5" aria-hidden />Refresh all</button>
+    </Panel>
+    <div role="tablist" aria-label="Agent groups" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
+      {groups.map((group) => {
+        const count = AGENTS.filter((a) => a.group === group.group).length;
+        return <button key={group.name} type="button" role="tab" id={`tab-${group.name}`} aria-controls="agent-cards" aria-selected={tab === group.name} onClick={() => setTab(group.name)} className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent sm:px-5 ${tab === group.name ? "border-accent font-semibold text-accent" : "border-transparent text-stone hover:text-ink"}`}>{group.name} ({count})</button>;
+      })}
     </div>
     <section role="tabpanel" id="agent-cards" aria-labelledby={`tab-${tab}`} className="grid gap-4 md:grid-cols-2">
-      {AGENT_DEMOS.filter(agent => agent.group === selected.group).map(agent => {
-        const runtime = statuses[agent.id as AgentId];
+      {AGENTS.filter((agent) => agent.group === selected.group).map((agent) => {
+        const status = statuses[agent.id];
         const Icon = agent.id === "supplier-discovery" ? Search : tab === "Supplier" ? Boxes : tab === "Buyer" ? Users : Settings2;
-        const tone = runtime?.status === "Failed" ? "bad" : runtime?.status === "Active" ? "good" : runtime?.status === "Needs Review" ? "warn" : "info";
-        return <Link data-testid="agent-card" data-agent-id={agent.id} key={agent.id} href={`/console/admin/agents/${agent.id}`} className="group rounded-xl border border-line bg-paper p-5 transition hover:border-accent/50 hover:shadow-sm sm:p-6">
-          <div className="flex items-center justify-between"><span className="rounded-lg bg-bone p-2.5 text-accent"><Icon size={21} strokeWidth={1.6} /></span><Pill tone={tone}>{runtime?.status ?? "Checking backend"}</Pill></div>
-          <h2 className="mt-5 text-lg font-semibold">{agent.name}</h2><p className="mt-2 text-sm leading-6 text-stone">{agent.purpose}</p>
-          <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4 text-xs text-stone"><span className="line-clamp-2">{runtime?.detail ?? "Loading shared backend status"}</span><ArrowUpRight className="shrink-0 text-accent transition group-hover:translate-x-0.5" size={18} /></div>
+        return <Link data-testid="agent-card" data-agent-id={agent.id} key={agent.id} href={`/console/admin/agents/${agent.id}`} className="group min-w-0 rounded-xl border border-line bg-paper p-5 transition hover:border-accent/50 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-accent sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <span className="rounded-lg bg-bone p-2.5 text-accent"><Icon size={21} strokeWidth={1.6} aria-hidden /></span>
+            {status ? <Pill tone={status.connection.tone} title={status.connection.detail}>{status.connection.label}</Pill> : <Pill tone="muted">Checking connection</Pill>}
+          </div>
+          <h2 className="mt-4 text-lg font-semibold">{agent.name}</h2>
+          <p className="mt-1.5 text-sm leading-6 text-stone">{agent.purpose}</p>
+          {!status ? <div className="mt-4 h-24 animate-pulse rounded bg-bone" aria-label="Loading status" /> : (
+            <dl className="mt-4 grid grid-cols-[6.5rem_minmax(0,1fr)] sm:grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-t border-line pt-4 text-[13px]">
+              <dt className="text-stone">Setup</dt><dd title={status.setup.detail}><Pill tone={status.setup.tone}>{status.setup.label}</Pill></dd>
+              <dt className="text-stone">Worker</dt><dd title={status.worker.detail}><Pill tone={status.worker.tone}>{status.worker.label}</Pill></dd>
+              <dt className="text-stone">Execution</dt><dd title={status.execution.detail}><Pill tone={status.execution.tone}>{status.execution.label}</Pill></dd>
+              <dt className="text-stone">Needs a person</dt><dd>{status.reviews?.count == null ? <span className="text-stone">Not reported</span> : `${status.reviews.count} ${status.reviews.label}`}</dd>
+              <dt className="text-stone">Last failure</dt><dd title={status.failure?.reason} className={`line-clamp-3 break-words ${status.failure ? "text-[#a12d16]" : "text-stone"}`}>{status.failure ? status.failure.reason : status.connection.tone === "good" ? "None reported" : "Not known"}</dd>
+            </dl>
+          )}
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3 text-xs text-stone"><span>Open dashboard and records</span><ArrowUpRight className="shrink-0 text-accent transition group-hover:translate-x-0.5" size={18} aria-hidden /></div>
         </Link>;
       })}
     </section>
-    <p className="mt-6 text-xs text-stone">Supplier discoveries go to Pending Review. Approval stays with your team.</p>
+    <p className="mt-6 text-xs text-stone">Agents only propose. A person approves every change to business data.</p>
   </>;
 }

@@ -4,13 +4,15 @@ from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, 
 from pydantic import BaseModel, Field
 from .storage import connection, migrate, now, decoded, save_lead
 from .workflow import execute, live_enabled
+from .providers import searxng_endpoint
 from .candidates import from_evidence
 from .management import Settings
 from agents.supplier_discovery.providers import configuration as provider_configuration, usage_status as provider_usage
 
+from core.auth import session_user
 def admin(request:Request, cp_session:Optional[str]=Cookie(default=None)):
     if not cp_session: raise HTTPException(401,'Sign in required')
-    with connection() as c: u=c.execute('SELECT u.id,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at>? AND u.active=1',(cp_session,now())).fetchone()
+    with connection() as c: u=session_user(c,cp_session,('id','email','role'))
     if not u: raise HTTPException(401,'Session expired')
     if request.method!='GET' and u['role']!='admin': raise HTTPException(403,'Admin access required')
     return dict(u)
@@ -36,19 +38,23 @@ def summary():
     from .control import blockers
     scope={**Settings().model_dump(),**decoded(sched)['filters']}
     reasons=blockers(scope)
+    searxng=scope.get('provider')=='searxng'
+    configured=bool(searxng_endpoint()) if searxng else config['search_configured']
     with connection() as c:
         new=c.execute("SELECT count(*) FROM buyer_discovery_leads WHERE julianday(discovered_at)>=julianday('now','-7 days')").fetchone()[0]
         success=c.execute("SELECT finished_at FROM buyer_discovery_jobs WHERE status LIKE 'Completed%' ORDER BY id DESC LIMIT 1").fetchone()
         active=c.execute("SELECT * FROM buyer_discovery_jobs WHERE status IN ('Queued','Running') LIMIT 1").fetchone()
     return {'total':total,'counts':counts,'new_leads':new,'last_successful_research':success[0] if success else None,'active_job':decoded(active) if active else None,'blockers':reasons,'live_enabled':live_enabled(),'jobs':job_count,'latest_job':decoded(last) if last else None,'schedule':decoded(sched),
-            'provider':{'search_provider':config['search_provider'],'configured':config['search_configured'],'automatic_ready':config['automatic_ready'],
+            'provider':{'search_provider':'searxng' if searxng else config['search_provider'],'configured':configured,'automatic_ready':configured and not reasons if searxng else config['automatic_ready'],
                         'source_policy':scope['source_policy'],'reason':'; '.join(reasons) if reasons else 'Research configured; explicit per-run confirmation required','usage':{'used':usage['used'],'limit':usage['limit'],'reserved':usage['reserved']}},
-            'status':'Running' if active else 'Provider unavailable' if not config['search_configured'] else 'Live execution disabled' if not live_enabled() else 'Configuration blocked' if reasons else 'Research configured'}
+            'status':'Running' if active else 'Provider unavailable' if not configured else 'Live execution disabled' if not live_enabled() else 'Configuration blocked' if reasons else 'Research configured'}
 @router.get('/leads')
-def leads(q:str=Query('',max_length=200),status:str='',page:int=Query(1,ge=1),sort:Literal['newest','company','status']='newest'):
+def leads(q:str=Query('',max_length=200),status:str='',country:str='',industry:str='',page:int=Query(1,ge=1),sort:Literal['newest','company','status']='newest'):
     with connection() as c:
         where=['1=1']; args=[]
         if q: where.append('(company LIKE ? OR industry LIKE ? OR city LIKE ?)'); args += ['%'+q+'%']*3
+        if country: where.append('country=? COLLATE NOCASE'); args.append(country)
+        if industry: where.append('industry LIKE ?'); args.append('%'+industry+'%')
         if status: where.append('status=?'); args.append(status)
         order={'newest':'id DESC','company':'company COLLATE NOCASE,id','status':'status,id DESC'}[sort]
         clause=' AND '.join(where); total=c.execute('SELECT count(*) FROM buyer_discovery_leads WHERE '+clause,args).fetchone()[0]; rows=c.execute('SELECT * FROM buyer_discovery_leads WHERE '+clause+' ORDER BY '+order+' LIMIT 20 OFFSET ?',args+[(page-1)*20]).fetchall()
@@ -91,9 +97,17 @@ def review(lead_id:int,p:Review,user=Depends(admin)):
         c.execute('BEGIN IMMEDIATE')
         r=c.execute('SELECT * FROM buyer_discovery_leads WHERE id=?',(lead_id,)).fetchone()
         if not r: raise HTTPException(404,'Lead not found')
+        if p.action=='approve':
+            from .geography import buyer_market
+            allowed, reason, _ = buyer_market(r['country'])
+            if not allowed: raise HTTPException(422,reason)
         if p.expected_updated_at and r['updated_at']!=p.expected_updated_at:raise HTTPException(409,'Lead changed; refresh before reviewing')
         if p.linked_buyer_id and p.action!='approve':raise HTTPException(422,'Linking requires an explicit approval decision')
         if p.action=='approve' and p.linked_buyer_id and not c.execute('SELECT 1 FROM buyers WHERE id=?',(p.linked_buyer_id,)).fetchone(): raise HTTPException(404,'Buyer record not found')
+        if p.action=='approve' and p.linked_buyer_id:
+            from .geography import buyer_row_block
+            blocked=buyer_row_block(c,p.linked_buyer_id)
+            if blocked: raise HTTPException(422,blocked)
         status={'approve':'Approved','reject':'Rejected','duplicate':'Duplicate','reopen':'Pending Review'}[p.action]; c.execute('UPDATE buyer_discovery_leads SET status=?,linked_buyer_id=COALESCE(?,linked_buyer_id),updated_at=? WHERE id=?',(status,p.linked_buyer_id,now(),lead_id)); c.execute('INSERT INTO buyer_discovery_activity(lead_id,actor,action,detail,at) VALUES(?,?,?,?,?)',(lead_id,user['email'],status,json.dumps({'note':p.note,'previous_status':r['status'],'linked_buyer_id':p.linked_buyer_id,'previous_linked_buyer_id':r['linked_buyer_id']}),now()))
     return {'id':lead_id,'status':status}
 

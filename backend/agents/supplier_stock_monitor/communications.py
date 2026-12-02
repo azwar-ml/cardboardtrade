@@ -105,7 +105,7 @@ def dispatch(message_id,actor,version,live_authorization=None):
         conn.execute('UPDATE stock_messages SET status=?,provider_id=?,source_id=?,outbox_file=?,sent_at=?,error=NULL WHERE id=?',
                      (result['status'],result['id'],f'<stock-{message_id}@cardboardpackage.com>',result['outbox_file'],now(),message_id))
         next_days=config.first_followup_days if message['followup_number']==0 else config.second_followup_days
-        next_at=business_after(request['last_sent_at'] or now(),next_days,config.skip_weekends)
+        next_at=business_after(now(),next_days,config.skip_weekends)  # based on the actual send time, not the previous send
         conn.execute("UPDATE stock_requests SET status='Awaiting Reply',last_sent_at=?,next_followup_at=?,followup_count=max(followup_count,?),version=version+1 WHERE id=?",(now(),next_at,message['followup_number'],request['id']))
         conn.execute('UPDATE stock_requests SET response_due_at=COALESCE(response_due_at,?) WHERE id=?',(business_after(now(),config.response_days,config.skip_weekends),request['id']))
         audit(conn,actor,'Mock outbox written' if result['status']=='Mock Sent' else 'Provider accepted',{'provider_id':result['id']},request['id'],message_id)

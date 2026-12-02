@@ -20,6 +20,19 @@ def clean_text(body,html=None):
     return '\n'.join(lines)[:50000]
 
 
+FOOTER_LINE=re.compile(r'^\s*(sent from my\b|get outlook for\b|this (e-?mail|message) (is|and any)\b.*(confidential|intended)|.*\b(click|tap)\b.*\bunsubscribe\b|.*\bunsubscribe\b.*\b(link|below|here|at any time)\b|to unsubscribe\b|you (are )?(receiving|received) this (e-?mail|message)\b|if you (no longer|do not|don.t) (wish|want) to receive\b)',re.I)
+
+
+def strip_footer(text):
+    """Remove the signature block and mailing-list style footer lines so they cannot trigger opt-out rules."""
+    lines=[]
+    for line in (text or '').splitlines():
+        if re.match(r'^\s*--\s*$',line):break
+        if FOOTER_LINE.match(line):continue
+        lines.append(line)
+    return '\n'.join(lines)
+
+
 def classify(text):
     if re.search(r'\b(previous|historical|last week|last month|old quote)\b',text,re.I):return 'Historical'
     if re.search(r'\b(out of stock|unavailable|no stock)\b',text,re.I):return 'Unavailable'

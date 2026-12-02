@@ -1,6 +1,4 @@
-@"
-
-# Environment and credentials
+# Private configuration and credentials
 .env
 .env.*
 !.env.example
@@ -9,49 +7,15 @@
 *.key
 *.p12
 *.pfx
+.claude/settings.local.json
 
-# Databases and local data
-*.db
-*.db-*
-*.sqlite
-*.sqlite3
-*.db-shm
-*.db-wal
-
-# Dependencies and build outputs
-.venv/
-venv/
-node_modules/
-.next/
-.next*/
-.qa*/
-__pycache__/
-.pytest_cache/
-
-# Private reports and generated artifacts
-deliverables/*
-!deliverables/deployment/
-deliverables/deployment/*
-!deliverables/deployment/*.md
-*.log
-AUTOMATIC_DISCOVERY_RESULTS.json
-DUCKDUCKGO_DISCOVERY_RESULTS.txt
-QA_TEST_RESULTS.json
-"@ | Add-Content .gitignore
-# Private configuration
-.env
-.env.*
-!.env.example
-!.env.sample
-*.pem
-*.key
-*.p12
-*.pfx
-
-# Business data and databases
+# Business data and databases (never commit trade.db or its backups)
 frontend/data/
 *.db
 *.db-*
+*.db-shm
+*.db-wal
+*.sqlite
 *.sqlite*
 *.xlsx
 *.xls
@@ -67,11 +31,21 @@ AUTOMATIC_DISCOVERY_RESULTS.json
 DUCKDUCKGO_DISCOVERY_RESULTS.txt
 QA_TEST_RESULTS.json
 
-# Dependencies and temporary builds
+# Dependencies, builds and temporary files
 .venv/
 venv/
 node_modules/
+.next/
 .next*/
 .qa*/
 __pycache__/
 .pytest_cache/
+.tmp/
+backend/storage/
+.DS_Store
+
+# graphify code graph: keep the report, rebuild the rest (docs/architecture/code-graph.md)
+graphify-out/cache/
+graphify-out/graph.json
+graphify-out/graph.html
+graphify-out/manifest.json

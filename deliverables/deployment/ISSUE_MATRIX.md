@@ -1,5 +1,17 @@
 ﻿# Issue matrix
 
+## Email/RFQ workspace closure
+
+| Component | Defect | Severity | Resolution | Verification |
+|---|---|---:|---|---|
+| Email Operations | The console exposed only a partial overview/draft experience rather than the required nine-section operations workspace | High | Added backend-connected Overview, Inbox, Compose, Drafts, Outbox, Sent, Quarantine, RFQ Processing, and Settings/Health sections | Authenticated desktop/mobile Chromium and API-to-SQL assertions |
+| Inbox | No unified persisted search, filter, pagination, read/classification state, safe detail or conversation/audit view | High | Added typed workspace message APIs and safe plain-text detail; provider HTML and secrets are not returned | Workspace tests plus browser search/filter and safe detail assertions |
+| RFQ email intake | Email correspondence was not bridged idempotently to Buyer RFQ; DOCX/TXT were unsupported | High | Added explicit trusted-inbound handoff, review-required persistence, source hashes/evidence, and bounded DOCX/TXT parsers | Extraction, handoff, quarantine and replay tests |
+| Draft operations | Draft copies were unavailable and pending approval records were absent from Outbox | Medium | Added transaction-safe, revision-checked duplication and approval-state Outbox filters | Draft lifecycle tests and browser tab acceptance |
+| Data preservation | The workspace migration lacked a purpose-built original-row comparison mode | Critical | Added WAL-backup comparison for the two expected tables and one index | 98/98 original table signatures unchanged before and after two restarts |
+
+## Prior issue history
+
 | Agent or component | Feature | Defect | Severity | Root cause | Files changed | Regression coverage | Browser verification | Status |
 |---|---|---|---|---|---|---|---|---|
 | Buyer Match Assistant | Shortlist retries | Replayed create wrote a second audit event for the same proposal | Medium | Audit insert ran regardless of deduplicated insert result | backend/agents/buyer_matching/api.py | Repeated save and checked audit unchanged | Dashboard read-only. Mutation exercised in isolated SQLite. | Fixed |

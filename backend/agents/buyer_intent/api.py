@@ -9,8 +9,9 @@ from .sources import load,eligible,buyer_access
 from .service import enqueue,run,describe,stale,reviewed
 from . import ai
 
+from core.auth import session_user
 def user(cp_session:Optional[str]=Cookie(None)):
-    with connection() as c:row=c.execute('SELECT u.id,u.name,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires_at>? AND u.active=1',(cp_session or '',now())).fetchone()
+    with connection() as c:row=session_user(c,cp_session,('id','name','role'))
     if not row:raise HTTPException(401,'Sign in required')
     if not can_perform(row['role'],BuyerAction.READ):raise HTTPException(403,'Buyer read permission required')
     return dict(row)

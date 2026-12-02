@@ -24,17 +24,22 @@ def source_blockers(raw, source, supplier):
     return errors
 
 
-def duplicates(conn, vendor, data, signature, row_id=None, job=None, target=None):
+def vendor_products(conn, vendor):
+    """Load a vendor's catalog products once, so many rows can be checked without re-reading the table."""
+    return [(item['id'], json.loads(item['data']), item['identity'])
+            for item in conn.execute('SELECT id,data,identity FROM catalog_products WHERE vendor_id=?', (vendor,))]
+
+
+def duplicates(conn, vendor, data, signature, row_id=None, job=None, target=None, products=None):
     matches, errors = [], []
-    for item in conn.execute('SELECT id,data,identity FROM catalog_products WHERE vendor_id=?', (vendor,)):
-        other = json.loads(item['data'])
-        if item['identity'] == signature:
-            matches.append({'type': 'Existing catalog offer', 'id': item['id'], 'name': other.get('name')})
-            if target != item['id']: errors.append('Existing offer: choose explicit reviewed update or reject duplicate')
+    for item_id, other, item_identity in (products if products is not None else vendor_products(conn, vendor)):
+        if item_identity == signature:
+            matches.append({'type': 'Existing catalog offer', 'id': item_id, 'name': other.get('name')})
+            if target != item_id: errors.append('Existing offer: choose explicit reviewed update or reject duplicate')
         elif data.get('vendor_sku') and other.get('vendor_sku') == data['vendor_sku']:
-            matches.append({'type': 'SKU variation: compare specifications', 'id': item['id']})
+            matches.append({'type': 'SKU variation: compare specifications', 'id': item_id})
         elif ratio(str(other.get('name', '')).lower(), str(data.get('name', '')).lower()) > 88:
-            matches.append({'type': 'Similar description: review specifications', 'id': item['id']})
+            matches.append({'type': 'Similar description: review specifications', 'id': item_id})
     if job:
         previous = conn.execute('SELECT id FROM catalog_rows WHERE job_id=? AND identity=? AND id<>? AND status<>\'Rejected\' ORDER BY ordinal LIMIT 1',
                                 (job, signature, row_id or -1)).fetchone()
@@ -106,6 +111,8 @@ def validate_node(state):
     job, rows = state['job'], state['rows']
     mapping = json.loads(job['mapping'])
     with connection() as conn:
+        # Read the vendor's existing products once, before taking the write lock, and reuse them for every row.
+        existing_products = vendor_products(conn, job['vendor_id'])
         conn.execute('BEGIN IMMEDIATE')
         active = conn.execute('SELECT status FROM catalog_jobs WHERE id=?', (job['id'],)).fetchone()
         if not active or active[0] != 'Processing': return {}
@@ -125,7 +132,7 @@ def validate_node(state):
             demo = 'demo' in job['name'].lower() or any('demo' in str(v).lower() for h,v in item['raw'].items() if key(h) in ('notes','price source'))
             if demo and not demo_allowed(): errors.append('DEMO input is permitted only in an explicitly enabled disposable QA database')
             signature = identity(data)
-            matches, conflicts = duplicates(conn, job['vendor_id'], data, signature, job=job['id'])
+            matches, conflicts = duplicates(conn, job['vendor_id'], data, signature, job=job['id'], products=existing_products)
             source = {**item['source'], 'document': job['name'], 'source_url': job['source_url'],
                       'observed_at': job['created_at'], 'label': 'Supplier claim; catalog approval is not independent verification',
                       'quality': 'Direct tabular source' if 'extraction' not in item['source'] else 'AI suggestion with exact quotations'}

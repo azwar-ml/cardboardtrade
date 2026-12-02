@@ -13,6 +13,12 @@ runtime = {'last_tick':None,'last_error':None,'active_jobs':0}
 
 def readiness(filters):
     if not live_enabled(): return 'Buyer live execution disabled'
+    from .geography import buyer_market
+    allowed, reason, _ = buyer_market(filters.get('country'))
+    if not allowed: return reason
+    if filters.get('provider') == 'searxng':
+        from .control import blockers
+        return next(iter(blockers(filters)), None)
     if not configuration()['search_configured']: return 'Search provider unavailable'
     if filters.get('source_policy','allowlist') == 'allowlist' and not filters.get('allowed_domains'):
         return 'Buyer allowed domains required'

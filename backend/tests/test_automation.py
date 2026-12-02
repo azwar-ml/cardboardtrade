@@ -23,6 +23,8 @@ def admin():
 
 
 def test_resume_48h_rotation_and_simulated_elapsed_time(database, monkeypatch):
+    for field in ('PRODUCT', 'CITY', 'KEYWORDS'):
+        monkeypatch.delenv('DISCOVERY_SCHEDULE_' + field, raising=False)
     requests = mock_duckduckgo(monkeypatch)
     client = admin()
     clock = [dt.datetime(2026, 11, 17, 10, tzinfo=dt.timezone.utc)]
@@ -195,7 +197,7 @@ def test_discovery_preview_and_recovery_are_read_only(database, monkeypatch):
     scope = {'mode': 'automatic', 'city': 'Karachi', 'product': 'cardboard'}
     assert TestClient(app).post('/api/v1/discovery/jobs/preview', json=scope).status_code == 401
     preview = client.post('/api/v1/discovery/jobs/preview', json=scope).json()
-    assert preview['scheduler_runtime'] == 'Recovery Mode'
+    assert preview['scheduler_runtime'].endswith('Recovery Mode')
     assert preview['estimated_queries'] == 1 and 'Karachi' in preview['query']
     assert client.post('/api/v1/discovery/jobs', json=scope).status_code == 403
     assert asyncio.run(workflow.scheduler_tick()) is None

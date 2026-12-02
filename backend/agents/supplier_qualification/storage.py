@@ -22,6 +22,7 @@ def migrate():
           review_note TEXT NOT NULL DEFAULT '', reviewed_by TEXT, reviewed_at TEXT);
         CREATE UNIQUE INDEX IF NOT EXISTS qualification_active ON qualification_jobs(COALESCE(lead_id,0),kind)
           WHERE status IN ('Queued','Running');
+        CREATE INDEX IF NOT EXISTS qualification_jobs_lead_status ON qualification_jobs(lead_id,status);
         CREATE TABLE IF NOT EXISTS qualification_evidence (
           id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES qualification_jobs(id), payload TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS qualification_prices (

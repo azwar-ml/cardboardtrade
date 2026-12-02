@@ -7,6 +7,8 @@ type Enquiry = { id: string; receivedAt: string; subject: string; company: strin
 /** Called inside the original enquiry transaction: both records commit, or neither does. */
 export function linkSellerSubmission(d: Database.Database, record: Enquiry) {
   if (record.subject !== "Selling request") return;
+  // Preserve the enquiry, but only Pakistani businesses enter supplier discovery.
+  if (!["pakistan", "pk"].includes(record.country.trim().toLowerCase())) return;
   if (d.prepare("SELECT 1 FROM discovery_sources WHERE enquiry_id=?").get(record.id)) return;
   const matches: { kind: string; id: number; name: string; reasons: string[] }[] = [];
   for (const [table, field, kind] of [["discovery_leads", "company", "lead"], ["vendors", "name", "vendor"]]) {

@@ -1,6 +1,8 @@
 "use client";
 
 import SupplierPublicEvidence from "./SupplierPublicEvidence";
+import { apiJson, postInit } from "@/lib/trade/client-api";
+import AgentConnectionBadge from "./AgentConnectionBadge";
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -8,9 +10,8 @@ import {
   ExternalLink,
   FileSearch,
   RefreshCw,
-  ShieldCheck,
 } from "lucide-react";
-import { PageHead, Panel, Pill, Stat } from "./ui";
+import { PageHead, Panel, Pill, Stat, LoadingSkeleton } from "./ui";
 
 type Finding = {
   category: string;
@@ -161,24 +162,7 @@ const labels: Record<string, string> = {
 };
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`/api/console/qualification/${path}`, {
-    cache: "no-store",
-    ...(body === undefined
-      ? {}
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }),
-  });
-  const data = await response.json();
-  if (!response.ok)
-    throw new Error(
-      typeof data.detail === "string"
-        ? data.detail
-        : "Check the required fields and source evidence.",
-    );
-  return data;
+  return apiJson<T>(`/api/console/qualification/${path}`, body === undefined ? {} : postInit(body), 60000);
 }
 
 function SourceLink({ url }: { url: string }) {
@@ -314,10 +298,7 @@ export default function SupplierQualification() {
         title="Supplier Verification & Market Prices"
         sub="Evidence-based evaluation with final Admin review."
       >
-        <Pill tone="good">
-          <ShieldCheck size={13} className="mr-1" />
-          Live
-        </Pill>
+        <AgentConnectionBadge endpoint="/api/console/qualification/summary" />
         <button className={buttonClass} onClick={() => void refresh()}>
           <RefreshCw size={14} />
           Refresh
@@ -341,9 +322,7 @@ export default function SupplierQualification() {
         </p>
       )}
       {!summary && !error && (
-        <p role="status" className="py-8 text-stone">
-          Loading supplier evaluations…
-        </p>
+        <LoadingSkeleton label="Loading supplier evaluations…" />
       )}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Pending review" value={summary?.pending ?? "—"} />

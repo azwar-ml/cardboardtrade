@@ -1,19 +1,36 @@
 import "server-only";
 import { db, getSetting } from "./db";
 import { CBM_PER_40HC, DEFAULT_INLAND_USD_PER_CBM, PLY_THICKNESS_MM } from "./catalog";
+import { applyProfit, bandedMargin, fxState, outsideBand, policyNote, profitPolicyState, type FxState, type ProfitMethod, type ProfitPolicyState } from "./pricing-math";
 
-export type PricingSettings = { fxPkrPerUsd: number; marginPct: number; fobUsdPerCbm: number; minMarginUsdPerPc: number };
+export { CFR_ESTIMATE_LABEL, CFR_ESTIMATE_NOTE, FX_WARNING, VOLUME_ASSUMPTION_NOTE } from "./pricing-math";
+
+export type PricingSettings = {
+  fxPkrPerUsd: number; marginPct: number; fobUsdPerCbm: number; minMarginUsdPerPc: number;
+  /** Method used for the offer price: always gross margin since D-009. */
+  profitMethod: ProfitMethod;
+  policy: ProfitPolicyState;
+  policyNote: string;
+  fx: FxState;
+  /** True when a band is set and margin_pct is outside it. */
+  marginOutsideBand: boolean;
+};
 
 export function pricingSettings(): PricingSettings {
-  const fx = Number(getSetting("fx_pkr_per_usd", "280"));
+  const fx = fxState(getSetting("fx_pkr_per_usd", ""));
   const margin = Number(getSetting("margin_pct", "12"));
   const fob = Number(getSetting("fob_usd_per_cbm", "9"));
   const minimum = Number(getSetting("min_margin_usd_per_pc", "0.005"));
+  const policy = profitPolicyState({ method: getSetting("profit_method", ""), bandMin: getSetting("profit_band_min", ""), bandMax: getSetting("profit_band_max", "") });
+  // D-009: the saved margin is held inside 7-12%. marginOutsideBand still shows when the saved value was outside.
+  const marginPct = bandedMargin(margin);
   return {
-    fxPkrPerUsd: Number.isFinite(fx) && fx > 0 ? fx : 280,
-    marginPct: Number.isFinite(margin) && margin >= 0 ? margin : 12,
+    fxPkrPerUsd: fx.value,
+    marginPct,
     fobUsdPerCbm: Number.isFinite(fob) && fob >= 0 ? fob : 9,
     minMarginUsdPerPc: Number.isFinite(minimum) && minimum >= 0 ? minimum : 0.005,
+    profitMethod: policy.methodInUse, policy, policyNote: policyNote(policy), fx,
+    marginOutsideBand: outsideBand(Number.isFinite(margin) ? margin : marginPct, policy),
   };
 }
 
@@ -40,6 +57,10 @@ export function volumeOf(x: { line: string; ply: string | null; length_mm: numbe
   }
   const { area, flat } = flatArea(x);
   const thick = (PLY_THICKNESS_MM[x.ply ?? "3"] ?? 3.6) / 1000;
+  // OQ-051 / D-10 (owner decision pending): for a folded RSC, `flat` is HALF the blank area (see flatArea),
+  // so a folded carton is counted as one layer of board. A folded carton really has two layers, so this may
+  // understate CBM (and freight per piece, and container fit) by up to 2x. The formula is intentionally NOT
+  // changed until the owner confirms the folding assumption. Price lists show a "Volume assumption pending" footnote.
   const per1000 = flat * thick * 1000 * 1.18;                       // packing factor for straps and pallets
   const gsmTotal = x.gsm ?? (x.ply === "7" ? 1000 : x.ply === "5" ? 700 : x.ply === "3" ? 430 : 300);
   const kg = x.unit_g ? x.unit_g : area * gsmTotal;                   // g per pc ≈ kg per 1000
@@ -67,7 +88,7 @@ export function quote(item: { price_pkr: number; price?: number; currency?: stri
   const l = lane(portCode);
   const freight = l ? cbmPc * (l.rate_40hc_usd / CBM_PER_40HC) : null;
   const cfrUsd = freight != null ? fobUsd + freight : null;
-  const withMargin = (c: number) => Math.max(c * (1 + s.marginPct / 100), c + s.minMarginUsdPerPc);
+  const withMargin = (c: number) => applyProfit(c, s.marginPct, s.profitMethod, s.minMarginUsdPerPc);
   return { exwUsd, fobUsd, cfrUsd, offerFob: withMargin(fobUsd), offerCfr: cfrUsd != null ? withMargin(cfrUsd) : null, freightUsdPerPc: freight, port: l ? `${l.port}, ${l.country}` : null, transit: l?.transit_days ?? null };
 }
 

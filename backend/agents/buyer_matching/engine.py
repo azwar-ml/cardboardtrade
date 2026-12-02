@@ -1,10 +1,18 @@
 """Hard constraints precede ranking. Fuzzy terminology never changes eligibility."""
 import datetime as dt,re
 from decimal import Decimal,ROUND_FLOOR
-from .normalization import number,quantity,material,terminology
+from .normalization import number,quantity,material,material_match,material_key,terminology
 from .models import Plan,Allocation
+from agents.buyer_discovery.geography import buyer_market
 
 COMPATIBLE={'Exact Compatible','Within Explicit Tolerance','Partial Quantity'}
+
+def destination_parts(text):
+    """Candidate country strings from a free-text delivery place, most specific country hint first."""
+    raw=str(text or '').strip();parts=[p.strip() for p in raw.split(',') if p.strip()]
+    words=raw.replace(',',' ').split()
+    out=list(reversed(parts))+[raw]+[' '.join(words[-2:]),words[-1] if words else '']
+    return list(dict.fromkeys(p for p in out if p))
 def evaluate(req,offer,config,at=None):
     at=at or dt.datetime.now(dt.timezone.utc);failed=list(offer['blocked']);unknown=list(offer['uncertain']);checks=[];tolerated=False
     def compare(field,wanted,actual,tolerance=Decimal(0)):
@@ -35,7 +43,13 @@ def evaluate(req,offer,config,at=None):
         except ValueError:failed.append('Invalid offer validity')
     else:unknown.append('Offer validity is missing')
     if not req.get('material'):unknown.append('Buyer material is unspecified')
-    compare('material',req.get('material'),material(offer.get('material')))
+    if req.get('material'):
+        if not offer.get('material'):unknown.append('material is missing from inventory')
+        else:
+            verdict=material_match(req['material'],offer['material'])
+            if verdict=='conflict':failed.append('material hard constraint failed (material families conflict)')
+            elif verdict=='compatible':checks.append('material meets requirement')
+            else:unknown.append('Material family cannot be confirmed from the stated board build')
     compare('grade',req.get('grade'),str(offer['grade']).strip().casefold() if offer.get('grade') else None)
     gt=number(req.get('gsm_tolerance') or 0);dtol=number(req.get('dimension_tolerance_mm') or 0)
     if gt>config.max_gsm_tolerance or dtol>config.max_dimension_tolerance_mm:failed.append('Requested tolerance exceeds approved matching policy')
@@ -60,8 +74,19 @@ def evaluate(req,offer,config,at=None):
         required=dt.date.fromisoformat(req['delivery_date'])
         if required<at.date():failed.append('Buyer delivery deadline has expired')
         elif lead is not None and (at+dt.timedelta(days=float(number(lead)))).date()>required:failed.append('Supplier lead time misses required delivery date')
-        # Existing lead_days is dispatch lead time, not a transit promise.
-        elif not req.get('delivery_location') or not offer.get('location') or req['delivery_location'].strip().casefold()!=str(offer['location']).strip().casefold():unknown.append('Delivery transit and location feasibility require confirmation')
+    # Door-to-door export: we deliver to the buyer's door, so the buyer's place need not equal the supplier lot's place.
+    destination_ok=False
+    if req.get('delivery_location'):
+        allowed,reason,iso=None,'',None
+        for part in destination_parts(req['delivery_location']):
+            a,r,i=buyer_market(part)
+            if i:allowed,reason,iso=a,r,i;break
+        if iso is None:unknown.append('Delivery country could not be recognised; confirm the buyer delivery country')
+        elif not allowed:failed.append('Delivery location rule: '+reason.replace('Buyer country','Delivery country',1))
+        else:destination_ok=True
+    if req.get('delivery_date') and destination_ok and not any(('deadline' in f or 'lead time' in f) for f in failed):
+        checks.append('Delivery country is an approved target market')
+        checks.append('Door-to-door freight, customs and delivery cost and transit time are confirmed at quotation')
     if not req.get('delivery_date'):unknown.append('Required delivery date is unspecified')
     if not req.get('delivery_location'):unknown.append('Buyer delivery location is unspecified')
     comparable=False;unit_price=None
@@ -108,7 +133,7 @@ def allocate(req,candidates):
     if len(candidates)>1:
         if any(c['unit_price'] is None or not c['offer'].get('currency') for c in candidates):raise ValueError('Multi-offer sourcing requires verified comparable price bases')
         if len({(c['offer']['currency'],c['unit']) for c in candidates})!=1:raise ValueError('Multi-offer currencies or price units differ')
-        if len({(material(c['offer']['material']),str(c['offer'].get('grade') or '').casefold(),str(c['offer'].get('gsm')),tuple(c['offer'].get('dimensions_mm') or [])) for c in candidates})!=1:raise ValueError('Multi-offer sourcing cannot mix differing grades or specifications')
+        if len({(material_key(c['offer']['material']),str(c['offer'].get('grade') or '').casefold(),str(c['offer'].get('gsm')),tuple(c['offer'].get('dimensions_mm') or [])) for c in candidates})!=1:raise ValueError('Multi-offer sourcing cannot mix differing grades or specifications')
     remaining=number(req['quantity']);allocation=[]
     for i,c in enumerate(candidates):
         if remaining<=0:break

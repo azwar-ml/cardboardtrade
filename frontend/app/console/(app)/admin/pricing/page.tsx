@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
@@ -6,6 +7,9 @@ import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { CBM_PER_40HC } from "@/lib/trade/catalog";
 import { inlandRate, pcsPer40, pricingSettings, quote, usd } from "@/lib/trade/pricing";
 import { PageHead, Panel, Td, Th } from "@/components/console/ui";
+import PricingNotes from "@/components/console/PricingNotes";
+import ProfitPolicyForm from "@/components/console/ProfitPolicyForm";
+import { CFR_ESTIMATE_LABEL } from "@/lib/trade/pricing";
 
 export const metadata = { title: "Pricing & Freight" };
 
@@ -46,18 +50,25 @@ export default async function Pricing({searchParams}: {searchParams: Promise<{sa
   return (
     <>
       {saveError && <p role="alert">{saveError}</p>}{saved && <p role="status">Pricing and freight settings saved.</p>}
-      <PageHead title="Pricing & Freight" sub="How every buyer price is built. Rates are defaults to confirm with your forwarder." />
-      <div className="grid gap-6 xl:grid-cols-[1fr_1.2fr]">
-        <div className="space-y-6">
+      <PageHead title="Pricing & Freight" sub="Review legacy pricing defaults and freight lanes." />
+      <PricingNotes cfr volume settingsLink={false} />
+      <Link href="/console/admin/agents/buyer-discovery?tab=Export%20Quotations" className="btn btn-line mb-4">
+        Manage shipment-specific export quotations
+      </Link>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_1.2fr]">
+        <div className="min-w-0 space-y-6">
           <Panel className="p-5">
             <p className="font-medium">Price build-up per piece</p>
             <ol className="mt-3 space-y-1.5 text-sm text-stone">
               <li><span className="text-ink">EXW</span> = vendor price (PKR) ÷ FX</li>
               <li><span className="text-ink">FOB Karachi</span> = EXW + CBM/pc × (inland from city + port charges)</li>
-              <li><span className="text-ink">CFR port</span> = FOB + CBM/pc × (40HC ocean rate ÷ {CBM_PER_40HC} CBM)</li>
-              <li><span className="text-ink">Offer</span> = cost × (1 + margin), never less than cost + minimum margin</li>
+              <li><span className="text-ink">CFR port</span> = FOB + CBM/pc × (40HC ocean rate ÷ {CBM_PER_40HC} CBM) <span className="text-[#8a3a1b]">(estimate: the freight rates below are not confirmed)</span></li>
+              <li><span className="text-ink">Offer</span> = {s.profitMethod === "gross_margin" ? "cost ÷ (1 − margin)" : "cost × (1 + margin)"}, never less than cost + minimum margin</li>
             </ol>
             <p className="mt-3 text-[12px] text-stone">CBM per piece comes from the vendor&apos;s bundle size and count, or is estimated from the knocked-down carton (blank area × ply thickness × 1.18 packing).</p>
+          </Panel>
+          <Panel className="p-5">
+            <ProfitPolicyForm marginPct={s.marginPct} settingsConflict={!!s.policy.settingsConflict} />
           </Panel>
           <Panel className="p-5">
             <form action={saveSettings.bind(null,recordVersion(pricingRows))} className="space-y-3">
@@ -73,7 +84,7 @@ export default async function Pricing({searchParams}: {searchParams: Promise<{sa
               <p className="font-medium">Worked example</p>
               <p className="mt-1 text-sm text-stone">{ex.ref} · {ex.description} · {ex.vendor} ({ex.location}) → Jebel Ali</p>
               <dl className="mt-3 space-y-1.5 text-sm tabular-nums">
-                {[["Vendor price", `Rs ${ex.price_pkr.toFixed(1)}`], ["EXW", usd(exQ.exwUsd)], ["CBM per piece", (ex.cbm_per_1000 / 1000).toFixed(4)], [`Inland ${ex.location}→Karachi + port`, usd(exQ.fobUsd - exQ.exwUsd)], ["FOB Karachi", usd(exQ.fobUsd)], ["Ocean freight share", usd(exQ.freightUsdPerPc)], ["CFR Jebel Ali (cost)", usd(exQ.cfrUsd)], [`Offer +${s.marginPct}%`, usd(exQ.offerCfr)], ["Pieces per 40HC", pcsPer40(ex.cbm_per_1000).toLocaleString("en-US")]].map(([k, v]) => (
+                {[["Vendor price", `Rs ${ex.price_pkr.toFixed(1)}`], ["EXW", usd(exQ.exwUsd)], ["CBM per piece", (ex.cbm_per_1000 / 1000).toFixed(4)], [`Inland ${ex.location}→Karachi + port`, usd(exQ.fobUsd - exQ.exwUsd)], ["FOB Karachi", usd(exQ.fobUsd)], ["Ocean freight share", usd(exQ.freightUsdPerPc)], [`${CFR_ESTIMATE_LABEL.replace("CFR", "CFR Jebel Ali")} cost`, usd(exQ.cfrUsd)], [`Offer ${s.profitMethod === "gross_margin" ? "gross margin" : "markup"} ${s.marginPct}%`, usd(exQ.offerCfr)], ["Pieces per 40HC", pcsPer40(ex.cbm_per_1000).toLocaleString("en-US")]].map(([k, v]) => (
                   <div key={String(k)} className="flex justify-between border-b border-line/60 pb-1.5"><dt className="text-stone">{k}</dt><dd className="font-medium">{v}</dd></div>
                 ))}
               </dl>
@@ -81,7 +92,7 @@ export default async function Pricing({searchParams}: {searchParams: Promise<{sa
             </Panel>
           )}
         </div>
-        <form action={saveLanes.bind(null,recordVersion([freightRows,originRows]),lanes.map(row => row.code),origins.map(row => row.city))} className="space-y-6">
+        <form action={saveLanes.bind(null,recordVersion([freightRows,originRows]),lanes.map(row => row.code),origins.map(row => row.city))} className="min-w-0 space-y-6">
           <Panel className="overflow-x-auto">
             <p className="border-b border-line px-4 py-3 font-medium">Ocean freight from Karachi (40ft HC)</p>
             <table className="w-full"><thead><tr><Th>On</Th><Th>Port</Th><Th>Region</Th><Th className="text-right">USD / 40HC</Th><Th className="text-right">USD / CBM</Th><Th className="text-right">Transit days</Th></tr></thead>

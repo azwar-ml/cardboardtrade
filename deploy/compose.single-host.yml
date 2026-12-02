@@ -1,0 +1,85 @@
+# Stage 1 layout: ONE machine, several processes, each with its own role.
+# All containers share one data volume, because the system still uses one SQLite file.
+# Do NOT put this volume on network storage (NFS/SMB) and do NOT spread these
+# containers across machines: SQLite is not safe for that. Multi-machine needs PostgreSQL
+# (docs/architecture/MICROSERVICES_READINESS.md, Stage 2).
+#
+# Before the first start, the data volume must already hold trade.db (a copy of the
+# real database or a backup). The backend never creates or re-seeds it.
+# Not yet tested with Docker (2026-11-29).
+
+x-backend: &backend
+  build: ../backend
+  env_file: ../backend/.env            # secrets: GEMINI_API_KEY, SERPAPI_API_KEY, ... (never commit)
+  environment: &backend-env
+    TRADE_DATA_DIR: /data
+    TRADE_DEPLOYMENT_ID: ${TRADE_DEPLOYMENT_ID:?set one shared id for this deployment}
+    STOCK_EMAIL_MODE: mock
+    CARDBOARD_CORS_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:3000}
+  volumes:
+    - trade-data:/data
+  restart: unless-stopped
+
+services:
+  # One-shot: runs all migrations, then exits. Everything else waits for it.
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "core.migrate"]
+    restart: "no"
+
+  # Console API: all routers, no background workers, no startup recovery, no migrations.
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      CARDBOARD_SERVICES: all
+      CARDBOARD_WORKERS: none
+      CARDBOARD_RUN_MIGRATIONS: "0"
+      CARDBOARD_RUN_RECOVERY: "0"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Research workers: talk to the internet (search, crawl, buyer signals).
+  research-worker:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      CARDBOARD_SERVICES: none
+      CARDBOARD_WORKERS: discovery,buyer_discovery,buyer_intent
+      CARDBOARD_RUN_MIGRATIONS: "0"
+      CARDBOARD_RUN_RECOVERY: "1"   # only recovers jobs of the workers enabled here
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Trade workers: qualification (AI), catalog parsing, stock monitor, matching.
+  trade-worker:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      CARDBOARD_SERVICES: none
+      CARDBOARD_WORKERS: qualification,catalog,stock,buyer_matching
+      CARDBOARD_RUN_MIGRATIONS: "0"
+      CARDBOARD_RUN_RECOVERY: "1"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Website + console. Still opens trade.db directly (OQ-027), so it shares the volume.
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    env_file: ../frontend/.env.local
+    environment:
+      TRADE_DATA_DIR: /data
+      TRADE_DEPLOYMENT_ID: ${TRADE_DEPLOYMENT_ID}
+      BACKEND_URL: http://api:8000
+    volumes:
+      - trade-data:/data
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+volumes:
+  trade-data:

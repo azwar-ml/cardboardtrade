@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { PageHead, Panel, Pill } from "./ui";
+import { PageHead, Panel } from "./ui";
+import AgentConnectionBadge from "./AgentConnectionBadge";
 
 type Agent = "pricing" | "compliance";
 type Summary = {status: string; evaluations: number; inventory: {code: string} | null; policy: {id: number; payload: Record<string, string> & {protected_actions?: Record<string, string>}} | null};
@@ -133,7 +134,7 @@ export default function OperationsDashboard({ agent }: { agent: Agent }) {
   const rows = dataset?.items ?? [];
   return <>
     <PageHead title={pricing ? "Pricing & Margin Guard" : "Policy & Data Guard"} sub={pricing ? "Evaluate draft quote economics against verified supplier offers." : "Review catalog provenance and inbound quarantine findings."}>
-      <Pill tone={error && !summary ? "bad" : "info"}>{summary?.status ?? (error ? "Failed" : "Loading")}</Pill>
+      <AgentConnectionBadge endpoint={`/api/console/operations/${agent}/summary`} />
     </PageHead>
     <div role="tablist" aria-label="Operations sections" className="mb-5 flex flex-wrap gap-2">
       {sections[agent].map(section => <button type="button" role="tab" key={section} aria-selected={tab === section} className={tab === section ? "btn btn-ink" : "btn btn-line"} onClick={() => {setTab(section); setPage(1); setFilter(""); setDataset(undefined);}}>{section}</button>)}
@@ -142,7 +143,7 @@ export default function OperationsDashboard({ agent }: { agent: Agent }) {
     {notice && <p role="status" className="mb-4 text-sm">{notice}</p>}
     <section role="tabpanel" aria-label={tab}>
     <Panel className="space-y-4 p-5">
-      {tab === "Overview" && summary && <><p>{summary.evaluations} evaluations recorded</p>{!settings && <p>Save an Admin policy in Settings to begin.</p>}{summary.inventory?.code === "NO_VERIFIED_INVENTORY" && <p>Verified supplier inventory is required for quote evaluation.</p>}</>}
+      {tab === "Overview" && summary && <><p>Operational state: {summary.status}</p><p>{summary.evaluations} evaluations recorded</p>{!settings && <p>Save an Admin policy in Settings to begin.</p>}{summary.inventory?.code === "NO_VERIFIED_INVENTORY" && <p>Verified supplier inventory is required for quote evaluation.</p>}</>}
       {(tab === "Settings" || tab === "Policy Rules") && summary && <form className="grid max-w-xl gap-3" onSubmit={configure} key={summary.policy?.id}>
         {summary.policy && <p>Current policy version #{summary.policy.id}</p>}
         {pricing ? <>

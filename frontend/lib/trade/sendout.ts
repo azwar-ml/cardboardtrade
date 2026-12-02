@@ -61,13 +61,17 @@ export async function sendAll(sendoutId: number, userId: number) {
   const s = getSendout(sendoutId)!;
   const pendingRetries = (d.prepare("SELECT count(*) n FROM sendout_messages WHERE sendout_id = ? AND status = 'failed'").get(sendoutId) as { n: number }).n;
   if (s.status === "sent" && pendingRetries === 0) return { sent: 0, failed: 0 };
-  d.prepare("UPDATE sendout_messages SET status = 'queued', error = NULL WHERE sendout_id = ? AND status = 'failed'").run(sendoutId);
+  d.prepare("UPDATE sendout_messages SET status = 'queued', error = NULL, sent_at = NULL WHERE sendout_id = ? AND status = 'failed'").run(sendoutId);
   const o = optionsOf(s.options);
   const sender = d.prepare("SELECT name FROM users WHERE id = ?").get(s.sender_id ?? userId) as { name: string };
   const byBuyer = new Map(sendoutMatches(s).map((m) => [m.buyer.id, m]));
   let sent = 0, failed = 0;
   for (const msg of messages(sendoutId)) {
     if (msg.status !== "queued") continue;
+    // Claim the message so a double submit cannot deliver it twice. The status check only allows 'queued', so the claim
+    // is a timestamp in sent_at (a claim older than 10 minutes counts as abandoned after a crash). Final statuses are unchanged.
+    const claim = d.prepare("UPDATE sendout_messages SET sent_at = datetime('now') WHERE id = ? AND status = 'queued' AND (sent_at IS NULL OR sent_at < datetime('now','-10 minutes'))").run(msg.id);
+    if (claim.changes !== 1) continue;
     try {
       const m = byBuyer.get(msg.buyer_id);
       if (!m) throw new Error("Buyer no longer matches these listings.");
@@ -81,7 +85,7 @@ export async function sendAll(sendoutId: number, userId: number) {
       d.prepare("UPDATE sendout_messages SET status = ?, attachment = ?, eml_path = ?, sent_at = datetime('now'), error = NULL WHERE id = ?").run(r.status, att?.path ?? null, r.eml, msg.id);
       sent++;
     } catch (e) {
-      d.prepare("UPDATE sendout_messages SET status = 'failed', error = ? WHERE id = ?").run((e as Error).message, msg.id);
+      d.prepare("UPDATE sendout_messages SET status = 'failed', error = ?, sent_at = NULL WHERE id = ?").run((e as Error).message, msg.id);
       failed++;
     }
   }

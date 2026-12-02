@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Menu, X } from "lucide-react";
+import Link from "next/link";
 import Logo from "./Logo";
 import { nav } from "@/lib/content";
 
@@ -35,6 +36,8 @@ export default function Header() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
+          <Link href="/supplier/login" className={`hidden text-[14px] transition-colors lg:inline-block ${solid ? "text-stone hover:text-ink" : "text-white/70 hover:text-white"}`}>Supplier sign in</Link>
+          <a href="/become-a-supplier" className={`btn hidden !h-10 lg:inline-flex ${solid ? "btn-ink" : "btn-light"}`}>Become a Supplier</a>
           <a href="#contact" className={`btn hidden !h-10 sm:inline-flex ${solid ? "btn-ink" : "btn-light"}`}>Contact us</a>
           <button
             type="button"
@@ -52,7 +55,7 @@ export default function Header() {
         {open && (
           <motion.nav id="mobile-nav" aria-label="Mobile" initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden border-t border-line bg-bone md:hidden">
             <div className="wrap flex flex-col py-2">
-              {[...nav, { href: "#contact", label: "Contact us" }].map((n) => (
+              {[...nav, { href: "/become-a-supplier", label: "Become a Supplier" }, { href: "/supplier/login", label: "Supplier sign in" }, { href: "#contact", label: "Contact us" }].map((n) => (
                 <a key={n.href} href={n.href} onClick={() => setOpen(false)} className="border-b border-line py-4 text-lg text-ink last:border-0">{n.label}</a>
               ))}
             </div>

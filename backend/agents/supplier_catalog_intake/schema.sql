@@ -40,3 +40,4 @@ CREATE TABLE IF NOT EXISTS catalog_ai_usage (
 );
 CREATE INDEX IF NOT EXISTS catalog_review ON catalog_rows(status,job_id);
 CREATE INDEX IF NOT EXISTS catalog_products_vendor ON catalog_products(vendor_id);
+CREATE INDEX IF NOT EXISTS catalog_jobs_status ON catalog_jobs(status);

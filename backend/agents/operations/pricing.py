@@ -18,6 +18,24 @@ class PricingPolicy(StrictModel):
     reason: str = Field(min_length=8, max_length=500)
 
 
+def band_findings(margin, policy):
+    """Owner band (D-009): gross margin must be 7-12% after door-to-door costs. Outside the band always blocks. Inside
+    it, the Operations minimum can still raise the floor, with its configured outcome."""
+    from core.profit_policy import DEFAULT_BAND, effective_minimum
+    low, high = DEFAULT_BAND
+    if margin < low:
+        return [('BELOW_OWNER_MARGIN_BAND', 'Block')]
+    if margin > high:
+        return [('ABOVE_OWNER_MARGIN_BAND', 'Block')]
+    if policy:
+        minimum, warning = effective_minimum(policy.minimum_margin)
+        if warning:
+            return [('PRICING_POLICY_OUTSIDE_OWNER_BAND', 'Needs Review')]
+        if margin < minimum:
+            return [('BELOW_MINIMUM_MARGIN', policy.low_margin)]
+    return []
+
+
 class Charge(StrictModel):
     amount: Decimal = Field(ge=0, max_digits=18, decimal_places=6)
     evidence: str = Field(min_length=3, max_length=500)
@@ -101,8 +119,8 @@ def evaluate(quote, offer, policy, at, *, apply_margin=True):
                     'gross_margin_pct': str(margin),
                     'markup_pct': str(profit / landed * 100) if landed else None,
                 }
-                if policy and apply_margin and margin < policy.minimum_margin:
-                    findings.append(('BELOW_MINIMUM_MARGIN', policy.low_margin))
+                if apply_margin:
+                    findings.extend(band_findings(margin, policy))
         except (ValueError, ArithmeticError):
             findings.append(('INVALID_STOCK_QUANTITY_OR_PRICE_BASIS', 'Block'))
 
@@ -128,8 +146,7 @@ def consolidate(lines, policy):
         calculation = {**{key: str(value) for key, value in totals.items()},
                        'gross_profit': str(profit), 'gross_margin_pct': str(margin),
                        'markup_pct': str(profit / totals['landed_cost'] * 100) if totals['landed_cost'] else None}
-        if margin < policy.minimum_margin:
-            findings.append({'code': 'BELOW_MINIMUM_MARGIN', 'outcome': policy.low_margin})
+        findings.extend({'code': code, 'outcome': outcome} for code, outcome in band_findings(margin, policy))
     priority = {'Allow': 0, 'Warning': 1, 'Needs Review': 2, 'Block': 3}
     return {'decision': max((f['outcome'] for f in findings), default='Allow', key=priority.get),
             'findings': findings, 'calculation': calculation,

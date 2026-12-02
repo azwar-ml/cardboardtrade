@@ -6,7 +6,8 @@ import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
 import { queryInventory, type InvFilters } from "@/lib/trade/inventory";
 import { FAMILIES, FLUTES, LINES, ORIGIN_CITIES, PLIES } from "@/lib/trade/catalog";
-import { lanes, pcsPer40, pricingSettings, quote, usd } from "@/lib/trade/pricing";
+import { lanes, pcsPer40, pricingSettings, quote, usd, CFR_ESTIMATE_LABEL } from "@/lib/trade/pricing";
+import PricingNotes from "@/components/console/PricingNotes";
 import { PageHead, Panel, Pill, Td, Th, fmtDate, fmtInt, statusTone } from "@/components/console/ui";
 
 export const metadata = { title: "Inventory" };
@@ -35,6 +36,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
         <p className="mt-2 text-sm text-stone">This view includes generated stock quantities and model prices, labelled demo. These records do not confirm supplier availability. Replace them with a supplier-provided list before operational use.</p>
         <Link className="mt-2 inline-block text-sm text-accent underline" href="/console/uploads/new">Upload a supplier-provided list</Link>
       </Panel>}
+      {view === "pricing" && <PricingNotes cfr={!!f.port} volume />}
       <Panel className="mb-4 p-3">
         <form className="flex flex-wrap items-center gap-2">
           <input name="q" defaultValue={f.q} placeholder="Search ref, SKU, vendor, description…" className="field !min-h-[38px] !w-64 !py-1.5 text-sm" />
@@ -48,7 +50,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
           <select name="location" defaultValue={f.location ?? ""} className={sel}><option value="">Any location</option>{ORIGIN_CITIES.map((x) => <option key={x}>{x}</option>)}</select>
           <select name="status" defaultValue={f.status ?? "online"} className={sel}>{["online", "reserved", "sold", "offline"].map((x) => <option key={x}>{x}</option>)}</select>
           <input name="minQty" defaultValue={f.minQty} placeholder="Min qty" className="field !min-h-[38px] !w-24 !py-1.5 text-sm" />
-          <select name="port" defaultValue={f.port ?? ""} className={sel} title="Show CFR price to this port"><option value="">Price FOB Karachi</option>{ls.map((l) => <option key={l.code} value={l.code}>CFR {l.port}</option>)}</select>
+          <select name="port" defaultValue={f.port ?? ""} className={sel} title="Show CFR price to this port"><option value="">Price FOB Karachi</option>{ls.map((l) => <option key={l.code} value={l.code}>CFR {l.port} (estimate)</option>)}</select>
           <input type="hidden" name="view" value={view} />
           <button className="btn btn-ink !h-[38px] !px-4 text-sm">Apply</button>
           <Link href="/console/inventory" className="px-2 text-sm text-stone hover:text-ink">Reset</Link>
@@ -63,7 +65,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
         <table className="w-full">
           <thead><tr>
             <Th>Ref</Th><Th>Vendor</Th><Th>Product</Th><Th>Choice</Th><Th>Size L×W×H mm</Th><Th>Ply</Th><Th className="text-right">Qty</Th><Th>Location</Th>
-            {view === "pricing" ? (<><Th className="text-right">Vendor price</Th><Th className="text-right">EXW $</Th><Th className="text-right">FOB KHI $</Th><Th className="text-right">{f.port ? "CFR $" : "—"}</Th><Th className="text-right">Offer $ (+{s.marginPct}%)</Th><Th className="text-right">Pcs / 40HC</Th><Th>Source</Th></>)
+            {view === "pricing" ? (<><Th className="text-right">Vendor price</Th><Th className="text-right">EXW $</Th><Th className="text-right">FOB KHI $</Th><Th className="text-right">{f.port ? "CFR $ (estimate)" : "—"}</Th><Th className="text-right">Offer $ ({s.profitMethod === "gross_margin" ? "GM" : "+"}{s.marginPct}%){f.port && <span className="block text-[11px] font-normal text-stone">CFR offer = estimate</span>}</Th><Th className="text-right">Pcs / 40HC</Th><Th>Source</Th></>)
               : (<><Th>Style</Th><Th>Flute</Th><Th>Board</Th><Th>Print</Th><Th>Coating</Th><Th>Food</Th><Th className="text-right">MOQ</Th><Th>Lead</Th><Th>Defects</Th><Th>Status</Th><Th>Uploaded</Th></>)}
           </tr></thead>
           <tbody>
@@ -98,6 +100,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
             })}
           </tbody>
         </table>
+        {view === "pricing" && <p className="border-t border-line px-4 py-3 text-[12px] text-stone">{f.port ? `${CFR_ESTIMATE_LABEL}. ` : ""}Volume assumption pending (OQ-051).</p>}
         {!rows.length && <p className="p-10 text-center text-stone">No lots match these filters.</p>}
         {rows.length >= 500 && <p className="border-t border-line px-4 py-3 text-sm text-stone">Showing the first 500. Narrow the filters or export for the full list.</p>}
       </Panel>

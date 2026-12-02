@@ -6,6 +6,7 @@ import { pricingSettings, quote } from "@/lib/trade/pricing";
 import { createDraft } from "@/lib/trade/sendout";
 import { PageHead } from "@/components/console/ui";
 import Steps from "@/components/console/Steps";
+import PricingNotes from "@/components/console/PricingNotes";
 import ListingPicker, { type Listing } from "@/components/console/ListingPicker";
 
 export const metadata = { title: "Buyer Sendouts" };
@@ -43,6 +44,7 @@ export default async function Listings() {
     <>
       <PageHead title="Buyer Sendouts" sub="Pick one or more vendor listings. Vendor names stay internal: buyers only ever see Cardboard Package." />
       <Steps active={0} />
+      <PricingNotes settingsLink={false} />
       <ListingPicker listings={listings} action={start} />
     </>
   );

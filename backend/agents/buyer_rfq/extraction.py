@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -53,6 +54,35 @@ def _evidence(name: str, source: Dict[str, Any], quote: str) -> Evidence:
     return Evidence(source=name, quote=quote[:1000], location=location or None, method="deterministic-parser")
 
 
+_NUM = r"(\d+(?:\.\d+)?)"
+_DIMS = re.compile(r"^\s*" + _NUM + r"\s*[x×*]\s*" + _NUM + r"(?:\s*[x×*]\s*" + _NUM + r")?\s*(mm|cm|inches|inch|in)?\s*$", re.I)
+_DIM_HEADERS = ("dimension", "dims", "dim", "size", "lxwxh", "lwh")
+
+
+def _dimensions(lowered: Dict[str, str]) -> Dict[str, Any]:
+    """Read a size column (Size, Dimensions, Dims, LxWxH) such as '400x300x300 mm' into the dimensions dict.
+
+    Keys: raw (always, written as 'A x B x C unit' so matching can read it), plus length, width, height and unit
+    when the text is understood. Text we cannot read is kept as raw only.
+    """
+    for header, value in lowered.items():
+        key = re.sub(r"[^a-z]", "", header)
+        if not value or not key.startswith(_DIM_HEADERS):
+            continue
+        match = _DIMS.match(value.replace(",", "."))
+        hint = re.search(r"\b(mm|cm|inches|inch|in)\b", header)
+        unit = (match.group(4) if match else None) or (hint.group(1) if hint else None)
+        if not match or not unit:
+            return {"raw": value}
+        unit = unit.lower()
+        numbers = [float(n) for n in match.groups()[:3] if n is not None]
+        out: Dict[str, Any] = {"raw": " x ".join(match.group(i) for i in (1, 2, 3) if match.group(i)) + " " + unit}
+        out.update(zip(("length", "width", "height"), numbers))
+        out["unit"] = unit
+        return out
+    return {}
+
+
 def _row_to_item(row: Dict[str, Any], source: Dict[str, Any], name: str) -> RFQLineItem:
     raw = row.get("raw", row)
     lowered = {str(k).lower(): _text(v) for k, v in raw.items()}
@@ -73,7 +103,7 @@ def _row_to_item(row: Dict[str, Any], source: Dict[str, Any], name: str) -> RFQL
     evidence = [_evidence(name, source, json.dumps(raw, ensure_ascii=False))]
     return RFQLineItem(product_name=product or None, material=material or None, gsm=gsm,
                        quantity=quantity, unit=lowered.get("unit") or None,
-                       dimensions={"raw": lowered.get("dimensions")} if lowered.get("dimensions") else {},
+                       dimensions=_dimensions(lowered),
                        evidence=evidence)
 
 

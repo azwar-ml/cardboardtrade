@@ -45,3 +45,8 @@ CREATE TABLE IF NOT EXISTS discovery_provider_check (
  id INTEGER PRIMARY KEY CHECK(id=1), fingerprint TEXT NOT NULL, status TEXT NOT NULL,
  checked_at TEXT NOT NULL, error TEXT, result_count INTEGER NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS discovery_email ON discovery_leads(lower(trim(email)));
+CREATE INDEX IF NOT EXISTS discovery_sources_lead ON discovery_sources(lead_id);
+CREATE INDEX IF NOT EXISTS discovery_attempts_job ON discovery_attempts(job_id);
+CREATE INDEX IF NOT EXISTS discovery_activity_lead ON discovery_activity(lead_id);
+CREATE INDEX IF NOT EXISTS discovery_activity_job ON discovery_activity(job_id);

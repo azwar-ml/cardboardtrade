@@ -8,13 +8,19 @@ class CatalogBodyLimit:
 
     async def __call__(self, scope, receive, send):
         path = scope.get('path', '')
-        if scope['type'] != 'http' or not path.startswith('/api/v1/catalog/') or scope.get('method') == 'GET':
+        if scope['type'] != 'http' or scope.get('method') != 'POST':
+            return await self.app(scope, receive, send)
+        catalog = path.startswith('/api/v1/catalog/')
+        portal = path.startswith(('/api/v1/supplier-portal/', '/api/v1/supplier-onboarding/'))
+        if not catalog and not portal:
             return await self.app(scope, receive, send)
         cap = 256 * 1024
         if path == '/api/v1/catalog/imports':
             with connection() as conn:
                 row = conn.execute('SELECT max_file_mb FROM catalog_controls WHERE id=1').fetchone()
             cap = row[0] * 1024 * 1024 + 128 * 1024
+        elif path.startswith('/api/v1/supplier-portal/files/'):
+            cap = 2_900_000
         parts, size = [], 0
         while True:
             message = await receive()
@@ -22,7 +28,8 @@ class CatalogBodyLimit:
             piece = message.get('body', b'')
             size += len(piece)
             if size > cap:
-                return await JSONResponse({'detail': 'Catalog request exceeds configured size limit'}, status_code=413)(scope, receive, send)
+                detail = 'Catalog request exceeds configured size limit' if catalog else 'Supplier request exceeds size limit'
+                return await JSONResponse({'detail': detail}, status_code=413)(scope, receive, send)
             parts.append(piece)
             if not message.get('more_body', False): break
         delivered = False

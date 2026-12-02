@@ -9,6 +9,12 @@ import time
 from email.message import EmailMessage
 from .storage import folder, now
 from .domain import email
+from core.settings import providers_disabled
+
+
+def resend_key():
+    """Process environment only (as before), but blank when CARDBOARD_DISABLE_PROVIDERS=1."""
+    return '' if providers_disabled() else os.environ.get('RESEND_API_KEY', '').strip()
 
 
 def config():
@@ -16,12 +22,13 @@ def config():
     return {'mode':os.getenv('STOCK_EMAIL_MODE','mock'),
             'from':os.getenv('STOCK_MAIL_FROM','stock@cardboardpackage.com'),
             'reply_to':os.getenv('STOCK_REPLY_TO','stock@cardboardpackage.com'),
-            'key_configured':bool(os.getenv('RESEND_API_KEY','').strip()),
+            'key_configured':bool(resend_key()),
             'webhook_configured':bool(os.getenv('STOCK_WEBHOOK_SECRET','').strip()),
+            'domain_verified':os.getenv('STOCK_RESEND_DOMAIN_VERIFIED')=='true',
             'proposed_reply_to':'stock@inbound.cardboardpackage.com',
             'live_ready':os.getenv('STOCK_ENVIRONMENT')=='production' and os.getenv('STOCK_EMAIL_MODE')=='resend'
              and os.getenv('STOCK_RESEND_DOMAIN_VERIFIED')=='true' and os.getenv('STOCK_LIVE_SEND_AUTHORIZATION')=='authorized'
-             and bool(os.getenv('RESEND_API_KEY')),
+             and bool(resend_key()),
             'inbound_enabled':os.getenv('STOCK_INBOUND_AUTHORIZED')=='true' and bool(os.getenv('STOCK_WEBHOOK_SECRET'))}
 
 
@@ -88,7 +95,7 @@ class ResendOutbound:
         # Fixed endpoint, zero retries; durable DB reservation precedes this call.
         try:
             with httpx.Client(timeout=20) as api:
-                response=api.post('https://api.resend.com/emails',headers={'Authorization':'Bearer '+os.environ['RESEND_API_KEY'],
+                response=api.post('https://api.resend.com/emails',headers={'Authorization':'Bearer '+resend_key(),
                   'Idempotency-Key':idempotency_key},json=payload)
         except httpx.RequestError as exc:
             raise ProviderError('Resend network failure ('+type(exc).__name__+'); acceptance uncertain, reconcile before retry') from None
@@ -126,7 +133,7 @@ class ResendInbound:
         import httpx
         with httpx.Client(timeout=20) as api:
             try:response=api.get('https://api.resend.com/emails/receiving/'+identifier,params={'html_format':'cid'},
-                                headers={'Authorization':'Bearer '+os.environ.get('RESEND_API_KEY','')})
+                                headers={'Authorization':'Bearer '+resend_key()})
             except httpx.RequestError as exc:raise ProviderError('Inbound retrieval network failure ('+type(exc).__name__+')') from None
         if response.status_code!=200:raise ProviderError(f'Inbound content retrieval HTTP {response.status_code}')
         try:data=response.json()
@@ -158,7 +165,7 @@ class ResendInbound:
         try:
             with httpx.Client(timeout=20,follow_redirects=False) as api:
                 response=api.get('https://api.resend.com/emails/receiving/'+identifier+'/attachments',
-                                headers={'Authorization':'Bearer '+os.environ.get('RESEND_API_KEY','')})
+                                headers={'Authorization':'Bearer '+resend_key()})
                 if response.status_code!=200:raise ProviderError(f'Attachment metadata retrieval HTTP {response.status_code}')
                 payload=response.json()
                 if not isinstance(payload,dict) or not isinstance(payload.get('data'),list) or payload.get('has_more'):

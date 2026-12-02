@@ -4,6 +4,7 @@ import sqlite3
 from typing import Optional, Literal
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from core.auth import session_user
 from .storage import connection, now, matches, domain
 from .workflow import configuration, create_job, run_job, cancel_job
 from .safety import resolve_public
@@ -17,8 +18,7 @@ def admin(request: Request, cp_session: Optional[str] = Cookie(default=None)):
     if not cp_session:
         raise HTTPException(401, 'Sign in required')
     with connection() as conn:
-        user = conn.execute('''SELECT u.id,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id
-          WHERE s.token=? AND s.expires_at>? AND u.active=1''', (cp_session, now())).fetchone()
+        user = session_user(conn, cp_session, ('id', 'email', 'role'))
     if not user:
         raise HTTPException(401, 'Session expired')
     if user['role'] != 'admin':
@@ -67,10 +67,20 @@ def summary(request: Request):
         duplicates = conn.execute("SELECT count(*) FROM discovery_activity WHERE action='Duplicate linked'").fetchone()[0]
         jobs = dict(conn.execute('SELECT status,count(*) FROM discovery_jobs GROUP BY status'))
         last = conn.execute('SELECT * FROM discovery_jobs ORDER BY id DESC LIMIT 1').fetchone()
+        last_comp = conn.execute("SELECT id,status,finished_at,found,duplicates,failed,skipped FROM discovery_jobs WHERE status='Completed' AND finished_at IS NOT NULL ORDER BY finished_at DESC,id DESC LIMIT 1").fetchone()
+        last_prod = conn.execute("SELECT id,status,finished_at,found,duplicates,failed,skipped FROM discovery_jobs WHERE status='Completed' AND found+duplicates>0 ORDER BY id DESC LIMIT 1").fetchone()
         success = conn.execute("SELECT finished_at FROM discovery_jobs WHERE status='Completed' AND found+duplicates>0 ORDER BY id DESC LIMIT 1").fetchone()
-        completed = conn.execute("SELECT MAX(finished_at) FROM discovery_jobs WHERE status='Completed'").fetchone()[0]
-        found = conn.execute("SELECT MAX(finished_at) FROM discovery_jobs WHERE status='Completed' AND found>0").fetchone()[0]
+        last_new = conn.execute("SELECT id,finished_at FROM discovery_jobs WHERE status='Completed' AND found>0 AND finished_at IS NOT NULL ORDER BY finished_at DESC,id DESC LIMIT 1").fetchone()
         checked = conn.execute('SELECT * FROM discovery_provider_check WHERE id=1').fetchone()
+        latest_job = None
+        if last:
+            last_dict = decoded(last)
+            last_attempts = [dict(r) for r in conn.execute('SELECT * FROM discovery_attempts WHERE job_id=? ORDER BY id', (last['id'],))]
+            last_results = [dict(r) for r in conn.execute('SELECT * FROM discovery_search_results WHERE job_id=? ORDER BY id', (last['id'],))]
+            last_activity = [dict(r) for r in conn.execute('SELECT * FROM discovery_activity WHERE job_id=? ORDER BY id', (last['id'],))]
+            last_full = {**last_dict, 'attempts': last_attempts, 'search_results': last_results, 'activity': last_activity}
+            last_dict['diagnostics'] = describe_job(last_full)
+            latest_job = last_dict
     provider_check = {k: checked[k] for k in ('status', 'checked_at', 'error', 'result_count')} if checked and checked['fingerprint'] == fingerprint() else {'status': 'Not checked', 'checked_at': None, 'error': None}
     schedule = effective_schedule(request, schedule_status())
     usage = usage_status()
@@ -79,8 +89,12 @@ def summary(request: Request):
     return {'total': total, 'web_discoveries': web, 'website_submissions': website, 'pending_review': pending,
             'duplicates': duplicates, 'completed_jobs': jobs.get('Completed', 0), 'failed_jobs': jobs.get('Failed', 0),
             'last_research': success['finished_at'] if success else None, 'active': active, 'agent_status': agent_status,
-            'last_completed_research':completed, 'last_discovery_with_new_suppliers':found,
-            'configuration': configuration(), 'latest_job': decoded(last) if last else None,
+            'last_completed_research': last_comp['finished_at'] if last_comp else None, 'last_completed_job': dict(last_comp) if last_comp else None,
+            'last_discovery_with_new_suppliers': last_new['finished_at'] if last_new else None,
+            'last_discovery_with_new_suppliers_job_id': last_new['id'] if last_new else None,
+            'last_productive_discovery': success['finished_at'] if success else None,
+            'last_productive_job': dict(last_prod) if last_prod else None,
+            'configuration': configuration(), 'latest_job': latest_job,
             'schedule': schedule, 'provider_check': provider_check,
             'search_usage': usage,
             'mode': 'unverified leads'}
@@ -88,19 +102,31 @@ def summary(request: Request):
 
 def effective_schedule(request, saved):
     worker = getattr(request.app.state, 'discovery_scheduler_task', None)
-    if os.getenv('CARDBOARD_RECOVERY_MODE') == '1':
-        runtime, reason = 'Recovery Mode', 'Recovery mode suspends recurring execution.'
+    is_recovery = os.getenv('CARDBOARD_RECOVERY_MODE') == '1'
+    if is_recovery:
+        runtime, reason = 'Suspended — Recovery Mode', 'Recovery mode suspends recurring execution.'
+        can_execute = False
     elif worker is None or worker.done():
         runtime, reason = 'Unavailable', 'The discovery scheduler is not running.'
+        can_execute = False
     elif scheduler_runtime['last_error']:
         runtime, reason = 'Unavailable', scheduler_runtime['last_error']
-    elif not saved['enabled'] or saved['blocked_reason']:
-        runtime, reason = 'Paused', saved['blocked_reason'] or 'Recurring discovery is disabled.'
+        can_execute = False
+    elif not saved['enabled']:
+        runtime, reason = 'Disabled', 'Recurring discovery is disabled by Admin.'
+        can_execute = False
+    elif saved['blocked_reason']:
+        runtime, reason = 'Paused', saved['blocked_reason']
+        can_execute = False
     else:
         runtime, reason = 'Running', None
-    return {**saved, 'runtime':runtime, 'blocked_reason':reason,
-            'next_execution_at':saved['next_run_at'] if runtime=='Running' and saved['status']=='Scheduled' else None,
-            'last_tick_at':scheduler_runtime['last_tick_at']}
+        can_execute = True
+    return {**saved, 'runtime': runtime, 'can_execute': can_execute, 'blocked_reason': reason,
+            'saved_enabled': bool(saved['enabled']),
+            'saved_interval_seconds': saved['interval_seconds'],
+            'saved_next_run_at': saved['next_run_at'],
+            'next_execution_at': saved['next_run_at'] if can_execute and saved['status'] == 'Scheduled' else None,
+            'last_tick_at': scheduler_runtime['last_tick_at']}
 
 
 @router.get('/leads')

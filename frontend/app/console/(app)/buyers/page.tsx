@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { db, json } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
 import { saveLegacy } from "@/lib/trade/legacy-actions";
-import { LINES } from "@/lib/trade/catalog";
 import { lanes } from "@/lib/trade/pricing";
-import { PageHead, Panel, Pill, Td, Th, statusTone } from "@/components/console/ui";
+import { PageHead, Panel, Pill, Td, Th, fmtDate } from "@/components/console/ui";
+import { EmptyState, FilterBar, FilterField, Pagination, StatusBadge, SummaryStrip, inputClass } from "@/components/console/workspace";
+import { loadDirectory, SORTS, type DirRow } from "./data";
 
 export const metadata = { title: "Buyers" };
+
+/** Packaging product families a buyer can be interested in (replaces the old demo product list on the Add buyer form). */
+const BUYER_FAMILIES = ["Corrugated cartons / RSC", "Mailer boxes", "Folding cartons", "Duplex board boxes", "Die-cut boxes", "Trays and dividers", "Other"];
 
 async function addBuyer(fd: FormData) {
   "use server";
@@ -21,20 +24,45 @@ async function addBuyer(fd: FormData) {
   redirect(`/console/buyers?${error ? "add=1&saveError=" + encodeURIComponent(error) : "saved=1"}`);
 }
 
-type B = { id: number; name: string; country: string; city: string | null; port: string | null; industry: string | null; interests: string; choice_pref: string; status: string; is_demo: number; am: string | null; contacts: number; bounced: number; events: number; last_sent: string | null };
+const PAGE = 25;
+type Params = { q?: string; country?: string; elig?: string; status?: string; source?: string; sort?: string; dir?: string; page?: string; add?: string; saveError?: string; saved?: string };
 
-export default async function Buyers({ searchParams }: { searchParams: Promise<{ q?: string; line?: string; add?: string; saveError?: string; saved?: string }> }) {
+export default async function Buyers({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await requireUser();
   const f = await searchParams;
-  let rows = db().prepare(`SELECT b.*, fl.port, u.initials am, (SELECT count(*) FROM contacts c WHERE c.buyer_id=b.id) contacts, (SELECT count(*) FROM contacts c WHERE c.buyer_id=b.id AND c.bounce!='none') bounced,
-    (SELECT count(*) FROM buyer_events e WHERE e.buyer_id=b.id) events, (SELECT max(sent_at) FROM sendout_messages m WHERE m.buyer_id=b.id AND m.status IN ('sent','outbox','replied')) last_sent
-    FROM buyers b LEFT JOIN freight_lanes fl ON fl.code=b.port_code LEFT JOIN users u ON u.id=b.am_user_id ORDER BY b.name`).all() as B[];
-  if (f.q) rows = rows.filter((r) => (r.name + r.country + (r.city ?? "")).toLowerCase().includes(f.q!.toLowerCase()));
-  if (f.line) rows = rows.filter((r) => json<string[]>(r.interests, []).includes(f.line!));
+  const all = loadDirectory();
+  const countries = [...new Set(all.map((r) => r.country).filter(Boolean))].sort();
+  const q = (f.q ?? "").trim().toLowerCase();
+  let rows = all.filter((r) =>
+    (!q || (r.name + " " + r.country + " " + (r.city ?? "") + " " + (r.industry ?? "")).toLowerCase().includes(q)) &&
+    (!f.country || r.country === f.country) &&
+    (!f.status || r.status === f.status) &&
+    (!f.source || r.source === f.source) &&
+    (!f.elig || (f.elig === "eligible" ? r.eligibility.allowed : f.elig === "blocked" ? !r.eligibility.allowed : r.eligibility.kind === f.elig)));
+  const sort = (SORTS as readonly string[]).includes(f.sort ?? "") ? (f.sort as keyof DirRow) : "name";
+  const dir = f.dir === "desc" ? -1 : 1;
+  rows = [...rows].sort((a, b) => {
+    const x = a[sort] ?? "", y = b[sort] ?? "";
+    return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * dir;
+  });
+  const total = rows.length;
+  const page = Math.max(1, Number(f.page) || 1);
+  const view = rows.slice((page - 1) * PAGE, page * PAGE);
+  const keep = { q: f.q, country: f.country, elig: f.elig, status: f.status, source: f.source, sort: f.sort, dir: f.dir };
+  const sortHref = (key: string) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(keep)) if (v && k !== "sort" && k !== "dir") p.set(k, v); p.set("sort", key); p.set("dir", sort === key && dir === 1 ? "desc" : "asc"); return `?${p}`; };
+  const head = (label: string, key: string) => <Th><Link href={sortHref(key)} className="hover:underline" prefetch={false}>{label}{sort === key ? (dir === 1 ? " ↑" : " ↓") : ""}</Link></Th>;
   return (
     <>
       {f.saveError && <p role="alert">{f.saveError}</p>}{f.saved && <p role="status">Record added.</p>}
-      <PageHead title="Buyers" sub={`${rows.length} buyer companies. Demo buyers are fictional and use example.com addresses.`}>{user.role === "admin" && <Link href="?add=1" className="btn btn-ink !h-10">Add buyer</Link>}</PageHead>
+      <PageHead title="Buyers" sub="Buyer companies, with the market-eligibility result for each. Demo buyers are fictional and use example.com addresses.">{user.role === "admin" && <Link href="?add=1" className="btn btn-ink !h-10">Add buyer</Link>}</PageHead>
+      <SummaryStrip items={[
+        { label: "Buyers", value: all.length },
+        { label: "Eligible", value: all.filter((r) => r.eligibility.allowed).length, href: "?elig=eligible" },
+        { label: "Outside target markets", value: all.filter((r) => r.eligibility.kind === "outside").length, href: "?elig=outside" },
+        { label: "Country unknown", value: all.filter((r) => r.eligibility.kind === "unknown").length, href: "?elig=unknown" },
+        { label: "With enquiries", value: all.filter((r) => r.enquiries > 0).length },
+        { label: "With RFQs", value: all.filter((r) => r.rfqs > 0).length },
+      ]} />
       {f.add && user.role === "admin" && (
         <Panel className="mb-4 p-5">
           <form action={addBuyer} className="grid gap-3 md:grid-cols-4">
@@ -49,33 +77,37 @@ export default async function Buyers({ searchParams }: { searchParams: Promise<{
             <div><label className="field-label">Title</label><select name="title" className="field"><option value="">—</option><option>Mr.</option><option>Ms.</option></select></div>
             <div><label className="field-label">Email</label><input name="email" type="email" required className="field" /></div>
             <div className="grid grid-cols-2 gap-2"><div><label className="field-label">Language</label><select name="lang" className="field">{["EN", "DE", "FR", "AR"].map((l) => <option key={l}>{l}</option>)}</select></div><div><label className="field-label">Register</label><select name="register" className="field"><option>Formal</option><option>Informal</option></select></div></div>
-            <fieldset className="md:col-span-4"><legend className="field-label">Buys</legend><div className="flex flex-wrap gap-2">{LINES.map((l) => <label key={l} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm ring-1 ring-line"><input type="checkbox" name="interests" value={l} className="accent-accent" />{l}</label>)}</div></fieldset>
+            <fieldset className="md:col-span-4"><legend className="field-label">Buys</legend><div className="flex flex-wrap gap-2">{BUYER_FAMILIES.map((l) => <label key={l} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm ring-1 ring-line"><input type="checkbox" name="interests" value={l} className="accent-accent" />{l}</label>)}</div></fieldset>
             <div className="flex gap-2 md:col-span-4"><button className="btn btn-ink">Save buyer</button><Link href="/console/buyers" className="btn btn-line text-ink">Cancel</Link></div>
           </form>
         </Panel>
       )}
-      <Panel className="mb-4 p-3">
-        <form className="flex flex-wrap gap-2">
-          <input name="q" defaultValue={f.q} placeholder="Search company or country" className="field !min-h-[38px] !w-56 !py-1.5 text-sm" />
-          <select name="line" defaultValue={f.line ?? ""} className="field !min-h-[38px] !w-auto !py-1.5 text-sm"><option value="">Buys anything</option>{LINES.map((l) => <option key={l}>{l}</option>)}</select>
-          <button className="btn btn-ink !h-[38px] !px-4 text-sm">Apply</button>
-        </form>
-      </Panel>
+      <FilterBar resetHref="/console/buyers">
+        <FilterField label="Search"><input name="q" defaultValue={f.q} placeholder="Company, country, city, industry" className={inputClass + " w-64"} /></FilterField>
+        <FilterField label="Country"><select name="country" defaultValue={f.country ?? ""} className={inputClass}><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</select></FilterField>
+        <FilterField label="Eligibility"><select name="elig" defaultValue={f.elig ?? ""} className={inputClass}><option value="">All</option><option value="eligible">Eligible (Gulf, USA, EU)</option><option value="blocked">Not eligible (any reason)</option><option value="outside">Outside target markets</option><option value="unknown">Country unknown</option><option value="demo">Demo</option></select></FilterField>
+        <FilterField label="Status"><select name="status" defaultValue={f.status ?? ""} className={inputClass}><option value="">All</option>{["active", "prospect", "blocked"].map((s) => <option key={s}>{s}</option>)}</select></FilterField>
+        <FilterField label="Source"><select name="source" defaultValue={f.source ?? ""} className={inputClass}><option value="">All</option>{["Added manually", "Buyer discovery", "Demo"].map((s) => <option key={s}>{s}</option>)}</select></FilterField>
+        <input type="hidden" name="sort" value={f.sort ?? ""} /><input type="hidden" name="dir" value={f.dir ?? ""} />
+      </FilterBar>
       <Panel className="overflow-x-auto">
         <table className="w-full">
-          <thead><tr><Th>Company</Th><Th>Country</Th><Th>Port</Th><Th>Buys</Th><Th>Choice</Th><Th>Contacts</Th><Th>History</Th><Th>Last sendout</Th><Th>AM</Th><Th>Status</Th></tr></thead>
-          <tbody>{rows.map((r) => (
+          <thead><tr>{head("Company", "name")}{head("Country", "country")}<Th>Eligibility</Th>{head("Status", "status")}<Th>Source</Th><Th>Contacts</Th>{head("Enquiries", "enquiries")}{head("RFQs", "rfqs")}{head("Last activity", "last_activity")}</tr></thead>
+          <tbody>{view.map((r) => (
             <tr key={r.id} className="hover:bg-bone/60">
-              <Td><Link href={`/console/buyers/${r.id}`} className="font-medium hover:underline">{r.name}</Link>{r.is_demo ? <span className="ml-2"><Pill tone="muted">demo</Pill></span> : null}<span className="block text-[12px] text-stone">{r.industry}</span></Td>
-              <Td>{r.country}</Td><Td>{r.port ?? "—"}</Td>
-              <Td className="max-w-[20rem] whitespace-normal"><div className="flex flex-wrap gap-1">{json<string[]>(r.interests, []).map((l) => <Pill key={l}>{l}</Pill>)}</div></Td>
-              <Td>{r.choice_pref === "mixed" ? "Any" : r.choice_pref}</Td>
+              <Td><Link href={`/console/buyers/${r.id}`} className="font-medium hover:underline">{r.name}</Link>{r.is_demo ? <span className="ml-2"><Pill tone="muted">demo</Pill></span> : null}<span className="block text-[12px] text-stone">{r.industry ?? "—"}{r.city ? " · " + r.city : ""}</span></Td>
+              <Td>{r.country || "—"}</Td>
+              <Td className="max-w-[16rem] whitespace-normal"><Pill tone={r.eligibility.allowed ? "good" : r.eligibility.kind === "demo" ? "muted" : "bad"} title={r.eligibility.reason}>{r.eligibility.allowed ? r.eligibility.label : r.eligibility.kind === "outside" ? "Outside target markets" : r.eligibility.kind === "unknown" ? "Country unknown: not eligible" : r.eligibility.label}</Pill></Td>
+              <Td><StatusBadge status={r.status} /></Td>
+              <Td className="text-stone">{r.source}</Td>
               <Td>{r.contacts}{r.bounced ? <span className="ml-1"><Pill tone="warn">{r.bounced} bounce</Pill></span> : null}</Td>
-              <Td>{r.events ? `${r.events} events` : "—"}</Td><Td className="text-stone">{r.last_sent?.slice(0, 10) ?? "—"}</Td><Td>{r.am ?? "—"}</Td>
-              <Td><Pill tone={statusTone(r.status)}>{r.status}</Pill></Td>
+              <Td>{r.enquiries}</Td><Td>{r.rfqs}</Td>
+              <Td className="whitespace-nowrap text-stone">{r.last_activity ? fmtDate(r.last_activity) : "—"}</Td>
             </tr>))}</tbody>
         </table>
+        {!view.length && <EmptyState title={all.length ? "No buyers match these filters" : "No buyers yet"} actions={all.length ? <Link href="/console/buyers" className="btn">Reset filters</Link> : user.role === "admin" ? <Link href="?add=1" className="btn btn-ink">Add a buyer</Link> : undefined}>{all.length ? `${all.length} buyers exist. Change or reset the filters.` : "Add a buyer company, or approve a lead in Buyer Discovery."}</EmptyState>}
       </Panel>
+      <Pagination page={page} total={total} pageSize={PAGE} params={keep} />
     </>
   );
 }

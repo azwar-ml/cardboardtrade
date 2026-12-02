@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict
 from .models import Extraction
 from . import gemini_schemas
 from agents.supplier_discovery.storage import connection, now
+from core.settings import merged_values
 
 ENV_PATH = Path(__file__).resolve().parents[2] / '.env'
 MAX_OUTPUT_TOKENS = 1000
@@ -41,7 +42,8 @@ class ProbeResponse(BaseModel):
 
 
 def settings():
-    return dotenv_values(ENV_PATH)
+    # .env values, with any real environment value for the same name taking priority.
+    return merged_values(dotenv_values(ENV_PATH))
 
 
 def key_name(workload):

@@ -27,6 +27,12 @@ def transition(c,rfq,target,version,actor,*,continuation=False):
     if target not in TRANSITIONS[current['state']]:raise HTTPException(409,'Invalid lifecycle transition')
     if target=='Ready for Matching' and not c.execute("SELECT 1 FROM buyer_rfq_extractions WHERE rfq_id=? AND status='Approved'",(rfq,)).fetchone():raise HTTPException(409,'Approve validated requirements first')
     if target=='Ready for Matching' and c.execute("SELECT 1 FROM buyer_rfq_extractions WHERE rfq_id=? AND status IN ('Review Required','Failed')",(rfq,)).fetchone():raise HTTPException(409,'Review every extraction before matching readiness')
+    if target=='Ready for Matching':
+        # A buyer must be linked, and it must pass the same target-market check (Gulf, USA, EU) used when linking.
+        if not current.get('buyer_id'):raise HTTPException(422,'Link an eligible buyer before matching')
+        from agents.buyer_discovery.geography import buyer_row_block
+        blocked=buyer_row_block(c,current['buyer_id'])
+        if blocked:raise HTTPException(422,blocked)
     if not continuation or target in ('Under Review', 'Ready for Matching', 'Closed'):
         from agents.operations.api import enforce_action
         enforce_action(c, 'rfq_progression', rfq, actor, [version, target])

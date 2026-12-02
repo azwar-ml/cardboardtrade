@@ -5,10 +5,11 @@ import secrets
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 
 from agents.supplier_discovery.api import admin
 from agents.supplier_discovery.storage import connection, database_fingerprint, key, now
+from core import profit_policy
 from .api import enforce_action
 from .pricing import StrictModel
 
@@ -64,6 +65,23 @@ class PricingChange(StrictModel):
     margin_pct: float = Field(ge=0,allow_inf_nan=False)
     fob_usd_per_cbm: float = Field(ge=0,allow_inf_nan=False)
     min_margin_usd_per_pc: float = Field(ge=0,allow_inf_nan=False)
+
+
+class ProfitPolicyChange(StrictModel):
+    """The owner's pricing method and band (OQ-047). Leave a field empty to keep it unset."""
+    version: str = Field(pattern=r'^[a-f0-9]{64}$')
+    profit_method: Optional[Literal['gross_margin','markup']] = None
+    profit_band_min: Optional[float] = Field(None,ge=0,lt=100,allow_inf_nan=False)
+    profit_band_max: Optional[float] = Field(None,gt=0,lt=100,allow_inf_nan=False)
+
+    @model_validator(mode='after')
+    def band_pair(self):
+        low, high = self.profit_band_min, self.profit_band_max
+        if (low is None) != (high is None):
+            raise ValueError('Set both ends of the band, or neither')
+        if low is not None and low >= high:
+            raise ValueError('The band minimum must be below the maximum')
+        return self
 
 
 class Lane(StrictModel):
@@ -142,7 +160,17 @@ def update_user(identity: int, change: UserChange, user=Depends(admin)):
         return {'changed':True}
 
 
+def portal_qualified(conn, identity, submitted):
+    """D-006: an admin-approved portal company + document review is identity evidence for activation too."""
+    from agents.supplier_stock_monitor.domain import portal_identity
+    ok, company = portal_identity(conn, identity)
+    names = {key(submitted.name), key(submitted.legal_name)}
+    return ok and bool(company) and key(company.get('title') or company.get('legal_name') or '') in names
+
+
 def qualified(conn, identity, submitted):
+    if portal_qualified(conn, identity, submitted):
+        return True
     row = conn.execute("""SELECT j.report,j.review_status,j.status,l.company,l.status lead_status FROM qualification_jobs j
         JOIN discovery_leads l ON l.id=j.lead_id WHERE l.linked_vendor_id=? AND j.kind='verification'
         ORDER BY j.id DESC LIMIT 1""", (identity,)).fetchone()
@@ -186,10 +214,40 @@ def update_pricing(change: PricingChange, user=Depends(admin)):
         if len(before) == len(after) and all(float(old[1]) == float(new[1]) for old,new in zip(before,after)):
             return {'changed':False}
         check_version(change.version,before)
+        # Once the owner has set a band, the saved margin must sit inside it (both apps share one rule).
+        state = profit_policy.read(conn)
+        if state['band_min'] is not None and not (float(state['band_min']) <= change.margin_pct <= float(state['band_max'])):
+            raise HTTPException(422, f"Margin must be between {state['band_min']} and {state['band_max']} percent (owner pricing band)")
         enforce_action(conn,'agent_configuration','legacy-pricing',user['id'],[change.version,version(after)])
         conn.executemany('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',after)
         record(conn,user,'Legacy pricing updated','pricing',before,after)
         return {'changed':True}
+
+
+@router.post('/legacy/profit-policy', dependencies=[Depends(confirm_database)])
+def update_profit_policy(change: ProfitPolicyChange, user=Depends(admin)):
+    """Set or clear the owner's pricing method and band. Empty values delete the setting, so it counts as unset."""
+    with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        before = [list(row) for row in conn.execute(profit_policy.QUERY)]
+        wanted = {'profit_method':change.profit_method,
+                  'profit_band_min':None if change.profit_band_min is None else str(change.profit_band_min),
+                  'profit_band_max':None if change.profit_band_max is None else str(change.profit_band_max)}
+        after = [[key,value] for key,value in sorted(wanted.items()) if value is not None]
+        if before == after:
+            return {'changed':False}
+        check_version(change.version,before)
+        margin = conn.execute("SELECT value FROM settings WHERE key='margin_pct'").fetchone()
+        enforce_action(conn,'agent_configuration','legacy-profit-policy',user['id'],[change.version,version(after)])
+        for key,value in wanted.items():
+            if value is None:
+                conn.execute('DELETE FROM settings WHERE key=?',(key,))
+            else:
+                conn.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,value))
+        record(conn,user,'Pricing policy updated','profit-policy',before,after)
+        outside = (margin is not None and change.profit_band_min is not None
+                   and not (change.profit_band_min <= float(margin[0]) <= change.profit_band_max))
+        return {'changed':True,'margin_outside_band':outside}
 
 
 @router.post('/legacy/freight', dependencies=[Depends(confirm_database)])

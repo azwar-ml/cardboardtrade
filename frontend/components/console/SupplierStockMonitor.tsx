@@ -1,11 +1,13 @@
 "use client";
 
 import SupplierPublicEvidence from "./SupplierPublicEvidence";
+import { apiJson, postInit } from "@/lib/trade/client-api";
 import Link from "next/link";
 import { LINES } from "@/lib/trade/catalog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mail, RefreshCw, Search, X, Paperclip } from "lucide-react";
 import { PageHead, Panel, Pill, Stat, Td, Th, fmtDate } from "./ui";
+import AgentConnectionBadge from "./AgentConnectionBadge";
 
 type Values = Record<string,string | number | null>;
 type Settings = Record<string,string | number | boolean | Record<string,number>>;
@@ -27,8 +29,7 @@ function stamp(value?:string|null) {
  return value ? new Intl.DateTimeFormat("en-PK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Karachi"}).format(new Date(value))+" PKT" : "Not recorded";
 }
 async function api<T>(path:string,body?:unknown):Promise<T>{
- const response=await fetch(prefix+path,{cache:"no-store",signal:AbortSignal.timeout(30000),...(body!==undefined?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
- const result=await response.json();if(!response.ok)throw new Error(typeof result.detail==="string"?result.detail:"Review the submitted fields");return result;
+ return apiJson<T>(prefix+path,body!==undefined?postInit(body):{},30000);
 }
 const labels:Record<string,string>={monitored_suppliers:"Monitored suppliers",active_requests:"Active stock requests",received_replies:"Trusted replies received",pending_changes:"Pending inventory reviews",failed_jobs:"Failed processing jobs"};
 const settingLabels:Record<string,string>={paused:"Pause processing",monitor_interval_seconds:"Monitoring cycle · seconds",fresh_days:"Freshness window · days",warning_days:"Warning window · days",expire_days:"Expiry window · days",contact_days:"Minimum days between new enquiries",response_days:"Response window · business days",first_followup_days:"First follow-up · business days",second_followup_days:"Second follow-up · business days",max_followups:"Maximum follow-ups",skip_weekends:"Skip weekends",daily_limit:"Daily dispatch limit",automatic_drafts:"Prepare monitoring drafts automatically",ai_enabled:"Allow configured Gemini extraction",quantity_change_pct:"Significant quantity change · %",price_change_pct:"Significant price change · %",attachment_mb:"Attachment limit · MB",retention_days:"Attachment retention · days"};
@@ -95,7 +96,7 @@ export default function SupplierStockMonitor(){
  const messageTable=(records:Message[])=><Panel className="overflow-x-auto"><table className="w-full"><thead><tr><Th>Message / supplier</Th><Th>Channel</Th><Th>Status</Th><Th>Review</Th></tr></thead><tbody>{records.map(m=><tr key={m.id}><Td>{m.subject}<p className="text-xs text-stone">{m.sender} · {stamp(m.created_at)}</p></Td><Td>{m.request_id ? "Linked conversation" : "No linked conversation"}<p className="text-xs text-stone">{m.simulated?"Local / simulated":"Resend webhook verified"}</p></Td><Td><Pill tone={m.status==="Quarantined"?"warn":"muted"}>{m.status}</Pill><p className="text-xs text-stone">{m.extraction_status}</p><p className="text-xs text-stone">{m.contact_id ? "Matched contact" : "No matched contact"} · {m.attachments?.length ?? 0} attachments</p>{m.quarantine_reason&&<p className="mt-1 max-w-64 text-xs text-amber-800">{m.quarantine_reason}</p>}</Td><Td><button className={button} onClick={()=>void openMessage(m.id)}>Open message</button></Td></tr>)}</tbody></table>{!records.length&&<p className="p-8 text-sm text-stone">No messages match these filters.</p>}</Panel>;
  return <article className="min-w-0" data-testid="stock-monitor-dashboard">
  <PageHead title="Supplier Stock Monitor" sub="Supplier conversations, stock evidence and inventory decisions.">
- {summary && <Pill tone={summary.status==="Monitoring Active"?"good":"info"}>{summary.status}</Pill>}
+ <AgentConnectionBadge endpoint="/api/console/stock/summary" />
  <button disabled={busy||!summary} className="btn btn-line !h-10" onClick={()=>void runCycle()}><RefreshCw size={15}/>Run monitoring cycle</button></PageHead>
  {error&&<div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}<button className="ml-3 underline" onClick={()=>void act(refresh,"Connection refreshed")}>Retry</button></div>}
  {notice&&<p role="status" className="mb-4 rounded-lg bg-bone p-3 text-sm">{notice}</p>}
@@ -109,7 +110,7 @@ export default function SupplierStockMonitor(){
  {Object.keys(summary.freshness).length ? states.filter(s=>summary.freshness[s]).map(s=><p key={s} className="mt-3 flex justify-between text-sm"><span>{s}</span><span>{summary.freshness[s]}</span></p>) : <p className="mt-3 text-sm text-stone">No stock confirmations from trusted supplier replies.</p>}
  <button className={button+" mt-4"} onClick={()=>switchTab("Inventory Changes")}>Open inventory reviews</button>
  </Panel>
- <Panel className="p-5"><h2 className="font-semibold">Monitoring cycles</h2>
+ <Panel className="p-5"><h2 className="font-semibold">Monitoring cycles</h2><p className="mt-3 text-sm text-stone">Operational state: {summary.status}</p>
  <dl className="mt-3 space-y-2 text-sm"><div><dt className="text-stone">Last successful cycle</dt><dd>{stamp(summary.monitoring.last_cycle_at)}</dd></div>
  <div><dt className="text-stone">Next scheduled cycle</dt><dd>{stamp(summary.monitoring.next_cycle_at)}</dd></div>
  <div><dt className="text-stone">Background worker</dt><dd>{summary.monitoring.worker_running?"Running":"Stopped"}</dd></div></dl>

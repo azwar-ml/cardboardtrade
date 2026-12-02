@@ -1,5 +1,9 @@
 # Ten-agent acceptance
 
+## 2026-11-23 Email/RFQ closure update
+
+All ten authenticated dashboard routes returned 200 and rendered their real dashboard headings after the recovery restart. Email Operations now has nine working sections backed by `/api/v1/stock/email-workspace`, plus the existing guarded draft APIs. Browser acceptance exercised search, filters, a rejected validation submission, preview, quarantine, RFQ queue, settings, controlled backend failure recovery and mobile layout without creating a draft, RFQ, approval or message. The full backend result is 402 passed; TypeScript, ESLint and the production build pass. See `EMAIL_RFQ_WORKSPACE_HANDOFF.md` and `browser-email-rfq/`.
+
 Dashboard IDs below are under /console/admin/agents. API prefixes are under /api/v1. The Chromium evidence shows authenticated page and API access, safe dashboard navigation and selected SQLite comparisons. Backend tests exercise controlled data and mocked providers. See RELEASE_READINESS.md for the final runtime outcome.
 
 | Agent / dashboard ID | API | Business logic, persistence and validation checked | Integration and tests | Browser and live-provider limits |
@@ -15,7 +19,7 @@ Dashboard IDs below are under /console/admin/agents. API prefixes are under /api
 | Pricing & Margin Guard / ops-pricing | /operations/pricing | Internal Decimal cost, FX, unit/MOQ, validity, margin and markup evaluation, exceptions, policy versions and Admin review. | Fixture tests verify calculations, role checks, replay and persistence. Declared-quote email binding is implemented. Generic draft classification and anomaly baselining remain open. | Canonical instance has an existing Admin policy and no verified offers. No genuine quote evidence. |
 | Policy & Data Guard / ops-compliance | /operations/compliance | Internal versioned catalog and quarantine scans, review decisions and audit. | Fixture tests verify role checks, policy version changes, blocked approvals, quarantine and replay. Primary transaction gates are implemented. Alternative paths and retention controls remain open. | Canonical instance has an existing Admin policy. No live provider interaction. |
 
-Email Operations was checked separately at /console/admin/email-operations and /api/v1/stock. Canonical history contains 1 draft, 5 revisions, 2 attachments, 2 approval rows, 5 approval audit rows, 1 quarantined inbound message, 1 historical delivery event and 0 send attempts. Mock transport suites cover provider acceptance, signed events, attachment validation, revision binding and replay. No external send was attempted.
+Email Operations was checked separately at /console/admin/email-operations, /api/v1/stock and /api/v1/stock/email-workspace. Canonical history contains 3 drafts, 7 revisions, 2 attachments, 2 approval rows, 5 approval audit rows, 1 quarantined inbound message, 1 historical delivery event and 0 send attempts. Mock transport suites cover provider acceptance, signed events, attachment validation, revision binding and replay. Deterministic CSV/XLSX/PDF/DOCX/TXT RFQ processing is review-gated. No external send was attempted.
 
 The read-only browser pass does not exercise every filter, evidence link, validation form, pagination boundary or review. Fixture data remains outside the canonical database.
 

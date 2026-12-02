@@ -20,8 +20,8 @@ def setup(directory):
     with connection() as c:
         c.executescript(schema);c.execute("INSERT OR IGNORE INTO settings VALUES('seeded','2')")
         c.execute("INSERT OR IGNORE INTO users(id,name,email,initials,role,password_hash) VALUES(1,'Match QA Admin','match@example.invalid','QA','admin','disabled'),(2,'Match Sales','owner@example.invalid','OW','sales','disabled'),(3,'Other Sales','other@example.invalid','OT','sales','disabled')")
-        c.execute("INSERT OR IGNORE INTO sessions VALUES('match-admin',1,'2099-01-01'),('match-owner',2,'2099-01-01'),('match-other',3,'2099-01-01')")
-        c.execute("INSERT OR IGNORE INTO buyers(id,name,country,am_user_id,is_demo) VALUES(1,'QA Sourcing Buyer','Pakistan',2,0)")
+        c.execute("INSERT OR IGNORE INTO sessions VALUES('b228429353490eaa7b12ddd177e5021bc4713cc92130ce9cf2c82a36491cd1d8',1,'2099-01-01'),('9930e501f53c6d03b55945a3bb710ae5523e1627cd7d66f3d42209dc9a2788d9',2,'2099-01-01'),('019da938939337e9750555ce84ec20ba86c3222dcc7e056bee27863dcd7c35bd',3,'2099-01-01')")
+        c.execute("INSERT OR IGNORE INTO buyers(id,name,country,am_user_id,is_demo) VALUES(1,'QA Sourcing Buyer','Germany',2,0),(4,'QA Karachi Buyer','Pakistan',2,0),(5,'QA Unknown Buyer','',2,0)")
         if not c.execute('SELECT 1 FROM contacts WHERE buyer_id=1').fetchone():c.execute("INSERT INTO contacts(buyer_id,name,email) VALUES(1,'QA Contact','buyer@example.invalid')")
     discovery();qualification();catalog();stock();foundation(connection);buyer_discovery(connection);rfq(connection);intent();storage.migrate()
 
@@ -31,7 +31,7 @@ def client(tmp_path,monkeypatch):
     app=FastAPI();app.include_router(api.router);cl=TestClient(app);cl.cookies.set('cp_session','match-admin');return cl
 
 def req(**kwargs):
-    data={'buyer_id':1,'product':'Corrugated cartons','material':'corrugated cardboard','grade':'A','gsm':'300','dimensions':'10 x 20 cm','quantity':'1000','unit':'pcs','delivery_location':'Lahore','delivery_date':'2099-01-01','evidence':[{'source':'qa-authorized','quote':'Explicit synthetic buyer requirements'}]};data.update(kwargs);return Requirement(**data)
+    data={'buyer_id':1,'product':'Corrugated cartons','material':'corrugated cardboard','grade':'A','gsm':'300','dimensions':'10 x 20 cm','quantity':'1000','unit':'pcs','delivery_location':'Hamburg, Germany','delivery_date':'2099-01-01','evidence':[{'source':'qa-authorized','quote':'Explicit synthetic buyer requirements'}]};data.update(kwargs);return Requirement(**data)
 
 def offer(**kwargs):
     d={'catalog_id':1,'vendor_id':1,'supplier':'QA Supplier','product':'Corrugated cartons','material':'corrugated board','grade':'A','gsm':'300','dimensions_mm':['100','200'],'quantity':'1000','unit':'pcs','moq':'100','lead_days':2,'location':'Lahore','valid_until':'2099-01-01','price':'50','currency':'PKR','price_unit':'piece','blocked':[],'uncertain':[],'freshness':{'state':'Fresh'},'verified':True};d.update(kwargs);return d
@@ -39,7 +39,7 @@ def offer(**kwargs):
 def seed_offer(id=1,qty=600):
     with connection() as c:
         c.execute("INSERT OR IGNORE INTO vendors(id,code,name,status) VALUES(?,?,?,'active')",(id,'QA-'+str(id),'QA Verified Supplier '+str(id)))
-        c.execute("INSERT OR IGNORE INTO discovery_leads(id,company,name_key,linked_vendor_id,source_type,discovered_at,updated_at) VALUES(?,?,?,?,'Website Submission',?,?)",(id,'QA Verified Supplier '+str(id),'qasupplier'+str(id),id,now(),now()))
+        c.execute("INSERT OR IGNORE INTO discovery_leads(id,company,name_key,country,linked_vendor_id,source_type,discovered_at,updated_at) VALUES(?,?,?,'Pakistan',?,'Website Submission',?,?)",(id,'QA Verified Supplier '+str(id),'qasupplier'+str(id),id,now(),now()))
         if not c.execute('SELECT 1 FROM qualification_jobs WHERE lead_id=?',(id,)).fetchone():c.execute("INSERT INTO qualification_jobs(lead_id,kind,status,actor,input,fingerprint,created_at,report,review_status) VALUES(?,'verification','Completed','QA','{}',?,?,?,'Reviewed')",(id,'identity'+str(id),now(),json.dumps({'findings':[{'category':'identity','result':'Supported'}]})))
         c.execute('INSERT OR IGNORE INTO stock_policies(vendor_id,enabled,updated_at) VALUES(?,1,?)',(id,now()))
         job='catalog'+str(id);c.execute("INSERT OR IGNORE INTO catalog_jobs(id,vendor_id,fingerprint,name,kind,status,created_by,created_at,updated_at) VALUES(?,?,?,'qa-catalog.csv','csv','Published',1,?,?)",(job,id,job,now(),now()))
@@ -61,7 +61,7 @@ def run_job(client,id):
     r=client.post('/api/v1/buyer-matching/run',json={'requirement_ids':[id]});assert r.status_code==202,r.text
     j=client.get('/api/v1/buyer-matching/jobs/'+str(r.json()['jobs'][0]['id']));assert j.status_code==200,j.text;assert j.json()['status']=='Completed',j.text;return j.json()
 
-@pytest.mark.parametrize('material,status',[('corrugated board','Exact Compatible'),('kraft','Incompatible'),(None,'Requires Clarification')])
+@pytest.mark.parametrize('material,status',[('corrugated board','Exact Compatible'),('kraft','Requires Clarification'),(None,'Requires Clarification')])
 def test_material_hard_constraints(material,status):
     c=engine.evaluate(norm.normalize(req()),offer(material=material),Settings());assert c['status']==status
 @pytest.mark.parametrize('gsm,tolerance,status',[('300',None,'Exact Compatible'),('305','5','Within Explicit Tolerance'),('305.001','5','Incompatible'),(None,'5','Requires Clarification')])
@@ -174,7 +174,7 @@ def test_mock_ai_explanations_do_not_override_constraints(client,monkeypatch,fai
             return SimpleNamespace(text=json.dumps({'fact_ids':[999] if failure=='bad' else [0],'clarification_ids':[]}))
         yield SimpleNamespace(models=SimpleNamespace(generate_content=generate))
     monkeypatch.setenv('BUYER_MATCH_AI_AUTHORIZED','1');monkeypatch.setattr(ai,'configured',lambda:True);monkeypatch.setattr(ai.provider,'client',fake_client);monkeypatch.setattr(ai.provider,'resolve_model',lambda *_:'mock-model');monkeypatch.setattr(ai.provider,'quota_reason',lambda _:None);monkeypatch.setattr(ai.provider,'provider_failure',lambda *args:('Controlled failure',False))
-    candidate=engine.evaluate(norm.normalize(req()),offer(material='kraft'),Settings());result=ai.explain(j['id'],[candidate],True)
+    candidate=engine.evaluate(norm.normalize(req()),offer(material='duplex board'),Settings());result=ai.explain(j['id'],[candidate],True)
     assert candidate['status']=='Incompatible' and len(calls)==1
     assert ('fallback' in result['status'])==bool(failure)
 
@@ -183,7 +183,7 @@ def test_rfq_import_corrections_and_lifecycle_invalidation(client):
     r=intake_enquiry(connection,{'id':'QA-RFQ-MATCH','company':'QA Sourcing Buyer','email':'buyer@example.invalid','message':'Formal RFQ for cartons','attachments':[]})
     extract_and_persist(connection,r['id'],'rfq.csv',b'Product,Material,GSM,Dimensions,Quantity,Unit\nCarton,corrugated,300,10 x 20 cm,1000,pcs\n')
     with connection() as c:
-        extraction=c.execute('SELECT * FROM buyer_rfq_extractions WHERE rfq_id=?',(r['id'],)).fetchone();draft=json.loads(extraction['draft_json']);draft.update(delivery_location='Lahore',required_delivery_date='2099-01-01',missing_fields=[])
+        extraction=c.execute('SELECT * FROM buyer_rfq_extractions WHERE rfq_id=?',(r['id'],)).fetchone();draft=json.loads(extraction['draft_json']);draft.update(delivery_location='Hamburg, Germany',required_delivery_date='2099-01-01',missing_fields=[])
         c.execute('INSERT INTO buyer_rfq_revisions(extraction_id,version,draft_json,note,actor_id,created_at) VALUES(?,1,?,?,1,?)',(extraction['id'],json.dumps(draft),'QA authorized correction',now()))
         c.execute("UPDATE buyer_rfq_extractions SET status='Approved' WHERE id=?",(extraction['id'],));c.execute("INSERT INTO buyer_rfq_workflow(rfq_id,state,buyer_id) VALUES(?,'Ready for Matching',1)",(r['id'],))
     response=client.post('/api/v1/buyer-matching/requirements/import',json={'source_type':'rfq','source_id':r['id']});assert response.status_code==200,response.text
@@ -206,7 +206,7 @@ def test_intent_handoff_and_enquiry_integration(client):
 def test_product_form_expiry_and_fuzzy_safety():
     r=norm.normalize(req());assert engine.evaluate(r,offer(product='Corrugated sheets'),Settings())['status']=='Incompatible'
     assert engine.evaluate(r,offer(valid_until='2001-01-01'),Settings())['status']=='Incompatible'
-    assert engine.evaluate(r,offer(material='corrugatted cardboard'),Settings())['status']=='Incompatible'
+    assert engine.evaluate(r,offer(material='corrugatted cardboard'),Settings())['status']=='Requires Clarification'
     assert norm.terminology('duplex paperboard','duplex board')>50
 
 def test_ranking_is_explainable_and_currency_groups_are_separate():
@@ -228,3 +228,63 @@ def test_bad_inputs_and_unresolved_clarification_block_sourcing(client):
     response=client.post(f"/api/v1/buyer-matching/jobs/{j['id']}/clarification",json={'reason':'Buyer specifications require additional confirmation'});assert response.status_code==200
     assert client.get('/api/v1/buyer-matching/jobs/'+str(j['id'])).json()['needs_clarification']
     assert client.post('/api/v1/buyer-matching/shortlists',json={'job_id':j['id'],'candidate_ids':[j['candidates'][0]['id']],'reason':'Attempt to bypass clarification'}).status_code==409
+
+
+@pytest.mark.parametrize('buyer',[4,5])
+def test_asian_or_unknown_buyer_cannot_open_a_match_requirement(client,buyer):
+    r=client.post('/api/v1/buyer-matching/requirements/manual',json=req(buyer_id=buyer).model_dump(mode='json'))
+    assert r.status_code==422 and 'Buyer' in r.json()['detail']
+    with connection() as c:assert c.execute('SELECT country FROM buyers WHERE id=?',(buyer,)).fetchone()[0] in ('Pakistan','')
+
+def test_match_indexes_exist(client):
+    with connection() as c:
+        def cols(table):return {r[2] for n in [i[1] for i in c.execute(f'PRAGMA index_list({table})')] for r in c.execute(f'PRAGMA index_info({n})')}
+        assert 'job_id' in cols('buyer_match_candidates') and 'processed' in cols('buyer_match_events')
+
+# ---- export door-to-door logistics and material families (2026-12-02) ----
+def _ev(request_kwargs=None,**offer_kwargs):
+    return engine.evaluate(norm.normalize(req(**(request_kwargs or {}))),offer(**offer_kwargs),Settings())
+
+def test_export_delivery_to_target_country_is_compatible_with_non_blocking_note():
+    c=_ev({'delivery_location':'Hamburg, Germany'},location='Lahore warehouse')
+    assert c['status']=='Exact Compatible' and not c['failed_constraints'] and not c['uncertain_fields']
+    assert any('freight' in s and 'quotation' in s for s in c['checks'])
+
+@pytest.mark.parametrize('place',['Dubai, UAE','Houston, United States','Paris, France'])
+def test_gulf_usa_eu_destinations_pass(place):assert _ev({'delivery_location':place},location='Karachi')['status']=='Exact Compatible'
+
+def test_destination_outside_target_markets_is_blocked_with_country_rule():
+    c=_ev({'delivery_location':'Tokyo, Japan'});assert c['status']=='Incompatible' and any('Delivery location rule' in s and 'target markets' in s for s in c['failed_constraints'])
+
+def test_unrecognised_destination_and_missing_fields_need_clarification_not_failure():
+    assert _ev({'delivery_location':'Nowhereville'})['status']=='Requires Clarification'
+    assert _ev({'delivery_location':None})['status']=='Requires Clarification'
+    assert _ev({'delivery_date':None})['status']=='Requires Clarification'
+
+def test_delivery_date_past_or_before_lead_time_still_fails():
+    assert _ev({'delivery_date':'2001-01-01'})['status']=='Incompatible'
+    far=(dt.date.today()+dt.timedelta(days=2)).isoformat()
+    assert _ev({'delivery_date':far},lead_days=30)['status']=='Incompatible'
+
+def test_board_build_matches_kraft_text_but_conflicts_with_white_top():
+    assert norm.material_match('kraft corrugated board','K150/T125/K150')=='compatible'
+    assert norm.material_match('test liner','K150/T125/K150')=='compatible'
+    assert norm.material_match('white top corrugated','K150/T125/K150')=='conflict'
+    assert norm.material_match('kraft','WT140/M100/WT140')=='conflict'
+    assert norm.material_match('duplex board','K150/T125/K150')=='conflict'
+    assert norm.material_match('corrugated board','K150/T125/K150')=='compatible'
+
+def test_unknown_material_is_uncertain_not_failed():
+    assert norm.material_match('mystery stuff','K150/T125/K150')=='unknown'
+    assert norm.material_match('kraft corrugated board','corrugated')=='unknown'
+    c=_ev({'material':'kraft corrugated board'},material='corrugated');assert c['status']=='Requires Clarification' and not c['failed_constraints']
+    assert _ev({'material':'kraft corrugated board'},material='K150/T125/K150')['status']=='Exact Compatible'
+    assert _ev({'material':'white top'},material='K150/T125/K150')['status']=='Incompatible'
+
+def test_revise_requirement_makes_new_review_required_revision(client):
+    old=create_requirement(client)
+    r=client.post(f'/api/v1/buyer-matching/requirements/{old}/revise',json={'quantity':'500','delivery_location':'Rotterdam, Netherlands','delivery_date':'2099-06-01','reason':'Buyer corrected quantity and place'});assert r.status_code==200,r.text
+    new=client.get('/api/v1/buyer-matching/requirements').json()['items'];by={x['id']:x for x in new}
+    n=by[r.json()['requirement_id']];assert n['status']=='Needs Review' and n['payload']['quantity']=='500' and n['payload']['delivery_location']=='Rotterdam, Netherlands' and n['payload']['evidence']
+    assert by[old]['status']=='Rejected'
+    assert client.post(f'/api/v1/buyer-matching/requirements/{old}/revise',json={'quantity':'5','reason':'again please'}).status_code==409

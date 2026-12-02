@@ -175,7 +175,11 @@ def save(payload, actor, identity=None):
 def listing():
     with connection() as conn:
         return {'sender': config()['from'], 'rows': [dict(row) for row in conn.execute(
-            'SELECT id,subject,status,revision,updated_at FROM email_drafts ORDER BY updated_at DESC,id DESC')]}
+            """SELECT d.id,d.subject,d.status,d.revision,d.sender,d.created_at,d.updated_at,
+              (SELECT group_concat(r.email_address, ', ') FROM email_draft_recipients r WHERE r.message_id=d.id) recipient_summary,
+              (SELECT count(*) FROM email_draft_attachments f WHERE f.message_id=d.id) attachment_count,
+              COALESCE((SELECT a.status FROM email_approvals a WHERE a.draft_id=d.id ORDER BY a.id DESC LIMIT 1),'Not requested') approval_status
+              FROM email_drafts d ORDER BY d.updated_at DESC,d.id DESC""")]}
 
 
 @router.post('', status_code=201)
@@ -202,6 +206,40 @@ def discard(identity: int, payload: Discard, user=Depends(admin)):
         invalidate(conn, identity, user['id'], 'Cancelled')
         conn.execute("UPDATE email_drafts SET status='Discarded',revision=revision+1,updated_at=? WHERE id=?", (now(), identity))
         return record_revision(conn, read(conn, identity), user['id'], 'Discarded')
+
+
+@router.post('/{identity}/duplicate', status_code=201)
+def duplicate(identity: int, payload: Discard, user=Depends(admin)):
+    with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        source = read(conn, identity)
+        if source['revision'] != payload.revision:
+            raise HTTPException(409, 'Draft changed; refresh before duplicating')
+        stamp = now()
+        copy_id = conn.execute("""INSERT INTO email_drafts
+          (sender,subject,body_text,body_html,related_business_entity,revision,created_at,updated_at)
+          VALUES(?,?,?,?,?,1,?,?)""", (source['sender'], source['subject'], source['body_text'],
+          source['body_html'], source['related_business_entity'], stamp, stamp)).lastrowid
+        conn.executemany('INSERT INTO email_draft_recipients VALUES(?,?,?,?)', [
+            (copy_id, item['recipient_type'], item['email_address'], item['display_name'])
+            for item in source['recipients']])
+        for attachment in source['attachments']:
+            row = conn.execute('SELECT * FROM email_draft_attachments WHERE id=? AND message_id=?',
+                               (attachment['id'], identity)).fetchone()
+            # The byte object is immutable and content-addressed; each copy gets distinct metadata.
+            reference = uuid.uuid4().hex
+            data = conn.execute('SELECT content FROM email_draft_attachment_bytes WHERE storage_reference=?',
+                                (row['storage_reference'],)).fetchone()
+            conn.execute("""INSERT INTO email_draft_attachments
+              (message_id,filename,media_type,size,content_hash,storage_reference,created_at)
+              VALUES(?,?,?,?,?,?,?)""", (copy_id, row['filename'], row['media_type'], row['size'],
+              row['content_hash'], reference, stamp))
+            if not data:
+                # Raising rolls back the whole transaction, so no half-copied draft is left behind.
+                raise HTTPException(409, f"Attachment {row['filename']} has no stored content; the draft cannot be duplicated")
+            conn.execute('INSERT INTO email_draft_attachment_bytes VALUES(?,?)', (reference, data['content']))
+        action = 'Duplicated with attachments' if source['attachments'] else 'Duplicated'
+        return record_revision(conn, read(conn, copy_id), user['id'], action)
 
 
 @router.get('/{identity}/revisions')
@@ -388,11 +426,33 @@ def outbox(q: str = '', status: str = '', page: int = 1):
     if page < 1 or page > 100000:
         raise HTTPException(422, 'Invalid page')
     with connection() as conn:
-        rows = conn.execute("""SELECT a.id FROM email_approvals a JOIN email_send_attempts s ON s.approval_id=a.id
+        rows = conn.execute("""SELECT a.id FROM email_approvals a LEFT JOIN email_send_attempts s ON s.approval_id=a.id
             WHERE (?='' OR a.status=?) AND (a.snapshot LIKE ? OR s.provider_id LIKE ?)
             ORDER BY a.id DESC LIMIT 21 OFFSET ?""",
             (status,status,'%'+q[:100]+'%','%'+q[:100]+'%',(page-1)*20)).fetchall()
-        return {'rows':[approval_row(conn,r['id']) for r in rows[:20]], 'more':len(rows)>20}
+        return {'rows':[approval_row(conn,r['id']) for r in rows[:20]], 'more':len(rows)>20,
+                'supplier_access':supplier_access_rows(conn,q,status,page)}
+
+
+def mask_email(address):
+    name,_,domain = (address or '').partition('@')
+    return (name[:1]+'***@'+domain) if domain else '***'
+
+
+def supplier_access_rows(conn,q,status,page):
+    """Supplier portal invitations and password resets for the Outbox. Read only. Never returns the token, its digest or its id."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='supplier_access_tokens'").fetchone():
+        return []
+    rows = conn.execute("""SELECT t.id,t.email,t.purpose,t.status,t.created_at,t.expires_at,t.consumed_at,t.revoked_at,
+            (t.provider_id IS NOT NULL AND t.provider_id!='') has_ref,v.name supplier FROM supplier_access_tokens t
+        LEFT JOIN vendors v ON v.id=t.vendor_id
+        WHERE (?='' OR t.status=?) AND (?='' OR t.email LIKE ? OR v.name LIKE ?)
+        ORDER BY t.created_at DESC LIMIT 20 OFFSET ?""",
+        (status,status,q[:100],'%'+q[:100]+'%','%'+q[:100]+'%',(page-1)*20)).fetchall()
+    return [{'ref':hashlib.sha256(r['id'].encode()).hexdigest()[:8],'type':'Supplier access',
+             'purpose':'Invitation' if r['purpose']=='invite' else 'Password reset','recipient':mask_email(r['email']),
+             'supplier':r['supplier'],'status':'Accepted' if r['consumed_at'] else 'Revoked' if r['revoked_at'] else r['status'],
+             'created_at':r['created_at'],'expires_at':r['expires_at'],'provider_reference':bool(r['has_ref'])} for r in rows]
 
 
 @router.post('/{identity}/approvals')
@@ -469,6 +529,37 @@ def approval_action(identity: int, payload: ApprovalAction, user=Depends(admin))
         return approval_row(conn,approval_id)
 
 
+def suppression_reason(conn, address):
+    """Return why this address must not be emailed, or None. Covers contact flags, supplier opt-out/exclusion and bounce/complaint history."""
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'stock_messages' in tables and not {'direction', 'recipient', 'provider_id'} <= {row[1] for row in conn.execute('PRAGMA table_info(stock_messages)')}:
+        tables.discard('stock_messages')  # minimal schemas used by isolated tests
+    address = address.lower()
+    if 'stock_contacts' in tables:
+        if conn.execute('SELECT 1 FROM stock_contacts WHERE lower(email)=? AND do_not_contact=1', (address,)).fetchone():
+            return 'is marked do not contact'
+        if 'stock_policies' in tables and conn.execute('''SELECT 1 FROM stock_contacts c JOIN stock_policies p ON p.vendor_id=c.vendor_id
+                WHERE lower(c.email)=? AND (p.opted_out=1 OR p.excluded=1)''', (address,)).fetchone():
+            return 'belongs to a supplier that opted out or is excluded'
+    if 'stock_messages' in tables and conn.execute(
+            "SELECT 1 FROM stock_messages WHERE direction='outgoing' AND lower(recipient)=? AND status IN ('Bounced','Complained')",
+            (address,)).fetchone():
+        return 'has bounced or complained about earlier email'
+    if {'stock_messages', 'stock_delivery_events'} <= tables and conn.execute(
+            '''SELECT 1 FROM stock_messages m JOIN stock_delivery_events e ON e.provider_id=m.provider_id
+               WHERE lower(m.recipient)=? AND e.kind IN ('email.bounced','email.complained','email.suppressed')''', (address,)).fetchone():
+        return 'has a bounce, complaint or suppression event on record'
+    # Admin draft sends record the provider id in email_send_attempts (not stock_messages), so look there too.
+    if {'stock_delivery_events', 'email_send_attempts', 'email_approvals', 'email_draft_recipients'} <= tables and conn.execute(
+            '''SELECT 1 FROM stock_delivery_events e
+               JOIN email_send_attempts s ON s.provider_id=e.provider_id
+               JOIN email_approvals a ON a.id=s.approval_id
+               JOIN email_draft_recipients r ON r.message_id=a.draft_id
+               WHERE lower(r.email_address)=? AND e.kind IN ('email.bounced','email.complained','email.suppressed')''', (address,)).fetchone():
+        return 'has a bounce, complaint or suppression event on record'
+    return None
+
+
 def validate_sendable(conn, record, encode=False):
     sender = config()['from']
     if record['sender'] != sender:
@@ -479,6 +570,9 @@ def validate_sendable(conn, record, encode=False):
     for item in record['recipients']:
         recipient = Recipient.model_validate(item)
         recipients[recipient.recipient_type].append(recipient.email_address)
+        reason = suppression_reason(conn, recipient.email_address)
+        if reason:
+            raise HTTPException(422, f'Cannot send: {recipient.email_address} {reason}. Remove this recipient (suppressed: do not contact).')
     if not recipients['to'] or not record['subject'] or not record['body_text']:
         raise HTTPException(422,'A To address, subject and plain-text body are required')
     if record['body_html']:

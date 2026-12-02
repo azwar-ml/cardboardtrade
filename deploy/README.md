@@ -1,0 +1,37 @@
+# Deploy
+
+Last verified: 2026-11-29 (the files exist. **They have not been run with Docker yet.**)
+
+| File | What it is |
+|---|---|
+| `../backend/Dockerfile` | One backend image. Each container chooses its role with env vars. |
+| `../frontend/Dockerfile` | Website and console. Build it from the repo root. |
+| `compose.single-host.yml` | Stage 1: one machine, five containers sharing one data volume. |
+
+
+**Local live restart:** see [RESTART_PROCEDURE.md](RESTART_PROCEDURE.md) for the coordinated frontend and backend restart, with backup, migration, checks and rollback.
+
+## Roles in `compose.single-host.yml`
+
+| Container | Runs | Key settings |
+|---|---|---|
+| `migrate` | All database migrations once, then exits | `python -m core.migrate` |
+| `api` | All API routes, no background workers | `CARDBOARD_WORKERS=none`, `CARDBOARD_RUN_RECOVERY=0` |
+| `research-worker` | Supplier discovery, buyer discovery, buyer intent workers | `CARDBOARD_SERVICES=none` |
+| `trade-worker` | Qualification, catalog, stock monitor, matching workers | `CARDBOARD_SERVICES=none` |
+| `frontend` | Website and console on port 3000 | `BACKEND_URL=http://api:8000` |
+
+What each setting means is in [backend/core/README.md](../backend/core/README.md).
+
+## Before the first start
+
+1. Put a copy of the real `trade.db` (or a backup) into the `trade-data` volume. Nothing in this setup creates or re-seeds it, and that is on purpose.
+2. Set `TRADE_DEPLOYMENT_ID` to one random value, the same for every container. The frontend uses it to check that it is talking to the right backend.
+3. Keep `STOCK_EMAIL_MODE=mock` unless the owner has explicitly approved live email.
+4. Check health with `GET /readyz` on the API. It returns 503 if the DB doesn't answer or an enabled worker has stopped.
+
+## Limits (read this before scaling)
+
+- **One machine only.** All containers share one SQLite file. Don't put the volume on network storage, and don't run these containers on different machines. Several machines need PostgreSQL first (Stage 2 in [MICROSERVICES_READINESS.md](../docs/architecture/MICROSERVICES_READINESS.md)).
+- **One copy of each worker container.** Job claims are now safe, but there are no job leases yet. Two copies of the same worker would each reset the other's running jobs on restart.
+- The `api` container can have more than one copy behind a load balancer only after the frontend stops writing the DB directly (OQ-027) and sessions are checked through one place.

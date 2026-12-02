@@ -6,6 +6,7 @@ from email.utils import parseaddr,getaddresses
 from .storage import connection, now, dump, settings, required, audit
 
 ITEM_FIELDS=('qty','price','currency','price_pkr','moq','lead_days','board','gsm','length_mm','width_mm','height_mm','style','flute','ply','status','valid_until','description')
+PAKISTAN=('pakistan','pk')
 ITEM_VERSION="json_object("+','.join("'%s',i.%s"%(f,f) for f in ITEM_FIELDS)+")"
 
 
@@ -25,18 +26,56 @@ def email(value):
     return address
 
 
-def eligibility(conn,vendor_id,contact_id=None):
+def portal_identity(conn,vendor_id):
+    """D-006 portal identity evidence: an admin approved BOTH the company and the document review, the account email
+    is verified, the account is not suspended, and the approved company profile has a Pakistani facility address.
+    Returns (ok, approved_company_payload_or_None)."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='supplier_profiles'").fetchone():return False,None
+    account=conn.execute('SELECT suspended,email_verified_at FROM supplier_profiles WHERE vendor_id=?',(vendor_id,)).fetchone()
+    if not account:return False,None
+    from agents.supplier_discovery.portal import RECORDS
+    reviews=conn.execute(RECORDS+" WHERE r.vendor_id=? AND r.kind IN ('company','document')",(vendor_id,)).fetchall()
+    approved={row['kind'] for row in reviews if row['decision']=='Approved'}
+    company=next((row for row in reviews if row['kind']=='company' and row['decision']=='Approved'),None)
+    details=json.loads(company['payload']) if company else {}
+    pakistani=str(details.get('country') or '').strip().casefold() in PAKISTAN and len(str(details.get('facility_address') or '').strip())>=5
+    ok=not account['suspended'] and bool(account['email_verified_at']) and {'company','document'}<=approved and pakistani
+    return ok,(details if company else None)
+
+
+def eligibility(conn,vendor_id,contact_id=None,portal_stock=False):
+    """Reasons a supplier may not be used. portal_stock=True is for stock that came through the Supplier Portal
+    and its Verification Center: there, the Admin's approved company + document review (with a verified account and a
+    Pakistani facility address) counts as identity evidence, and email monitoring is not needed because portal stock
+    has its own freshness rule. Everything else is the same. Decided 2026-12-02 (OQ-053 -> D-006): an admin must have
+    approved BOTH the company review and the document review; a verified email is required but never enough on its own.
+    Product and stock approvals stay separate decisions (portal.eligible_stock)."""
     vendor=required(conn,'vendors',vendor_id)
     policy=conn.execute('SELECT * FROM stock_policies WHERE vendor_id=?',(vendor_id,)).fetchone()
-    reasons=[]
+    reasons=[];portal_country='';identity_via_portal=False
     if vendor['status']!='active':reasons.append('Supplier is not active/approved')
-    run=conn.execute('''SELECT j.* FROM qualification_jobs j JOIN discovery_leads l ON l.id=j.lead_id
+    has_profiles=conn.execute("SELECT 1 FROM sqlite_master WHERE name='supplier_profiles'").fetchone()
+    if has_profiles and conn.execute('SELECT 1 FROM supplier_profiles WHERE vendor_id=?',(vendor_id,)).fetchone():
+        identity_via_portal,details=portal_identity(conn,vendor_id)
+        details=details or {}
+        facility=str(details.get('country') or '').strip().casefold() in PAKISTAN and len(str(details.get('facility_address') or '').strip())>=5
+        if facility:portal_country='Pakistan'
+        else:reasons.append('Supplier needs an approved Pakistani facility address')
+        if not identity_via_portal and (facility or not details):
+            reasons.append('Supplier portal account or company verification is incomplete')
+    run=conn.execute('''SELECT j.*,l.country supplier_country FROM qualification_jobs j JOIN discovery_leads l ON l.id=j.lead_id
         WHERE l.linked_vendor_id=? AND j.kind='verification' ORDER BY j.id DESC LIMIT 1''',(vendor_id,)).fetchone()
+    countries=[str(value or '').strip() for value in (run['supplier_country'] if run else '',portal_country,vendor.get('country'))]
+    countries=[c for c in countries if c]
+    # Blank country is not evidence either way; any evidenced non-Pakistan country always blocks.
+    if not countries or any(c.casefold() not in PAKISTAN for c in countries):
+        reasons.append('Supplier location is not evidenced as Pakistan')
     report=json.loads(run['report'] or '{}') if run else {}
     supported=any(f.get('category')=='identity' and f.get('result')=='Supported' for f in report.get('findings',[]))
-    if not run or run['status']!='Completed' or run['review_status']!='Reviewed' or not supported:
+    portal_ok=portal_stock and identity_via_portal and portal_country=='Pakistan'
+    if (not run or run['status']!='Completed' or run['review_status']!='Reviewed' or not supported) and not portal_ok:
         reasons.append('Requires linked Agent #2 completed Admin-reviewed independent identity evidence')
-    if not policy or not policy['enabled']:reasons.append('Monitoring is not enabled')
+    if (not policy or not policy['enabled']) and not portal_stock:reasons.append('Monitoring is not enabled')
     if policy and (policy['excluded'] or policy['opted_out']):reasons.append('Supplier excluded or opted out')
     if contact_id:
         contact=required(conn,'stock_contacts',contact_id)

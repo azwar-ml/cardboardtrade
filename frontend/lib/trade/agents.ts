@@ -1,18 +1,54 @@
-export type AgentDemo = {
-  id: string; name: string; group: "Supplier agents" | "Buyer agents" | "Shared operations";
-  purpose: string; status: "Demo ready" | "Implemented development" | "Implemented locally tested" | "In development"; lastRun: string; metrics: { label: string; value: string }[];
-  activity: string[]; mode: string;
+/*
+ * The list of AI agents shown in the AI Control Center.
+ * This file holds only fixed facts (name, purpose, where the agent's records live).
+ * It holds NO numbers, no "last run" times and no status. Everything that changes comes from the backend
+ * (see lib/trade/agent-status.ts). Never add sample metrics here.
+ */
+export type AgentGroup = "Supplier agents" | "Buyer agents" | "Shared operations";
+export type AgentLink = { label: string; href: string };
+export type AgentInfo = {
+  id: string; name: string; group: AgentGroup; purpose: string;
+  /** Path under /api/console/ that serves this agent's summary. */
+  route: string;
+  /** What this agent is allowed to do, in plain words (a fixed policy, not a status). */
+  boundary: string;
+  /** Links to the commercial records this agent works on. */
+  records: AgentLink[];
+  /** Whether sales users may open the dashboard (all others are admin only). */
+  salesCanOpen?: boolean;
 };
 
-export const AGENT_DEMOS: AgentDemo[] = [
-  { id: "supplier-discovery", name: "Supplier Discovery", group: "Supplier agents", purpose: "Find candidate manufacturers from approved sources.", status: "Demo ready", lastRun: "Today · 09:12", metrics: [{label:"Candidates reviewed",value:"24"},{label:"New leads",value:"6"},{label:"Needs review",value:"3"}], activity:["6 candidate profiles staged","3 product claims flagged for human review","No supplier contacted"], mode:"Mock data · no external actions" },
-  { id: "supplier-qualification", name: "Supplier Qualification", group: "Supplier agents", purpose: "Track evidence, certifications and export readiness.", status: "Demo ready", lastRun: "Today · 08:40", metrics: [{label:"Profiles checked",value:"18"},{label:"Evidence complete",value:"11"},{label:"Open checks",value:"7"}], activity:["2 certificate expiry checks pending","5 product mappings remain provisional","No qualification decision made"], mode:"Mock data · no external actions" },
-  { id: "supplier-catalog", name: "Supplier Catalog Intake", group: "Supplier agents", purpose: "Import, review and publish source-backed supplier catalog offers.", status: "Implemented development", lastRun: "Database driven", metrics: [], activity: [], mode: "Implemented development workflow; Admin approval required" },
-  { id: "supplier-stock", name: "Supplier Stock Monitor", group: "Supplier agents", purpose: "Monitor supplier stock evidence and review communications and inventory changes.", status: "Implemented development", lastRun: "Database driven", metrics: [], activity: [], mode: "Implemented local email workflow; production activation separate" },
-  { id: "buyer-discovery", name: "Buyer Discovery", group: "Buyer agents", purpose: "Organize potential buyers by market and packaging needs.", status: "Implemented locally tested", lastRun: "Database driven", metrics: [], activity:[], mode:"Implemented locally; live research remains disabled" },
-  { id: "buyer-intent", name: "Buyer Intent Signals", group: "Buyer agents", purpose: "Review evidence-backed buyer requirements and purchasing signals.", status: "Implemented locally tested", lastRun: "Database driven", metrics: [], activity: [], mode: "Internal review; external AI disabled by default" },
-  { id: "buyer-matching", name: "Buyer Match Assistant", group: "Buyer agents", purpose: "Compare reviewed buyer requirements with verified supplier offers.", status: "Implemented locally tested", lastRun: "Database driven", metrics: [], activity: [], mode: "Internal sourcing proposals; no quotations or reservations" },
-  { id: "buyer-rfq", name: "Buyer RFQ Triage", group: "Buyer agents", purpose: "Group enquiries and suggest operator follow-up queues.", status: "In development", lastRun: "Database driven", metrics: [], activity:[], mode:"In development; Admin review required" },
-  { id: "ops-pricing", name: "Pricing & Margin Guard", group: "Shared operations", purpose: "Flag invalid rates, margin drift and quote anomalies.", status: "Demo ready", lastRun: "Today · 09:15", metrics: [{label:"Quotes sampled",value:"36"},{label:"Price flags",value:"2"},{label:"FX status",value:"Valid"}], activity:["2 sample quotes need review","FX must be finite and greater than zero","No prices updated"], mode:"Mock data · no external actions" },
-  { id: "ops-compliance", name: "Policy & Data Guard", group: "Shared operations", purpose: "Review privacy, permissions and communication policy checks.", status: "Demo ready", lastRun: "Today · 09:18", metrics: [{label:"Checks passed",value:"14/16"},{label:"Open findings",value:"2"},{label:"Channel",value:"Email only"}], activity:["Two sample records require operator review","Supplier identity and internal cost checks enabled","No outreach or calls"], mode:"Mock data · no external actions" },
+export const AGENTS: AgentInfo[] = [
+  { id: "supplier-discovery", name: "Supplier Discovery", group: "Supplier agents", route: "discovery",
+    purpose: "Find candidate manufacturers from approved sources.", boundary: "Finds and stages leads only. Nothing is contacted. A person approves every lead.",
+    records: [{ label: "Suppliers", href: "/console/vendors" }, { label: "Supplier enquiries", href: "/console/supplier-enquiries" }] },
+  { id: "supplier-qualification", name: "Supplier Qualification", group: "Supplier agents", route: "qualification",
+    purpose: "Check supplier evidence, certifications and market prices.", boundary: "Writes evidence and a suggestion. A person makes the decision.",
+    records: [{ label: "Verification Center", href: "/console/verification" }, { label: "Suppliers", href: "/console/vendors" }] },
+  { id: "supplier-catalog", name: "Supplier Catalog Intake", group: "Supplier agents", route: "catalog",
+    purpose: "Import, review and publish source-backed supplier catalog offers.", boundary: "Imported rows wait for admin approval before they become products.",
+    records: [{ label: "Pending product approvals", href: "/console/verification?kind=product" }, { label: "Verified inventory", href: "/console/verified-inventory" }] },
+  { id: "supplier-stock", name: "Supplier Stock Monitor", group: "Supplier agents", route: "stock",
+    purpose: "Ask suppliers for stock updates, read replies and review inventory changes.", boundary: "Real email stays off unless an admin switches it on. Replies are reviewed before stock changes.",
+    records: [{ label: "Verified inventory", href: "/console/verified-inventory" }, { label: "Email Operations", href: "/console/admin/email-operations" }] },
+  { id: "buyer-discovery", name: "Buyer Discovery", group: "Buyer agents", route: "buyer-discovery",
+    purpose: "Find possible buyer companies by market and packaging need.", boundary: "Live research needs separate admin authorization. Leads wait for review.",
+    records: [{ label: "Buyers", href: "/console/buyers" }] },
+  { id: "buyer-intent", name: "Buyer Intent Signals", group: "Buyer agents", route: "buyer-intent", salesCanOpen: true,
+    purpose: "Review evidence-backed buying signals and rank opportunities.", boundary: "Internal review only. External AI is off unless separately authorized.",
+    records: [{ label: "Buyer enquiries", href: "/console/enquiries" }, { label: "Buyers", href: "/console/buyers" }] },
+  { id: "buyer-matching", name: "Buyer Match Assistant", group: "Buyer agents", route: "buyer-matching", salesCanOpen: true,
+    purpose: "Compare reviewed buyer needs with verified supplier offers.", boundary: "Internal proposals only. No quotes and no stock reservation.",
+    records: [{ label: "Verified inventory", href: "/console/verified-inventory" }, { label: "Buyer enquiries", href: "/console/enquiries" }] },
+  { id: "buyer-rfq", name: "Buyer RFQ Triage", group: "Buyer agents", route: "buyer-rfq",
+    purpose: "Read requests for quotes and prepare follow-up drafts.", boundary: "Extraction is reviewed by a person before it is used.",
+    records: [{ label: "Buyer enquiries", href: "/console/enquiries" }] },
+  { id: "ops-pricing", name: "Pricing & Margin Guard", group: "Shared operations", route: "operations/pricing",
+    purpose: "Flag invalid rates, margin drift and quote anomalies.", boundary: "Raises flags only. It never changes a price.",
+    records: [{ label: "Pricing & Freight", href: "/console/admin/pricing" }] },
+  { id: "ops-compliance", name: "Policy & Data Guard", group: "Shared operations", route: "operations/compliance",
+    purpose: "Check privacy, permission and communication rules.", boundary: "Raises findings only. It never sends or blocks on its own.",
+    records: [{ label: "Sendout Tracking", href: "/console/sendouts" }] },
 ];
+
+export const agentById = (id: string) => AGENTS.find((agent) => agent.id === id);

@@ -1,10 +1,12 @@
 "use client";
 
 import SupplierPublicEvidence from "./SupplierPublicEvidence";
+import { apiJson, postInit } from "@/lib/trade/client-api";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Upload, FileSpreadsheet, Search, X, ArrowRight, Pause, Play } from "lucide-react";
-import { PageHead, Panel, Pill, Stat, Td, Th, fmtDate } from "./ui";
+import { PageHead, Panel, Pill, Stat, Td, Th, fmtDate, LoadingSkeleton } from "./ui";
+import AgentConnectionBadge from "./AgentConnectionBadge";
 
 type Data = Record<string, string | number | null>;
 type Product = { id: number; job_id: string; supplier: string; vendor_id: number; data: Data; source: Record<string, unknown>; raw: Data; errors: string[]; warnings: string[]; matches: Record<string, unknown>[]; status: string; version: number; target_id: number | null; update_fields: string[] };
@@ -14,10 +16,7 @@ type Options = { vendors: { id: number; name: string; code: string; status: stri
 const tabs = ["Overview", "Catalog Imports", "Product Review", "Supplier Catalog"];
 const base = "/api/console/catalog";
 async function api<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(base + path, { cache: "no-store", signal: AbortSignal.timeout(25000), ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
-  const result = await response.json();
-  if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Check the submitted fields and try again");
-  return result;
+  return apiJson<T>(base + path, body ? postInit(body) : {}, 25000);
 }
 export default function SupplierCatalogIntake() {
   const [tab, setTab] = useState("Overview"), [summary, setSummary] = useState<Summary>(), [options, setOptions] = useState<Options>();
@@ -83,17 +82,17 @@ export default function SupplierCatalogIntake() {
   async function openJob(id: string) { await act(async () => { const result = await api<Job>(`/imports/${id}`); setJobDetail(result); setMappingOpen(false); jobDialogRef.current?.showModal(); }, ""); }
   const button = "btn btn-line !h-9 !px-3 text-xs disabled:opacity-50";
   return <article data-testid="catalog-dashboard" className="min-w-0">
-    <PageHead title="Supplier Catalog Intake" sub="Import supplier evidence. Review every offer. Publish with a traceable source."><Pill tone="muted">Implemented ? development</Pill><Pill tone="info">Agent #3 · {!summary && error ? "Unavailable" : summary?.status ?? "Connecting"}</Pill><button className="btn btn-ink !h-10" onClick={() => switchTab("Catalog Imports")}><Upload size={16}/>Import Catalog</button></PageHead>
+    <PageHead title="Supplier Catalog Intake" sub="Import supplier evidence. Review every offer. Publish with a traceable source."><AgentConnectionBadge endpoint="/api/console/catalog/summary"/><button className="btn btn-ink !h-10" onClick={() => switchTab("Catalog Imports")}><Upload size={16}/>Import Catalog</button></PageHead>
     {error && <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error} <button onClick={() => void act(refresh, "Reconnected")} className="ml-3 underline">Retry</button></div>}
     {message && <p role="status" className="mb-4 rounded-lg bg-bone p-3 text-sm">{message}</p>}
     <div role="tablist" aria-label="Catalog sections" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">{tabs.map(t => <button role="tab" aria-selected={tab === t} key={t} onClick={() => switchTab(t)} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm ${tab === t ? "border-accent font-semibold text-accent" : "border-transparent text-stone"}`}>{t}</button>)}</div>
-    {loading ? <Panel className="p-8"><p role="status">Loading catalog records…</p></Panel> : !summary ? <Panel className="p-8"><p>Catalog data is unavailable. Use Retry to load records before interpreting counts or importing a catalog.</p></Panel> : <section role="tabpanel" aria-label={tab}>
+    {loading ? <LoadingSkeleton label="Loading catalog records…" /> : !summary ? <Panel className="p-8"><p>Catalog data is unavailable. Use Retry to load records before interpreting counts or importing a catalog.</p></Panel> : <section role="tabpanel" aria-label={tab}>
     {tab === "Overview" && <>
       <SupplierPublicEvidence productFamilies />
       {summary.imports === 0 && <Panel className="mb-5 p-5"><h2 className="font-semibold">No supplier catalogs imported</h2><p className="mt-2 text-sm text-stone">Catalog offers are separate from existing inventory lots and earlier list uploads. Import a catalog from an existing supplier, review its rows and publish approved offers.</p><div className="mt-3 flex flex-wrap gap-3"><button className={button} onClick={() => switchTab("Catalog Imports")}>Import first supplier catalog</button><Link className="text-sm text-accent underline" href="/console/inventory">View existing inventory</Link></div></Panel>}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">{[["Catalog imports",summary?.imports],["Products extracted",summary?.extracted],["Awaiting review",summary?.awaiting_review],["Published offers",summary?.approved_products],["Failed imports",summary?.failed]].map(([label,value]) => <Stat key={label} label={String(label)} value={value ?? 0}/>)}</div>
       <div className="grid gap-5 lg:grid-cols-2"><Panel className="p-5"><h2 className="font-semibold">Recently processed suppliers</h2>{summary?.recent.length ? summary.recent.map(r => <button key={r.id} onClick={() => void openJob(r.id)} className="flex w-full items-center justify-between gap-3 border-b border-line py-3 text-left text-sm"><span>{r.name}<span className="block text-xs text-stone">{r.parsed_count} products · {fmtDate(r.updated_at)}</span></span><Pill>{r.status}</Pill></button>) : <p className="py-8 text-sm text-stone">No imports yet. Start with an existing supplier and a catalog.</p>}</Panel>
-      <Panel className="p-5"><h2 className="font-semibold">Processing controls</h2><p className="my-3 text-sm text-stone">{summary?.active ?? 0} active jobs · one worker · no recurring website scraping</p><button disabled={busy} className={button} onClick={() => void act(() => api("/controls", { ...summary!.controls, paused: !summary!.controls.paused }), "Queue control saved")}>{summary?.controls.paused ? <Play size={14}/> : <Pause size={14}/>} {summary?.controls.paused ? "Resume queued jobs" : "Pause queued jobs"}</button>
+      <Panel className="p-5"><h2 className="font-semibold">Processing controls</h2><p className="my-3 text-sm text-stone">Operational state: {summary.status} · {summary?.active ?? 0} active jobs · one worker · no recurring website scraping</p><button disabled={busy} className={button} onClick={() => void act(() => api("/controls", { ...summary!.controls, paused: !summary!.controls.paused }), "Queue control saved")}>{summary?.controls.paused ? <Play size={14}/> : <Pause size={14}/>} {summary?.controls.paused ? "Resume queued jobs" : "Pause queued jobs"}</button>
       <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void act(() => api("/controls", { paused: Boolean(summary?.controls.paused), max_rows: Number(f.get("rows")), max_file_mb: Number(f.get("mb")) }), "Import limits saved"); }}><label className="text-xs">Max rows<input name="rows" type="number" min="1" max="10000" defaultValue={summary?.controls.max_rows} className="field mt-1 !w-28"/></label><label className="text-xs">Max MB<input name="mb" type="number" min="1" max="20" defaultValue={summary?.controls.max_file_mb} className="field mt-1 !w-24"/></label><button className={button} disabled={busy}>Save limits</button></form>
       <div className="mt-5 border-t border-line pt-4 text-sm"><p>Gemini: {summary?.ai.enabled ? `Configured · ${summary.ai.key_name}` : "Unavailable · parser and manual review remain active"}</p><p className="mt-1 text-xs text-stone">At most one optional AI request per job. No search credits used by catalog intake.</p>{summary?.usage.map((u,i) => <p key={i} className="mt-2 text-xs">{u.status} · {u.requests} requests · {u.input_tokens + u.output_tokens} tokens</p>)}</div></Panel></div>
       <Panel className="mt-5 p-5"><h2 className="font-semibold">Recent activity</h2>{summary?.activity.map((a,i) => <p key={i} className="mt-3 flex justify-between text-sm"><span>{a.action}</span><span className="text-stone">{fmtDate(a.created_at)}</span></p>)}</Panel>

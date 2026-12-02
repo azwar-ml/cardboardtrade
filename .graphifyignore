@@ -1,0 +1,10 @@
+# Paths graphify should not index (see docs/architecture/code-graph.md)
+.tmp/
+.next/
+node_modules/
+storage/
+graphify-out/
+**/*.bak
+frontend/data/
+backend/.venv/
+docs/archive/

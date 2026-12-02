@@ -33,8 +33,8 @@ export default async function Users({searchParams}: {searchParams: Promise<{save
   const {saveError,saved} = await searchParams;
   return (
     <>
-      {saveError && <p role="alert">{saveError}</p>}{saved && <p role="status">Account saved.</p>}
-      <PageHead title="Users" sub="Admins manage pricing, freight, users and can block vendors or buyers. Sales run uploads, inventory, buyers and sendouts." />
+      {saveError && <p role="alert" className="mb-4 rounded-[6px] bg-[#fbe6e1] px-4 py-3 text-sm text-[#a12d16]">{saveError}</p>}{saved && <p role="status" className="mb-4 rounded-[6px] bg-[#e6f2ea] px-4 py-3 text-sm text-[#1f6b3a]">Account saved.</p>}
+      <PageHead title="Users & Roles" sub="Admins manage pricing, freight, users and can block vendors or buyers. Sales run uploads, inventory, buyers and sendouts." />
       <Panel className="mb-6 overflow-x-auto">
         <table className="w-full"><thead><tr><Th>Name</Th><Th>Email</Th><Th>Initials</Th><Th>Role</Th><Th>Active</Th><Th>New password</Th><Th>Since</Th><Th></Th></tr></thead>
           <tbody>{users.map((u) => (

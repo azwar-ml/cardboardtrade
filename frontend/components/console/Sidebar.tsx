@@ -1,36 +1,67 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Boxes, Upload, Factory, Users, Send, LineChart, Settings2, UserCog, LayoutDashboard, LogOut, FileSpreadsheet, Bot, Mail, Menu, X } from "lucide-react";
 import { Mark } from "@/components/Logo";
 import type { User } from "@/lib/trade/auth";
 
 const groups = (admin: boolean) => [
-  { title: null, items: [{ href: "/console", label: "Overview", icon: LayoutDashboard, exact: true }] },
-  { title: "Supply", items: [
-    { href: "/console/inventory", label: "Inventory", icon: Boxes },
-    { href: "/console/uploads", label: "List Upload", icon: Upload },
-    { href: "/console/vendors", label: "Vendors", icon: Factory },
-    { href: "/api/console/template", label: "Supplier template", icon: FileSpreadsheet, external: true },
+  { title: "Overview", items: [{ href: "/console", label: "Operational Dashboard", icon: LayoutDashboard, exact: true }] },
+  { title: "Supplier Management", items: [
+    { href: "/console/vendors", label: "Suppliers", icon: Factory },
+    ...(admin ? [
+      { href: "/console/supplier-enquiries", label: "Supplier Enquiries", icon: Mail },
+      { href: "/console/supplier-invitations", label: "Supplier Invitations", icon: Mail },
+      { href: "/console/verification", label: "Verification Center", icon: Factory },
+    ] : []),
   ] },
-  { title: "Demand", items: [{ href: "/console/buyers", label: "Buyers", icon: Users }, { href: "/console/enquiries", label: "Enquiries", icon: Mail }] },
-  { title: "Deals", items: [
+  { title: "Inventory Management", items: [
+    ...(admin ? [{ href: "/console/verified-inventory", label: "Verified Virtual Inventory", icon: Boxes }] : []),
+    { href: "/console/inventory", label: "Inventory", icon: Boxes },
+    { href: "/console/uploads", label: "Catalog & List Uploads", icon: Upload },
+    ...(admin ? [
+      { href: "/console/verification?kind=product", label: "Pending Product Approvals", icon: Boxes },
+      { href: "/console/admin/agents/supplier-stock", label: "Stock Monitoring", icon: Boxes, exact: true },
+      { href: "/api/console/template", label: "Supplier template", icon: FileSpreadsheet, external: true },
+    ] : []),
+  ] },
+  { title: "Buyer Management", items: [{ href: "/console/buyers", label: "Buyers", icon: Users }, { href: "/console/enquiries", label: "Buyer Enquiries", icon: Mail }] },
+  { title: "Commercial Operations", items: [
     { href: "/console/sendouts/new", label: "Buyer Sendouts", icon: Send, match: /^\/console\/sendouts\/(new|\d+)/ },
     { href: "/console/sendouts", label: "Sendout Tracking", icon: LineChart, exact: true },
+    ...(admin ? [
+      { href: "/console/admin/pricing", label: "Pricing & Freight", icon: Settings2 },
+      { href: "/console/admin/agents/buyer-discovery?tab=Export%20Quotations", label: "Export Quotations", icon: LineChart },
+    ] : []),
   ] },
-  ...(admin ? [{ title: "Admin", items: [
-    { href: "/console/admin/pricing", label: "Pricing & Freight", icon: Settings2 },
-    { href: "/console/admin/users", label: "Users", icon: UserCog },
-    { href: "/console/admin/agents", label: "AI Control Center", icon: Bot },
+  ...(admin ? [{ title: "Administration", items: [
+    { href: "/console/admin/users", label: "Users & Roles", icon: UserCog },
+    { href: "/console/admin/agents", label: "AI Control Center", icon: Bot, match: /^\/console\/admin\/agents(?!\/supplier-stock)/ },
     { href: "/console/admin/email-operations", label: "Email Operations", icon: Mail },
   ] }] : []),
 ];
 
 export default function Sidebar({ user }: { user: User }) {
   const path = usePathname();
+  const search = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
   const sections = groups(user.role === "admin");
+  // An item whose link has a query string (for example ?kind=product) is active only when that query matches.
+  // An item without a query on the same path stays inactive while a sibling with a matching query is active.
+  const allItems = sections.flatMap((g) => g.items);
+  const queryMatch = (href: string) => {
+    const [base, query] = href.split("?");
+    if (!query || path !== base) return false;
+    return [...new URLSearchParams(query)].every(([k, v]) => search.get(k) === v);
+  };
+  const isActive = (it: { href: string; match?: RegExp; exact?: boolean }) => {
+    if (it.href.includes("?")) return queryMatch(it.href);
+    const claimed = allItems.some((o) => o !== it && o.href.includes("?") && o.href.split("?")[0] === path && queryMatch(o.href));
+    if (claimed) return false;
+    if (it.match) return it.match.test(path);
+    return it.exact ? path === it.href : path === it.href || path.startsWith(`${it.href}/`);
+  };
   return (
     <aside className="sticky top-0 z-30 flex w-full shrink-0 flex-col border-b border-line bg-paper lg:sticky lg:h-dvh lg:w-60 lg:border-b-0 lg:border-r">
       <div className="flex min-h-16 items-center justify-between gap-3 px-4 py-3 lg:px-5 lg:pt-5">
@@ -51,7 +82,7 @@ export default function Sidebar({ user }: { user: User }) {
             {g.title && <p className="label-mono mb-1.5 px-2 text-[11px] text-stone">{g.title}</p>}
             <ul className="space-y-0.5">
               {g.items.map((it) => {
-                const active = "match" in it && it.match ? it.match.test(path) : "exact" in it && it.exact ? path === it.href : path.startsWith(it.href);
+                const active = isActive(it as { href: string; match?: RegExp; exact?: boolean });
                 const Icon = it.icon;
                 const cls = `group relative flex min-h-10 items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 ${active ? "bg-[#f7eee9] font-medium text-ink" : "text-ink/80 hover:bg-bone hover:text-ink"}`;
                 const onClick = () => setMobileOpen(false);

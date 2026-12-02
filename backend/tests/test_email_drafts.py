@@ -40,7 +40,11 @@ def test_draft_lifecycle(tmp_path, monkeypatch):
     assert response.status_code == 201
     record = response.json()
     assert {r['recipient_type'] for r in record['recipients']} == {'to', 'cc', 'bcc'}
-    assert client.get(route).json()['rows'][0]['id'] == record['id']
+    listed = client.get(route).json()['rows'][0]
+    assert listed['id'] == record['id']
+    assert listed['sender'] == 'test@example.com'
+    assert listed['recipient_summary'] == 'bcc@example.com, cc@example.com, to@example.com'
+    assert listed['attachment_count'] == 0 and listed['approval_status'] == 'Not requested'
     path = f"{route}/{record['id']}"
     assert client.get(path).json() == record
     with connect() as conn:
@@ -83,6 +87,15 @@ def test_draft_lifecycle(tmp_path, monkeypatch):
     upload = client.post(file_path+'?revision=1',files={'files':('hello.txt',data)})
     assert upload.status_code == 200
     attachment = upload.json()['attachments'][0]
+    duplicate = client.post(f"{route}/{record['id']}/duplicate", json={'revision':2})
+    assert duplicate.status_code == 201
+    duplicate_record = duplicate.json()
+    assert duplicate_record['id'] != record['id']
+    assert duplicate_record['revision'] == 1
+    assert duplicate_record['attachments'][0]['content_hash'] == attachment['content_hash']
+    duplicate_download = f"{route}/{duplicate_record['id']}/attachments/{duplicate_record['attachments'][0]['id']}"
+    assert client.get(duplicate_download).content == data
+    assert client.post(f"{route}/{record['id']}/duplicate", json={'revision':1}).status_code == 409
     download = f"{file_path}/{attachment['id']}"
     assert client.get(download).content == data
     assert client.get(f"{route}/{record['id']+1}/attachments/{attachment['id']}").status_code == 404
@@ -90,6 +103,7 @@ def test_draft_lifecycle(tmp_path, monkeypatch):
     approval_path = f"{route}/{record['id']}/approvals"
     assert TestClient(app).post(approval_path,json={'action':'request','revision':2}).status_code == 200
     pending = client.post(approval_path,json={'action':'request','revision':2}).json()
+    assert client.get(route+'/outbox/list',params={'status':'Pending Approval'}).json()['rows'][0]['id'] == pending['id']
     decision = {'revision':2,'approval_id':pending['id']}
     assert client.post(approval_path,json={**decision,'action':'reject','reason':'QA'}).json()['status']=='Rejected'
     pending = client.post(approval_path,json={'action':'request','revision':2}).json()

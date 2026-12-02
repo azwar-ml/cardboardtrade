@@ -1,5 +1,21 @@
 ﻿# Deployment handoff
 
+## 2026-12-01 rollout notes
+
+- Restart the frontend and the backend together. Sessions are now hashed, so everyone signs in again once. Old session rows are kept, but they no longer match.
+- Set `TRADE_DEPLOYMENT_ID` to the same value on both services.
+- Set `TRUSTED_PROXY_HOPS` (frontend) and `CARDBOARD_TRUST_CLIENT_IP_HEADER=1` (backend) only when the backend can be reached only through Next, behind a known proxy. Otherwise leave them off.
+- Export quotes need a one-time verified-backup migration (`backend/agents/export_quotes/migration.py`) before `/export-quotes` works. Run it only with owner approval, and only after a backup.
+- Use `CARDBOARD_DISABLE_PROVIDERS=1` for any QA run.
+
+## Email/RFQ workspace supplement (2026-11-23)
+
+Email Operations at `/console/admin/email-operations` now provides Overview, Inbox, Compose, Drafts, Outbox, Sent, Quarantine & Review, RFQ Processing, and Settings & Health. Its new typed FastAPI prefix is `/api/v1/stock/email-workspace`; the existing guarded draft prefix remains `/api/v1/stock/drafts`. Additive startup migration creates `email_message_state`, `email_rfq_processing`, and `email_rfq_processing_status`. No new dependency or provider was added.
+
+Use `start-local.ps1 -RecoveryMode` for deployment review. It forces mock email mode, disables inbound authorization and live send, and suppresses workers. Verify anonymous workspace access returns 401. Use `scripts/verify-business-integrity.py --compare-email-workspace-migration` with a pre-start backup to prove all original rows and schedules are unchanged. Run `node scripts/email-rfq-workspace-browser.mjs` from `frontend` only against an authenticated local Admin session; it blocks non-read browser requests except a deliberately invalid draft validation request.
+
+Full implementation, endpoint behavior, migration constraints, provider gates, test totals, screenshots and current release verdict are in `EMAIL_RFQ_WORKSPACE_HANDOFF.md`.
+
 Cardboard Package is a B2B supplier and buyer operations console. Next.js serves the protected console on port 3000. FastAPI serves business APIs and workers on loopback port 8000. Both use the same SQLite database under frontend/data. The frontend API routes forward the session cookie to the agent APIs. Backend checks still apply.
 
 The AI Control Center links to Supplier Discovery, Supplier Qualification, Supplier Catalog Intake, Supplier Stock Monitor, Buyer Discovery, Buyer RFQ Triage, Buyer Intent Signals, Buyer Match Assistant, Pricing & Margin Guard, and Policy & Data Guard. Email Operations has its own Admin dashboard for drafts, attachments, approval, outbox and quarantine. The Operations agents provide internal evaluation and review workflows with the coverage in TEN_AGENT_ACCEPTANCE.md.

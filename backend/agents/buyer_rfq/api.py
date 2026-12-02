@@ -7,15 +7,16 @@ from email.message import EmailMessage
 from fastapi import APIRouter,Cookie,Depends,File,HTTPException,Query,Request,UploadFile,Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field,ConfigDict
+from core.auth import session_user
 from agents.supplier_discovery.storage import connection,database_path,now
 from agents.supplier_stock_monitor.mail import safe_header
 from .extraction import MAX_FILE_BYTES,validate_attachment,attachment_hash,RFQExtractionDraft
-from .storage import extract_and_persist,intake_enquiry
+from .storage import auto_extract_enquiry,extract_and_persist,intake_enquiry
 from .review import workflow,transition,event,effective,validate_approval,TRANSITIONS
 
 def admin(request:Request,cp_session:Optional[str]=Cookie(default=None)):
     with connection() as c:
-        row=c.execute('SELECT u.id,u.role FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token=? AND s.expires_at>? AND u.active=1',(cp_session or '',now())).fetchone()
+        row=session_user(c,cp_session,('id','role'))
     if not row:raise HTTPException(401,'Sign in required')
     if request.method!='GET' and row['role']!='admin':raise HTTPException(403,'Admin access required')
     return dict(row)
@@ -55,7 +56,12 @@ def settings():return {'formats':['csv','xlsx','pdf'],'max_bytes':MAX_FILE_BYTES
 @router.get('/options')
 def options():
     with connection() as c:
-        return {'buyers':[dict(r) for r in c.execute('SELECT id,name FROM buyers ORDER BY name')],'enquiries':[dict(r) for r in c.execute('SELECT id,company FROM enquiries ORDER BY received_at DESC LIMIT 100')]}
+        from agents.buyer_discovery.geography import buyer_market
+        buyers=[]
+        for r in c.execute('SELECT id,name,country,is_demo,status FROM buyers ORDER BY name'):
+            allowed,reason,_=buyer_market(r['country'])
+            buyers.append({'id':r['id'],'name':r['name'],'country':r['country'],'demo':bool(r['is_demo']),'status':r['status'],'eligible':bool(allowed) and not r['is_demo'] and r['status']!='blocked','reason':reason if not allowed else 'Demo buyer: matching needs a genuine buyer' if r['is_demo'] else 'Buyer is blocked' if r['status']=='blocked' else ''})
+        return {'buyers':buyers,'enquiries':[dict(r) for r in c.execute('SELECT id,company FROM enquiries ORDER BY received_at DESC LIMIT 100')]}
 @router.get('/summary')
 def summary():
     with connection() as c:
@@ -65,7 +71,7 @@ def summary():
 @router.get('/rfqs')
 def listing(page:int=Query(1,ge=1)):
     with connection() as c:
-        rows=c.execute("SELECT r.*,COALESCE(w.state,'Received') lifecycle FROM buyer_rfqs r LEFT JOIN buyer_rfq_workflow w ON w.rfq_id=r.id ORDER BY r.created_at DESC LIMIT 20 OFFSET ?",((page-1)*20,)).fetchall()
+        rows=c.execute("SELECT r.*,COALESCE(w.state,'Received') lifecycle,w.buyer_id linked_buyer_id FROM buyer_rfqs r LEFT JOIN buyer_rfq_workflow w ON w.rfq_id=r.id ORDER BY r.created_at DESC LIMIT 20 OFFSET ?",((page-1)*20,)).fetchall()
         return {'items':[dict(r) for r in rows],'page':page,'total':c.execute('SELECT count(*) FROM buyer_rfqs').fetchone()[0]}
 @router.post('/rfqs')
 def create(p:Create,user=Depends(admin)):
@@ -74,7 +80,8 @@ def create(p:Create,user=Depends(admin)):
         with connection() as c:row=c.execute('SELECT * FROM enquiries WHERE id=?',(p.enquiry_id,)).fetchone()
         if not row:raise HTTPException(404,'Enquiry not found')
         data=dict(row)
-    return intake_enquiry(connection,data,user['id'])
+    rfq=intake_enquiry(connection,data,user['id'])
+    return auto_extract_enquiry(connection,rfq,user['id']) if p.enquiry_id else rfq
 @router.get('/rfqs/{rfq_id}')
 def detail(rfq_id:str):
     with connection() as c:
@@ -174,6 +181,9 @@ def link(rfq_id:str,p:Link,user=Depends(admin)):
         c.execute('BEGIN IMMEDIATE');state=workflow(c,rfq_id)
         if state['version']!=p.version:raise HTTPException(409,'RFQ changed; refresh')
         if not c.execute('SELECT 1 FROM buyers WHERE id=?',(p.buyer_id,)).fetchone():raise HTTPException(404,'Buyer not found')
+        from agents.buyer_discovery.geography import buyer_row_block
+        blocked=buyer_row_block(c,p.buyer_id)
+        if blocked:raise HTTPException(422,blocked)
         c.execute('INSERT OR IGNORE INTO buyer_rfq_workflow(rfq_id) VALUES(?)',(rfq_id,))
         c.execute('UPDATE buyer_rfq_workflow SET buyer_id=?,version=version+1 WHERE rfq_id=?',(p.buyer_id,rfq_id))
         event(c,rfq_id,'rfq.buyer_linked',user['id'],{'buyer_id':p.buyer_id})

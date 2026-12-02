@@ -1,14 +1,14 @@
 import hashlib
 import json
 import sqlite3
-from typing import Optional, Literal
+from typing import Annotated, Optional, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import Field
 from agents.supplier_discovery.api import admin
 from agents.supplier_discovery.storage import connection, now, sync_submissions
 from .models import StrictModel, CompareRequest, PriceReference, Evidence
 from .storage import decoded
-from .workflow import create_job, run_job
+from .workflow import create_job, run_job, load_prices
 from .comparison import compare
 
 router = APIRouter(prefix='/api/v1/qualification', dependencies=[Depends(admin)])
@@ -136,9 +136,13 @@ def market_research(payload: MarketResearch, background: BackgroundTasks, user=D
 
 
 @router.get('/market/prices')
-def prices():
+def prices(limit: Annotated[int, Query(ge=1, le=20000)] = 5000, offset: Annotated[int, Query(ge=0)] = 0):
+    """Newest first. The default page (5000) is far above the saved price count, so the console still sees every row."""
     with connection() as conn:
-        return {'items': [{'id': r['id'], 'job_id': r['job_id'], 'reference': json.loads(r['payload'])} for r in conn.execute('SELECT * FROM qualification_prices ORDER BY id DESC')]}
+        total = conn.execute('SELECT count(*) FROM qualification_prices').fetchone()[0]
+        rows = conn.execute('SELECT * FROM qualification_prices ORDER BY id DESC LIMIT ? OFFSET ?', (limit, offset))
+        return {'items': [{'id': r['id'], 'job_id': r['job_id'], 'reference': json.loads(r['payload'])} for r in rows],
+                'total': total, 'limit': limit, 'offset': offset}
 
 
 class PriceEntry(StrictModel):
@@ -168,5 +172,5 @@ def add_price(payload: PriceEntry):
 @router.post('/market/compare')
 def market_compare(payload: CompareRequest):
     with connection() as conn:
-        records = [{'id': r['id'], 'reference': json.loads(r['payload'])} for r in conn.execute('SELECT * FROM qualification_prices')]
+        records = load_prices(conn, packaging_type=payload.specification.packaging_type)
     return compare(payload, records)

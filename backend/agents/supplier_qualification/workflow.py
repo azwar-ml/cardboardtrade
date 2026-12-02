@@ -8,7 +8,7 @@ from agents.supplier_discovery.storage import connection, now, domain, sync_subm
 from .storage import decoded
 from .models import Evidence, CompareRequest
 from .verification import verify
-from .comparison import compare
+from .comparison import compare, normalized
 from . import gemini, research
 
 
@@ -18,6 +18,33 @@ class State(TypedDict, total=False):
     evidence: list
     errors: list
     report: dict
+
+
+def load_prices(conn, packaging_type=None, source_urls=None):
+    """Load saved price references, newest rows last (id order), filtering in SQL instead of loading the whole table.
+
+    packaging_type: only rows of that packaging type (and rows with no type at all, which compare() reports as
+    "Missing specification") are returned. Rows of another type could never match, so they are not loaded.
+    source_urls: only rows whose source page is one of these URLs (trailing slashes ignored).
+    """
+    where, params = [], []
+    wanted = ' '.join(str(packaging_type or '').lower().split())
+    if wanted and wanted.isascii():  # non-ASCII text cannot be lower-cased the same way in SQLite, so do not pre-filter it
+        kind = "lower(COALESCE(json_extract(payload,'$.specification.packaging_type'),''))"
+        where.append(f"({kind}='' OR instr({kind},?)>0)")
+        params.append(wanted.split()[0])
+    if source_urls is not None:
+        urls = sorted({str(u).rstrip('/') for u in source_urls})
+        if not urls:
+            return []
+        where.append("rtrim(json_extract(payload,'$.source_url'),'/') IN (%s)" % ','.join('?' * len(urls)))
+        params.extend(urls)
+    sql = 'SELECT id,payload FROM qualification_prices' + (' WHERE ' + ' AND '.join(where) if where else '') + ' ORDER BY id'
+    rows = [{'id': r['id'], 'reference': json.loads(r['payload'])} for r in conn.execute(sql, params)]
+    if wanted and wanted.isascii():  # the SQL test is only a coarse cut; apply compare()'s own rule to what is left
+        rows = [r for r in rows if not r['reference']['specification'].get('packaging_type')
+                or normalized(r['reference']['specification']['packaging_type']) == wanted]
+    return rows
 
 
 def lead_snapshot(lead_id):
@@ -112,11 +139,16 @@ async def evaluate(state):
             serialized = price.model_dump_json()
             conn.execute('INSERT OR IGNORE INTO qualification_prices(job_id,digest,payload) VALUES(?,?,?)',
                          (job['id'], hashlib.sha256(serialized.encode()).hexdigest(), serialized))
-        prices = [{'id': r['id'], 'reference': json.loads(r['payload'])} for r in conn.execute('SELECT * FROM qualification_prices')]
-    report['market_references'] = [p for p in prices if any(s.url.rstrip('/') == p['reference']['source_url'].rstrip('/') for s in evidence)]
-    if job['input'].get('comparison'):
-        report['comparison'] = compare(CompareRequest.model_validate(job['input']['comparison']), prices)
-    elif not prices:
+        # Only the rows this job needs are read: those from its own evidence pages, and (for a comparison) the requested packaging type.
+        references = load_prices(conn, source_urls=[s.url for s in evidence])
+        comparison = job['input'].get('comparison')
+        compare_request = CompareRequest.model_validate(comparison) if comparison else None
+        prices = load_prices(conn, packaging_type=compare_request.specification.packaging_type) if compare_request else []
+        any_prices = bool(prices) or bool(conn.execute('SELECT 1 FROM qualification_prices LIMIT 1').fetchone())
+    report['market_references'] = references
+    if compare_request:
+        report['comparison'] = compare(compare_request, prices)
+    elif not any_prices:
         report['comparison'] = {'status': 'Insufficient Comparable Data', 'matched': [], 'excluded': [], 'range': None}
     return {'report': report}
 
@@ -146,7 +178,8 @@ async def run_job(job_id):
         row = conn.execute('SELECT * FROM qualification_jobs WHERE id=?', (job_id,)).fetchone()
         if not row or row['status'] != 'Queued':
             return
-        conn.execute("UPDATE qualification_jobs SET status='Running' WHERE id=?", (job_id,))
+        if not conn.execute("UPDATE qualification_jobs SET status='Running' WHERE id=? AND status='Queued'", (job_id,)).rowcount:
+            return
         job = decoded(row)
     try:
         await graph().ainvoke({'job': job})
@@ -162,7 +195,14 @@ async def run_job(job_id):
 async def queue_tick():
     with connection() as conn:
         config = conn.execute('SELECT * FROM qualification_settings WHERE id=1').fetchone()
-        pending = [r[0] for r in conn.execute("SELECT id FROM discovery_leads WHERE status='Pending Review' ORDER BY id LIMIT 500")]
+        # Leads that already have a running job or a current report are filtered in SQL, so the LIMIT only ever sees leads
+        # that really need work and newer leads cannot starve behind 500 finished ones.
+        pending = [r[0] for r in conn.execute("""SELECT l.id FROM discovery_leads l WHERE l.status='Pending Review'
+            AND NOT EXISTS(SELECT 1 FROM qualification_jobs a WHERE a.lead_id=l.id AND a.status IN ('Queued','Running'))
+            AND NOT EXISTS(SELECT 1 FROM qualification_jobs j WHERE j.lead_id=l.id AND j.status='Completed'
+              AND j.created_at>=l.updated_at
+              AND j.created_at>=(SELECT COALESCE(MAX(accessed_at),'') FROM discovery_sources WHERE lead_id=l.id))
+            ORDER BY l.id LIMIT 500""")]
     if config['auto_enabled']:
         count = 0
         for lead_id in pending:

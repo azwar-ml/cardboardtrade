@@ -6,7 +6,7 @@ if ($listener.OwningProcess -ne $ListenerId) { throw "Port $port listener change
 $child = Get-CimInstance Win32_Process -Filter "ProcessId=$ListenerId"
 $allowed = @($PID,$ListenerId)
 if ($Frontend) {
-    if ($child.Name -ne 'node.exe' -or $child.CommandLine -notmatch 'node_modules[/\\]next[/\\]dist[/\\]bin[/\\]next start -p 3000 -H 127\.0\.0\.1') {
+    if ($child.Name -ne 'node.exe' -or $child.CommandLine -notmatch 'node_modules[/\\]next[/\\]dist[/\\]bin[/\\]next"? start (-p 3000 -H 127\.0\.0\.1|--hostname 127\.0\.0\.1 --port 3000)') {
         throw 'Listener is not the expected local Next.js frontend.'
     }
 } else {

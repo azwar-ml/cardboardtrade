@@ -1,0 +1,18 @@
+# Used when building frontend/Dockerfile from the repo root.
+# Never copy real business data or secrets into an image.
+**/data/
+**/*.db
+**/*.db-*
+**/*.bak
+**/.env
+**/.env.local
+**/node_modules/
+**/.next*/
+**/.venv/
+**/__pycache__/
+.git/
+.tmp/
+storage/
+graphify-out/
+deliverables/
+docs/archive/

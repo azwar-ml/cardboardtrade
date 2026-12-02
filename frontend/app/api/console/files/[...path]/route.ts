@@ -8,7 +8,9 @@ export const runtime = "nodejs";
 
 // Authenticated download of stored files (uploads, attachments) and outbox .eml files.
 export async function GET(_req: Request, { params }: { params: Promise<{ path: string[] }> }) {
-  if (!(await currentUser())) return NextResponse.json({ error: "Sign in" }, { status: 401 });
+  const user = await currentUser();
+  if (!user) return NextResponse.json({ error: "Sign in" }, { status: 401 });
+  if (user.role !== "admin") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   const parts = (await params).path;
   const outbox = parts[0] === "outbox", legacyEnquiry = parts[0] === "uploads";
   const root = outbox ? OUTBOX_DIR : legacyEnquiry ? path.join(DATA_DIR, "uploads") : FILES_DIR;

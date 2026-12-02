@@ -1,9 +1,10 @@
-import { NextRequest } from "next/server";
-export async function GET(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) { return forward(req, ctx.params, "GET"); }
-export async function POST(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) { return forward(req, ctx.params, "POST"); }
-async function forward(req: NextRequest, params: Promise<{ path: string[] }>, method: string) {
-  const { path } = await params;
-  const root = process.env.BUYER_DISCOVERY_BACKEND_URL ?? "http://127.0.0.1:8000";
-  const response = await fetch(`${root}/api/v1/buyer-discovery/${path.join("/")}${new URL(req.url).search}`, { method, headers: req.headers, body: method === "GET" ? undefined : await req.text(), cache: "no-store" });
-  return new Response(response.body, { status: response.status, headers: { "content-type": response.headers.get("content-type") ?? "application/json" } });
-}
+import { LAX_SEGMENT, proxyToBackend } from "@/lib/trade/backend-proxy";
+
+export const runtime = "nodejs";
+type Ctx = { params: Promise<{ path: string[] }> };
+const forward = (req: Request, ctx: Ctx) => proxyToBackend(req, ctx.params, {
+  service: "buyer-discovery", prefix: "buyer-discovery", auth: "user", segment: LAX_SEGMENT,
+  unavailable: { detail: "Buyer Discovery backend is unavailable. Check that the backend service is running, then retry.", status: 502 },
+});
+export const GET = forward;
+export const POST = forward;

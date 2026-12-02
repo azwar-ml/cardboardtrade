@@ -26,13 +26,23 @@ def domain(v):
     try: return (urlsplit(v if '://' in v else 'https://'+v).hostname or '').lower().removeprefix('www.')
     except ValueError: return ''
 def duplicates(c,data):
+    """Leads and buyers that look like the same company: same website domain, or a name at least 92% alike.
+    A name that is 92% alike cannot differ much in length, so SQL first drops rows whose length rules them out and
+    the fuzzy match only runs on the rest. The answer is the same as comparing every row."""
     out=[]; k=key(data['company']); dom=domain(data.get('website',''))
-    for r in c.execute('SELECT id,company,website FROM buyer_discovery_leads'):
-        score=ratio(k,key(r['company'])) if k else 0
-        if dom and domain(r['website'])==dom or score>=92: out.append({'kind':'lead','id':r['id'],'name':r['company'],'score':score})
-    for r in c.execute('SELECT id,name FROM buyers'):
-        score=ratio(k,key(r['name'])) if k else 0
-        if score>=92: out.append({'kind':'buyer','id':r['id'],'name':r['name'],'score':score})
+    lo=int(len(k)*.85) if k else 0; hi=int(len(k)*1.18)+1
+    where=[]; params=[]
+    if dom: where.append('domain=? OR website LIKE ?'); params+=[dom,'%'+dom+'%']
+    if k: where.append('length(name_key) BETWEEN ? AND ?'); params+=[lo,hi]
+    if where:
+        for r in c.execute('SELECT id,company,website FROM buyer_discovery_leads WHERE '+' OR '.join('('+w+')' for w in where)+' ORDER BY id',params):
+            score=ratio(k,key(r['company'])) if k else 0
+            if dom and domain(r['website'])==dom or score>=92: out.append({'kind':'lead','id':r['id'],'name':r['company'],'score':score})
+    if k:
+        # key() drops punctuation, so a buyer name is at least as long as its key: names shorter than lo cannot match.
+        for r in c.execute('SELECT id,name FROM buyers WHERE length(name)>=? ORDER BY id',(lo,)):
+            score=ratio(k,key(r['name']))
+            if score>=92: out.append({'kind':'buyer','id':r['id'],'name':r['name'],'score':score})
     return out
 def save_lead(c,data,source_key,source_type,evidence,job_id=None,*,source_url=None,accessed_at=None,actor='buyer-discovery'):
     if c.execute('SELECT 1 FROM buyer_discovery_sources WHERE source_key=?',(source_key,)).fetchone(): return None,True

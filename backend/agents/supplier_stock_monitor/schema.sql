@@ -63,3 +63,7 @@ CREATE TABLE IF NOT EXISTS stock_ai_usage(
 CREATE TABLE IF NOT EXISTS stock_ai_cache(fingerprint TEXT PRIMARY KEY, payload TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS stock_messages_thread ON stock_messages(request_id,created_at);
 CREATE INDEX IF NOT EXISTS stock_proposals_review ON stock_proposals(status,watch_id);
+CREATE INDEX IF NOT EXISTS stock_jobs_status ON stock_jobs(status);
+CREATE INDEX IF NOT EXISTS stock_requests_status_followup ON stock_requests(status,next_followup_at);
+CREATE INDEX IF NOT EXISTS stock_messages_vendor_direction ON stock_messages(vendor_id,direction,sent_at);
+CREATE INDEX IF NOT EXISTS stock_audit_action ON stock_audit(action,id);

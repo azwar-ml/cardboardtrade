@@ -9,6 +9,7 @@ import re
 import httpx
 from dotenv import dotenv_values
 from .storage import domain, connection, now
+from core.settings import secret
 
 SEARCH_URL = 'https://serpapi.com/search.json'
 ACCOUNT_URL = 'https://serpapi.com/account.json'
@@ -33,8 +34,7 @@ class SearchPaused(SearchError):
 
 
 def credential():
-    return (os.getenv('SERPAPI_API_KEY', '').strip() or
-            str(dotenv_values(Path(__file__).resolve().parents[2] / '.env').get('SERPAPI_API_KEY') or '').strip())
+    return secret('SERPAPI_API_KEY', dotenv_values(Path(__file__).resolve().parents[2] / '.env'))
 
 
 def bounded(name, default, low, high):
@@ -249,13 +249,17 @@ def record_search_accounting(conn, job_id, query, requests, cache):
                       json.dumps({'query':query, 'requests':requests, 'cache':cache}), now()))
 
 
-async def duckduckgo_search(filters, query_override=None, *, job_id=None):
+DEFAULT_REGION = 'pk-en'  # DuckDuckGo locale; supplier discovery searches Pakistan
+
+
+async def duckduckgo_search(filters, query_override=None, *, job_id=None, region=DEFAULT_REGION):
     token = credential()
     if not token:
         raise SearchError('Search provider not configured. Set SERPAPI_API_KEY in backend/.env.')
     config = configuration()
     query = query_override or query_for(filters)
-    digest = query_cache_key(query)
+    # A different locale gives different results, so it must not share a saved result. pk-en keeps the old key.
+    digest = query_cache_key(query if region == DEFAULT_REGION else region + '|' + query)
     with connection() as conn:
         ledger = read_ledger(conn)
         cached = ledger['cache'].get(digest)
@@ -294,7 +298,7 @@ async def duckduckgo_search(filters, query_override=None, *, job_id=None):
             write_ledger(conn, ledger)
             record_search_accounting(conn, job_id, query, 1, 'miss')
         payload = await safe_get(client, SEARCH_URL, {'engine': 'duckduckgo', 'q': query, 'api_key': token,
-                                                     'kl': 'pk-en', 'safe': '1', 'm': 50})
+                                                     'kl': region, 'safe': '1', 'm': 50})
     results = payload.get('organic_results', [])
     if not isinstance(results, list) or any(not isinstance(r, dict) for r in results):
         raise SearchError('SerpApi returned invalid organic results; no suppliers were fabricated.')

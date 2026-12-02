@@ -20,7 +20,7 @@ from .storage import connection, now, domain, save_lead, sync_submissions
 from .safety import permitted_page, UnsafeURL
 from .providers import configuration, duckduckgo_search, fingerprint, verify_account, usage_status, SearchPaused, note_credit_pause
 from .scheduling import ensure_schedule, schedule_status, future, research_mode, rotating_criteria, ROTATION
-from .extraction import extract, validate
+from .extraction import extract, validate, url_exclusion
 from .control import Control, JobCancelled, current, check
 
 running_jobs = {}
@@ -117,6 +117,8 @@ async def search(state):
                     reason = 'Duplicate company domain in search results'
                 elif domain(url) in {'facebook.com', 'instagram.com', 'linkedin.com', 'youtube.com', 'alibaba.com', 'daraz.pk', 'duckduckgo.com', 'serpapi.com'}:
                     reason = 'Directory, social, marketplace or search-engine result'
+                elif url_exclusion(url):
+                    reason = 'Directory or listing page: ' + url_exclusion(url)
                 elif not re.search(r'packag|corrugat|cardboard|carton|boxes|paperboard', result['title'] + ' ' + result['snippet'], re.I):
                     reason = 'No packaging relevance in organic search result'
                 elif re.search(r'\b(directory|jobs|salary)\b|^top\s+\d', result['title'], re.I):
@@ -227,6 +229,9 @@ def validation(state):
     for candidate in state['candidates']:
         # Scheduled rechecks can be outside this run's rotating city/category.
         criteria = {} if domain(candidate['url']) in state.get('recheck_domains', []) else state['filters']
+        # The city comes from the page. Use the query city only when the page names none (never another query's city).
+        if not candidate['data'].get('city') and criteria.get('city'):
+            candidate['data']['city'] = criteria['city']
         reason = validate(candidate['data'], criteria)
         if not candidate['evidence'].get('manufacturer_claim'):
             reason = 'No source evidence of manufacturer capability'
@@ -296,7 +301,8 @@ async def run_job(job_id):
             row = conn.execute('SELECT * FROM discovery_jobs WHERE id=?', (job_id,)).fetchone()
             if not row or row['status'] != 'Queued':
                 return
-            conn.execute("UPDATE discovery_jobs SET status='Running' WHERE id=?", (job_id,))
+            if not conn.execute("UPDATE discovery_jobs SET status='Running' WHERE id=? AND status='Queued'", (job_id,)).rowcount:
+                return
         task = asyncio.create_task(graph().ainvoke({'job_id': job_id, 'filters': json.loads(row['filters'])}))
         running_jobs[job_id] = (task, control)
         await task

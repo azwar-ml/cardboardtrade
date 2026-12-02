@@ -33,6 +33,42 @@ def material(value):
     text=re.sub(r'\s+',' ',str(value or '').strip().lower())
     return MATERIALS.get(text,text) or None
 
+_CODE=re.compile(r'(wt|w|k|t|m|f|cm|c)\s*\d{2,4}')
+_LINER_FAMILY={'k':'kraft','t':'test','w':'white top','wt':'white top'}
+
+def material_profile(value):
+    """Deterministic material family of one side: (specific liner families, structure, recognised).
+    Board-build codes: K=kraft liner, T=test liner, W/WT=white top, M/F/C/CM=medium/fluting (no liner family)."""
+    text=re.sub(r'\s+',' ',str(value or '').strip().lower())
+    if not text:return frozenset(),None,False
+    parts=[p.strip() for p in re.split(r'[/+]',text) if p.strip()]
+    if parts and all(_CODE.fullmatch(p) for p in parts):
+        fam={_LINER_FAMILY[m.group(1)] for p in parts for m in [_CODE.fullmatch(p)] if m.group(1) in _LINER_FAMILY}
+        return frozenset(fam),('corrugated' if len(parts)>1 else None),True
+    fam=set();structure=None;known=False
+    if re.search(r'white[\s-]?top|white\s+(kraft|liner)',text):fam.add('white top');text=re.sub(r'white[\s-]?top|white\s+(kraft|liner)',' ',text)
+    if re.search(r'test[\s-]?liner',text):fam.add('test')
+    if re.search(r'kraft',text):fam.add('kraft')
+    if re.search(r'duplex',text):fam.add('duplex');structure='solid'
+    if re.search(r'\bcorrugated\b|\bflut',text):structure='corrugated' if structure is None else structure
+    if re.search(r'recycled|cardboard|paperboard|linerboard|board|paper',text):known=True
+    return frozenset(fam),structure,bool(fam or structure or known)
+
+def material_match(wanted,actual):
+    """'compatible', 'conflict' or 'unknown'. A conflict is returned only when families clearly disagree."""
+    wf,ws,wk=material_profile(wanted);af,as_,ak=material_profile(actual)
+    if not wk or not ak:
+        w=re.sub(r'\s+',' ',str(wanted or '').strip().lower());a=re.sub(r'\s+',' ',str(actual or '').strip().lower())
+        return 'compatible' if w and w==a else 'unknown'
+    if ws and as_ and ws!=as_:return 'conflict'
+    if wf and af:return 'compatible' if wf&af else 'conflict'
+    if not wf:return 'compatible' if (not ws or as_) else 'unknown'  # buyer names no liner family; the offer must at least show the same structure
+    return 'unknown'  # buyer wants a specific family but the offer does not say which
+
+def material_key(value):
+    fam,structure,known=material_profile(value)
+    return (tuple(sorted(fam)),structure) if known else material(value)
+
 def normalize(req):
     d=req.model_dump(mode='json');q,u=quantity(req.quantity,req.unit)
     d.update(quantity=str(q),unit=u,material=material(req.material),grade=req.grade.strip().casefold() if req.grade else None,dimensions_mm=[str(n) for n in dimensions(req.dimensions)] if req.dimensions else None)

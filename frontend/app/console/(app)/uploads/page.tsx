@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/trade/db";
 import { requireUser } from "@/lib/trade/auth";
+import { EmptyState } from "@/components/console/workspace";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, statusTone } from "@/components/console/ui";
 
 export const metadata = { title: "List Upload" };
@@ -12,7 +13,7 @@ export default async function Uploads() {
     FROM uploads u JOIN vendors v ON v.id = u.vendor_id LEFT JOIN users usr ON usr.id = u.created_by ORDER BY u.id DESC`).all() as { id: number; status: string; rows_total: number; rows_ok: number; rows_error: number; created_at: string; note: string | null; vendor_id: number; vendor: string; by_user: string | null; online: number }[];
   return (
     <>
-      <PageHead title="List Upload" sub="Every vendor list arrives here: the raw file as sent, plus the file transformed into our template. The contract check runs by itself.">
+      <PageHead title="Catalog & List Uploads" sub="Every vendor list arrives here: the raw file as sent, plus the file transformed into our template. The contract check runs by itself.">
         <a href="/api/console/template" className="btn btn-line !h-10 text-ink">Download template</a>
         <Link href="/console/uploads/new" className="btn btn-ink !h-10">New upload</Link>
       </PageHead>
@@ -35,6 +36,7 @@ export default async function Uploads() {
             ))}
           </tbody>
         </table>
+        {!rows.length && <EmptyState title="No uploads yet" actions={<Link href="/console/uploads/new" className="btn btn-ink !h-10">New upload</Link>}>Upload a supplier list to start. Each upload keeps the raw file and the template file, then runs the contract check by itself.</EmptyState>}
       </Panel>
     </>
   );

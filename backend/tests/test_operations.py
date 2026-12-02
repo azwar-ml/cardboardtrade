@@ -36,11 +36,11 @@ from agents.supplier_catalog_intake import workflow as catalog_workflow
 from test_buyer_matching import create_requirement, run_job, seed_offer, setup
 
 ROOT = '/api/v1/operations'
-POLICY = {'minimum_margin':'30','low_margin':'Needs Review','reason':'Approved financial fixture thresholds'}
+POLICY = {'minimum_margin':'9','low_margin':'Needs Review','reason':'Approved financial fixture thresholds'}
 
 
 def quote(**overrides):
-    return {'catalog_id':1,'quantity':'100','unit':'pieces','selling_price':'70',
+    return {'catalog_id':1,'quantity':'100','unit':'pieces','selling_price':'55',
             'currency':'PKR','valid_until':'2099-01-01T00:00:00Z',
             'freight':{'amount':'100','evidence':'Controlled freight fixture'}, **overrides}
 
@@ -73,7 +73,7 @@ def run_supplier_chain(client, monkeypatch, vendor_id, trace, *, inventory_drill
     with connection() as conn:
         conn.execute("INSERT INTO vendors(id,code,name,status,email) VALUES(?,?,?,'active',?)",
                      (vendor_id, sku, company, supplier_email))
-        lead, _ = save_lead(conn, {'company':company,'website':source_url,'city':'Lahore','products':['Corrugated cartons']},
+        lead, _ = save_lead(conn, {'company':company,'website':source_url,'city':'Lahore','country':'Pakistan','products':['Corrugated cartons']},
                             f'{trace}:supplier:{vendor_id}', 'Automated Discovery',
                             {'text_excerpt':company+' manufactures corrugated cartons in Lahore.'}, source_url)
     linked = client.post(f'/api/v1/discovery/leads/{lead}/review',
@@ -460,7 +460,7 @@ def test_multi_allocation_quote_and_exact_email_binding(client, monkeypatch):
     trace = 'OPS-LIFECYCLE'
     suppliers = [run_supplier_chain(client, monkeypatch, vendor, trace) for vendor in (1,2)]
     with connection() as conn:
-        buyer_lead, _ = save_buyer_lead(conn, {'company':'QA Sourcing Buyer','website':'https://packager.invalid/'},
+        buyer_lead, _ = save_buyer_lead(conn, {'company':'QA Sourcing Buyer','website':'https://packager.invalid/','country':'Germany'},
                                        trace+':buyer','Public research',
                                        [{'quote':'QA Sourcing Buyer packages food products.'}])
     buyer_review = client.post(f'/api/v1/buyer-discovery/leads/{buyer_lead}/review',
@@ -483,7 +483,7 @@ def test_multi_allocation_quote_and_exact_email_binding(client, monkeypatch):
     assert client.post(ROOT+'/compliance/policy', json=guard).status_code == 200
     linked = client.post(rfq_path+'/buyer', json={'buyer_id':1,'version':extracted['workflow']['version']}).json()
     item = linked['extractions'][0]
-    item['draft'].update(delivery_location='Lahore', required_delivery_date='2099-01-01')
+    item['draft'].update(delivery_location='Hamburg, Germany', required_delivery_date='2099-01-01')
     corrected = client.patch(rfq_path+f"/extractions/{item['id']}", json={
         'draft':item['draft'],'rejected':[],'note':'Clarify delivery from original RFQ','version':0,
     })
@@ -523,7 +523,7 @@ def test_multi_allocation_quote_and_exact_email_binding(client, monkeypatch):
     assert client.post(review_path, json=approval).status_code == 200
     assert client.post(ROOT+'/pricing/policy', json=POLICY).status_code == 200
     candidates = {c['id']:c['offer']['catalog_id'] for c in job['candidates']}
-    lines = [quote(catalog_id=candidates[a['candidate_id']], quantity=a['quantity'], selling_price='100')
+    lines = [quote(catalog_id=candidates[a['candidate_id']], quantity=a['quantity'], selling_price='56')
              for a in shortlist['payload']['allocations']]
     assert len(lines) == 2
     payload = {'shortlist_id':shortlist['id'],'allocations':lines}
@@ -626,8 +626,8 @@ def test_registered_admin_policy_price_persistence_and_idempotency(client):
     assert record['result']['decision'] == 'Needs Review'
     calculated = record['result']['calculation']
     assert calculated['landed_cost'] == '5100'
-    assert Decimal(calculated['gross_margin_pct']) == Decimal(1900)/7000*100
-    assert Decimal(calculated['markup_pct']) == Decimal(1900)/5100*100
+    assert Decimal(calculated['gross_margin_pct']) == Decimal(400)/5500*100  # 7.27 %: inside 7-12 but below the minimum of 9
+    assert Decimal(calculated['markup_pct']) == Decimal(400)/5100*100
     assert client.post(url, json=quote()).json()['id'] == record['id']
     review = ROOT+f"/pricing/evaluations/{record['id']}/review"
     assert client.post(review, json={'action':'Approve','reason':'Authorized fixture exception'}).status_code == 200
@@ -635,6 +635,14 @@ def test_registered_admin_policy_price_persistence_and_idempotency(client):
     assert client.get(ROOT+'/pricing/history?view=pending').json()['total'] == 0
     assert client.get(ROOT+'/pricing/history?view=margin').json()['items'][0]['review_action'] == 'Approve'
     assert client.get(ROOT+'/pricing/audit').json()['total'] == 3
+    # D-009: the owner band is 7-12 %. A minimum outside it is refused, and margins outside it are always blocked.
+    assert client.post(ROOT+'/pricing/policy', json={**POLICY, 'minimum_margin':'12.1'}).status_code == 422
+    above = client.post(url, json=quote(selling_price='59')).json()['result']  # 13.56 %
+    assert above['decision'] == 'Block' and [f['code'] for f in above['findings']] == ['ABOVE_OWNER_MARGIN_BAND']
+    below = client.post(url, json=quote(selling_price='54')).json()['result']  # 5.56 %
+    assert below['decision'] == 'Block' and [f['code'] for f in below['findings']] == ['BELOW_OWNER_MARGIN_BAND']
+    minimum = record['result']['findings']
+    assert [f['code'] for f in minimum] == ['BELOW_MINIMUM_MARGIN'] and minimum[0]['outcome'] == 'Needs Review'
 
 
 def test_policy_scan_version_and_quarantine_are_durable(client):
@@ -661,7 +669,7 @@ def test_currency_moq_missing_inputs_and_expiry():
     at = datetime(2026,1,1,tzinfo=timezone.utc)
     offer = {'verified':True,'quantity':'3000','unit':'kg','moq':'1000',
              'price':'30','price_unit':'tonne','currency':'USD'}
-    payload = quote(quantity='2',unit='tonnes',selling_price='12000')
+    payload = quote(quantity='2',unit='tonnes',selling_price='3400')
     rules = pricing.PricingPolicy.model_validate(POLICY)
     check = lambda values: pricing.evaluate(pricing.Quote.model_validate(values), offer, rules, at)
     assert check(payload)['findings'][0]['code'] == 'VERIFIED_EXCHANGE_RATE_REQUIRED'
@@ -697,7 +705,7 @@ def test_pricing_accepts_only_current_approved_shortlist_allocation(client):
     shortlist = client.post(matching+'/shortlists', json={
         'job_id':job['id'], 'candidate_ids':[job['candidates'][0]['id']], 'reason':'Verified fixture allocation',
     }).json()
-    payload = quote(shortlist_id=shortlist['id'], quantity='1000', selling_price='90')
+    payload = quote(shortlist_id=shortlist['id'], quantity='1000', selling_price='56')
     evaluate = ROOT+'/pricing/evaluate'
     assert client.post(evaluate, json=payload).status_code == 409
     assert client.post(matching+f"/shortlists/{shortlist['id']}/review", json={
@@ -723,7 +731,7 @@ def test_pricing_accepts_only_current_approved_shortlist_allocation(client):
     assert approved.json()['decision'] == 'Allow'
     api.migrate()
     assert client.post(authorization).json() == approved.json()
-    low_margin = client.post(evaluate, json={**payload, 'selling_price':'65'}).json()
+    low_margin = client.post(evaluate, json={**payload, 'selling_price':'54'}).json()
     low_margin_path = ROOT+f"/pricing/evaluations/{low_margin['id']}"
     pending = client.post(low_margin_path+'/authorize')
     assert pending.status_code == 409

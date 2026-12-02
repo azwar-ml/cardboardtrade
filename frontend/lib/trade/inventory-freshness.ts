@@ -9,8 +9,10 @@ export function inventoryFreshness(kind:"item"|"catalog", id:number):StockFreshn
  return {freshness:row.freshness,freshness_days:row.freshness_days,last_confirmed_at:row.last_confirmed_at,price_confirmed_at:typeof detail.price_confirmed_at==="string"?detail.price_confirmed_at:null,quantity:detail.quantity??null,quantity_unit:typeof detail.quantity_unit==="string"?detail.quantity_unit:null,availability:typeof detail.availability==="string"?detail.availability:null};
 }
 
-/** Shared matching/quotation guard. Unmonitored legacy records retain their existing behavior. */
+/** Shared freshness guard for monitored legacy items. */
 export function stockRequiresConfirmation(id:number) {
  const state=inventoryFreshness("item",id);
- return state!==null&&(state.freshness!=="Fresh"||state.availability!=="Confirmed"||!state.price_confirmed_at||Date.now()-Date.parse(state.price_confirmed_at)>=state.freshness_days*86400000);
+ if (!state) return true;
+ const priceAge=Date.now()-Date.parse(state.price_confirmed_at??"");
+ return state.freshness!=="Fresh"||state.availability!=="Confirmed"||!Number.isFinite(priceAge)||priceAge<0||priceAge>=state.freshness_days*86400000;
 }

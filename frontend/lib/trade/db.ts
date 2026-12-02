@@ -23,6 +23,8 @@ export function db() {
     d.exec(`VACUUM INTO '${backup.replaceAll("'", "''")}'`);
   }
   d.exec(SCHEMA);
+  // Add-only change: login_attempts.updated_at lets old attempts be purged. Existing rows are kept.
+  if (!(d.prepare("PRAGMA table_info(login_attempts)").all() as { name: string }[]).some((c) => c.name === "updated_at")) d.exec("ALTER TABLE login_attempts ADD COLUMN updated_at TEXT");
   if (needsDiscovery) {
     const schema = fs.readFileSync(path.resolve(FRONTEND_DIR, "../backend/agents/supplier_discovery/schema.sql"), "utf8");
     d.transaction(() => d.exec(schema))();

@@ -7,6 +7,7 @@ import { optionsOf } from "@/lib/trade/mail";
 import { getSendout, messages, sendAll } from "@/lib/trade/sendout";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, statusTone } from "@/components/console/ui";
 import Steps from "@/components/console/Steps";
+import PricingNotes from "@/components/console/PricingNotes";
 import SendButton from "@/components/console/SendButton";
 
 export const metadata = { title: "Send" };
@@ -21,8 +22,9 @@ async function send(fd: FormData) {
 async function reply(fd: FormData) {
   "use server";
   await requireUser();
-  db().prepare("UPDATE sendout_messages SET status = 'replied', reply_note = ? WHERE id = ?").run(String(fd.get("note") ?? "") || "Replied", Number(fd.get("mid")));
-  revalidatePath(`/console/sendouts/${fd.get("id")}/send`);
+  const id = Number(fd.get("id"));
+  db().prepare("UPDATE sendout_messages SET status = 'replied', reply_note = ? WHERE id = ? AND sendout_id = ?").run(String(fd.get("note") ?? "") || "Replied", Number(fd.get("mid")), id);
+  revalidatePath(`/console/sendouts/${id}/send`);
 }
 
 export default async function Send({ params }: { params: Promise<{ id: string }> }) {
@@ -40,10 +42,11 @@ export default async function Send({ params }: { params: Promise<{ id: string }>
     <>
       <PageHead title={s.name ?? "Sendout"} sub={sent ? `Sent ${fmtDateTime(s.sent_at)} by ${sender?.name ?? "—"}` : "Final check before sending."}>{sent && <Pill tone="good">sent</Pill>}</PageHead>
       <Steps active={3} id={id} locked={sent} />
+      {o.includePrice && <PricingNotes cfr={o.incoterm === "CFR"} />}
       <div className="mb-6 grid gap-3 sm:grid-cols-4">
         <Panel className="p-4"><p className="font-display text-2xl">{msgs.length}</p><p className="label-mono text-stone">Emails</p></Panel>
         <Panel className="p-4"><p className="font-display text-2xl">{o.attachList ? "Excel" : "None"}</p><p className="label-mono text-stone">Attachment</p></Panel>
-        <Panel className="p-4"><p className="font-display text-2xl">{o.includePrice ? (o.incoterm === "CFR" ? "CFR" : "FOB") : "Offer"}</p><p className="label-mono text-stone">Price basis</p></Panel>
+        <Panel className="p-4"><p className="font-display text-2xl">{o.includePrice ? (o.incoterm === "CFR" ? "CFR (estimate)" : "FOB") : "Offer"}</p><p className="label-mono text-stone">Price basis</p></Panel>
         <Panel className="p-4"><p className="font-display text-2xl">{smtp ? "SMTP" : "Outbox"}</p><p className="label-mono text-stone">Delivery</p></Panel>
       </div>
       {!smtp && <p className="mb-6 rounded-[6px] border border-line bg-paper px-4 py-3 text-sm text-stone"><strong className="text-ink">Draft-only mode.</strong> Email messages are written to the local outbox for review and are never sent to recipients.</p>}
