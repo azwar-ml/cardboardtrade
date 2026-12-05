@@ -26,12 +26,14 @@ def required(conn, table, identity):
     return row
 
 
-def create(vendor, name, kind, content, url, user, use_ai=False, refresh=False):
+def create(vendor, name, kind, content, url, user, use_ai=False, refresh=False, portal_upload=False):
     fingerprint = hashlib.sha256(content if content is not None else (url + (uuid.uuid4().hex if refresh else '')).encode()).hexdigest()
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         supplier = required(conn, 'vendors', vendor)
         if supplier['status'] == 'blocked': raise HTTPException(409, 'Blocked supplier cannot import catalogs')
+        if portal_upload and workflow.superseded_portal_source(conn, vendor, fingerprint):
+            raise HTTPException(409, 'The supplier replaced this catalog. Queue the current file.')
         duplicate = conn.execute('SELECT id FROM catalog_jobs WHERE vendor_id=? AND fingerprint=?', (vendor, fingerprint)).fetchone()
         if duplicate: return {'id': duplicate[0], 'duplicate': True}
         queued = conn.execute("SELECT count(*) FROM catalog_jobs WHERE status IN ('Queued','Processing')").fetchone()[0]

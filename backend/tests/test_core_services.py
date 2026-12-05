@@ -37,6 +37,22 @@ def test_parse_names_none_means_nothing():
         services.enabled_workers({'CARDBOARD_WORKERS': 'none,catalog'})
 
 
+def test_store_and_research_profiles_are_disjoint():
+    store = {'CARDBOARD_PROFILE': 'store'}
+    research = {'CARDBOARD_PROFILE': 'research'}
+    assert services.enabled_services(store) == (
+        'supplier_portal', 'catalog', 'stock', 'buyer_rfq',
+        'buyer_matching', 'export_quotes', 'operations',
+    )
+    assert services.enabled_workers(store) == ('catalog', 'stock', 'buyer_matching')
+    assert set(services.enabled_services(research)) == services.RESEARCH
+    assert set(services.enabled_workers(research)) == services.RESEARCH
+    with pytest.raises(ValueError, match='discovery'):
+        services.enabled_workers({**store, 'CARDBOARD_WORKERS': 'discovery'})
+    with pytest.raises(ValueError, match='supplier_portal'):
+        services.enabled_services({**research, 'CARDBOARD_SERVICES': 'supplier_portal'})
+
+
 def test_flags_and_cors_defaults():
     assert services.flag('X', environ={}) is True
     assert services.flag('X', environ={'X': '0'}) is False
@@ -55,13 +71,16 @@ def test_run_migrations_is_repeatable(database):  # noqa: F811
     run_migrations()
 
 
-def test_only_selected_services_expose_routes():
-    code = ("from main import app;paths={r.path for r in app.routes};"
-            "print('catalog' if any('/api/v1/catalog' in p for p in paths) else 'no-catalog',"
-            "'discovery' if any(p.startswith('/api/v1/discovery') for p in paths) else 'no-discovery')")
+@pytest.mark.parametrize(('selected', 'expected'), [('catalog', 'catalog'), ('discovery', 'discovery')])
+def test_only_selected_services_expose_routes(selected, expected):
+    code = ("from main import app;paths=app.openapi()['paths'];"
+            "prefixes=('catalog','discovery','supplier-onboarding','supplier-portal');"
+            "print(' '.join(prefix for prefix in prefixes "
+            "if any(path.startswith('/api/v1/'+prefix+'/') for path in paths)))")
     out = subprocess.run([sys.executable, '-c', code], cwd=BACKEND, capture_output=True, text=True,
-                         env={**os.environ, 'CARDBOARD_SERVICES': 'catalog'}, timeout=120)
-    assert out.stdout.split()[-2:] == ['catalog', 'no-discovery'], out.stderr[-500:]
+                         env={**os.environ, 'CARDBOARD_SERVICES': selected}, timeout=120)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == expected
 
 
 def start(monkeypatch, workers, **env):

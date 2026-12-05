@@ -21,13 +21,13 @@ type Kind = keyof typeof sections;
 type Entry = {
   id: number; status: string; rate_status?: string; provider_name?: string; verified_quote_ids?: number[];
   payload: Record<string, unknown>; comparison?: Record<string, string | number | null>;
-  blockers?: string[]; pricing_approved?: boolean;
+  blockers?: string[]; pricing_approved?: boolean; pilot_enabled?: boolean; pilot_quote_id?: number | null; pilot_can_designate?: boolean;
   history?: { id: number; action: string; reason: string; created_at: string }[];
 };
 type Failure = { status: number; detail: string };
 type Result<T> = { ok: true; data: T } | { ok: false; failure: Failure };
 type PolicyInfo = { method: string | null; pending: boolean; method_in_use: string; band_in_use: string[] };
-type Shortlist = { id: number; status: string; stale: boolean; buyer_name?: string; payload: { complete?: boolean; quantity?: string; unit?: string } };
+type Shortlist = { id: number; status: string; stale: boolean; buyer_name?: string; delivery_location?: string; allocation_rows?: { product: string | null }[]; payload: { complete?: boolean; quantity?: string; unit?: string } };
 
 function detailText(detail: unknown): string {
   if (typeof detail === "string") return detail;
@@ -201,11 +201,39 @@ export default function ExportQuotes() {
     if (!result.ok) { setActionFailure(result.failure); await open(selected.id); return; }
     setReason(""); setSelected(result.data); setRevision((n) => n + 1);
   }
+  async function uploadSource(id: number, file: File) {
+    setBusy(true); setActionFailure(null);
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const response = await fetch(`/api/console/export-quotes/records/${kind}/${id}/source`, { method: "POST", body });
+      const data = await response.json();
+      if (response.ok) { setSelected(data as Entry); setRevision((n) => n + 1); }
+      else setActionFailure({ status: response.status, detail: detailText(data.detail) });
+    } catch (problem) {
+      setActionFailure({ status: 0, detail: problem instanceof Error ? problem.message : String(problem) });
+    } finally { setBusy(false); }
+  }
+
+  async function designatePilot(id: number) {
+    setBusy(true); setActionFailure(null);
+    try {
+      const result = await callJson<Entry>(`pilot/${id}`, {});
+      if (result.ok) { setSelected(result.data); setRevision((n) => n + 1); }
+      else setActionFailure(result.failure);
+    } finally { setBusy(false); }
+  }
   const switchKind = (k: Kind) => { if (k === kind) return; setKind(k); setSelected(undefined); setActionFailure(null); setDetailFailure(null); setReason(""); setPrefill({}); };
 
   const providerOptions = lookups.providers.map((p) => [String(p.id), `#${p.id} ${label(p)} · ${p.status}`] as [string, string]);
-  const freightOptions = lookups.freight.map((f) => [String(f.id), `#${f.id} ${label(f)} → ${String((f.payload.shipment as Record<string, unknown>)?.destination ?? "")} · ${f.rate_status ?? f.status}`] as [string, string]);
+  const freightOptions = lookups.freight.map((f) => [String(f.id), `#${f.id} ${label(f)} → ${String((f.payload.shipment as Record<string, unknown>)?.delivery_location ?? "")} · ${f.rate_status ?? f.status}`] as [string, string]);
   const usableShortlists = lookups.shortlists?.filter((s) => s.status === "Approved" && !s.stale && s.payload.complete) ?? [];
+  const shortlistOptions = usableShortlists.map((s): [string, string] => {
+    const products = [...new Set((s.allocation_rows ?? []).map((row) => row.product).filter(Boolean))];
+    const label = [`#${s.id} ${s.buyer_name ?? ""}`, products.join(", "), `${s.payload.quantity ?? ""} ${s.payload.unit ?? ""}`.trim(), s.delivery_location];
+    return [String(s.id), label.filter(Boolean).join(" · ")];
+  });
+  const sourceFile = selected?.payload.source_file as { name: string } | undefined;
   const amounts = selected?.payload.amounts as Record<string, string> | undefined;
   const draft = selected?.payload.draft as { currency: string; margin: string; method: string } | undefined;
   const blocked = kind === "sales" && !!selected && (!!selected.blockers?.length || selected.status !== "Approved");
@@ -291,14 +319,15 @@ export default function ExportQuotes() {
           </>}
           {kind === "sales" && <>
             <Field name="shortlist_id" label="Approved supplier shortlist" span
-              options={lookups.shortlists ? usableShortlists.map((s) => [String(s.id), `#${s.id} ${s.buyer_name ?? ""} · ${s.payload.quantity ?? ""} ${s.payload.unit ?? ""}`] as [string, string]) : undefined} type="number" />
+              options={lookups.shortlists ? shortlistOptions : undefined} type="number" />
             {lookups.shortlists && usableShortlists.length === 0 && <p className="text-[13px] text-[#8a3a1b] sm:col-span-2">No approved, current and complete shortlist exists yet. Approve one in Buyer Matching first; a quote cannot be saved without it.</p>}
             <Field name="freight_id" label="Freight quote (verify it first)" options={freightOptions} span />
+            <p className="text-[13px] text-stone sm:col-span-2">Use the shortlisted product. For door-to-door quotes, use the reviewed delivery point for both the freight delivery location and the Incoterm named place. Enter the shortlist’s verified supplier price per piece in its original currency.</p>
             <Field name="supplier" label="Supplier (must match the shortlist)" /><Field name="supplier_source" label="Supplier quotation reference" />
             <Field name="supplier_currency" label="Supplier currency" options={["USD", "PKR"]} def="USD" /><Field name="unit_price" label="Supplier unit price" type="number" step="any" />
             <Field name="moq" label="Supplier MOQ" type="number" /><Field name="supplier_valid_until" label="Supplier quote valid until" type="date" />
             <Field name="currency" label="Quote currency" options={["USD", "PKR"]} def="USD" />
-            <Field name="margin" label={`Profit % (allowed ${policy ? `${policy.band_in_use[0]}–${policy.band_in_use[1]}` : "7–12"})`} type="number" step="0.01" def="10" />
+            <Field name="margin" label={`Profit % (allowed ${policy ? `${policy.band_in_use[0]}–${policy.band_in_use[1]}` : "7–12"})`} type="number" step="0.01" />
             <Field name="method" label="Method" required={false} options={[["", `Policy default (${policy ? policy.method_in_use.replace("_", " ") : "gross margin"})`], ["gross_margin", "Gross margin: cost ÷ (1 − m)"], ["markup", "Markup: cost × (1 + m)"]]} def="" />
             <Field name="missing_costs" label="Costs not known yet (one per line, they block approval)" type="textarea" required={false} span />
             <Field name="additional_charges" label="Extra charges (JSON list, e.g. insurance for CIF)" type="textarea" required={false} span />
@@ -326,6 +355,22 @@ export default function ExportQuotes() {
           {kind === "sales" && (blocked
             ? <p data-testid="eq-not-binding" role="status" className="rounded-[6px] border border-[#e3b9a8] bg-[#fdf1ec] px-3 py-2 text-sm font-medium text-[#8a3a1b]">Not binding{selected.blockers?.length ? " — blockers" : " — awaiting approval"}. This quotation must not be sent or promised to a buyer.</p>
             : <p data-testid="eq-approved" className="rounded-[6px] border border-line bg-bone px-3 py-2 text-sm">Approved internally. No blockers. It is still an internal record; nothing was sent.</p>)}
+          {(kind === "freight" || kind === "sales") && (sourceFile
+            ? <a className="text-sm underline" href={`/api/console/export-quotes/records/${kind}/${selected.id}/source`}>Download {sourceFile.name}</a>
+            : selected.status === "Pending review" && <label className="block text-sm">
+                {kind === "freight" ? "Attach original freight quote" : "Attach original supplier quote"}
+                <input className="field" type="file" accept=".pdf,.xlsx,.csv" disabled={busy} onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void uploadSource(selected.id, file);
+                }} />
+              </label>)}
+          {selected.pilot_enabled && selected.pilot_quote_id === selected.id && <p role="status">
+            {selected.status === "Rejected" ? "Pilot draft rejected. Open an eligible replacement draft." : "This is the designated pilot quote."}
+          </p>}
+          {selected.pilot_can_designate && <button type="button" className="btn btn-line" disabled={busy}
+            onClick={() => void designatePilot(selected.id)}>
+            {selected.pilot_quote_id == null ? "Designate as pilot quote" : "Replace rejected pilot draft"}
+          </button>}
           {!!selected.blockers?.length && <div data-testid="eq-blockers"><p className="text-sm font-medium">Blockers ({selected.blockers.length})</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-[#8a3a1b]">{selected.blockers.map((b, i) => <li key={i}>{b === "QUOTE_REQUIRED" ? "QUOTE_REQUIRED: the freight quote is not verified, is expired, or its provider is not approved" : b}</li>)}</ul></div>}
           {kind === "freight" && selected.comparison && <p className="text-sm text-stone">Freight total {String(selected.payload.currency)} {selected.comparison.total} · {selected.comparison.per_cbm}/CBM · {selected.comparison.per_kg}/kg. Valid until {String(selected.payload.valid_until)}.</p>}

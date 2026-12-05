@@ -10,14 +10,8 @@ const spec = [
   ["Board", "150 GSM brown kraft"],
   ["Print", "2-colour flexo"],
   ["Quantity", "20,000 pcs"],
-  ["Delivery", "CFR Jebel Ali"],
+  ["Delivery", "DAP · Dubai warehouse"],
 ];
-const vendors = [
-  { name: "Vendor A · Lahore", fit: 96, best: true },
-  { name: "Vendor B · Faisalabad", fit: 91 },
-  { name: "Vendor C · Karachi", fit: 87 },
-];
-
 /** Illustrative request → offer panel. Example data only. */
 function RequestPanel() {
   const reduce = useReducedMotion();
@@ -30,8 +24,8 @@ function RequestPanel() {
   return (
     <div className="overflow-hidden rounded-[8px] border border-line bg-paper">
       <div className="flex items-center justify-between border-b border-line px-6 py-3.5">
-        <span className="label-mono text-stone">Example request · RFQ-0418</span>
-        <span className="label-mono text-accent">Matched</span>
+        <span className="label-mono text-stone">Example quote enquiry</span>
+        <span className="label-mono text-accent">Illustrative</span>
       </div>
       <dl className="grid grid-cols-2 sm:grid-cols-3">
         {spec.map(([k, v], i) => (
@@ -41,23 +35,8 @@ function RequestPanel() {
           </motion.div>
         ))}
       </dl>
-      <div className="px-6 py-5">
-        <div className="flex flex-wrap items-center justify-between gap-2"><p className="label-mono text-stone">Vendor fit</p><span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-stone">Illustrative example, not live data</span></div>
-        <ul className="mt-4 space-y-4">
-          {vendors.map((v, i) => (
-            <li key={v.name} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 sm:grid-cols-[12rem_1fr_auto]">
-              <span className={`text-[15px] ${v.best ? "font-medium text-ink" : "text-stone"}`}>{v.name}</span>
-              <span className="font-mono text-sm tabular-nums text-ink sm:order-3">{v.fit}</span>
-              <span className="col-span-2 h-[3px] bg-line sm:col-span-1 sm:order-2">
-                <motion.span className={`block h-full ${v.best ? "bg-accent" : "bg-ink/35"}`} initial={reduce ? false : { width: 0 }} whileInView={{ width: `${v.fit}%` }} viewport={{ once: true }} transition={{ duration: 1, delay: 0.4 + i * 0.12, ease: [0.22, 1, 0.36, 1] }} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
       <motion.div {...show(0.9)} className="flex items-center justify-between gap-4 bg-ink px-6 py-4 text-white">
-        <span className="text-[15px]">One offer: price, lead time and freight</span>
-        <span className="label-mono shrink-0 text-white/60">Within 48h</span>
+        <span className="text-[15px]">Written quote with price, lead time and delivery terms</span>
       </motion.div>
     </div>
   );

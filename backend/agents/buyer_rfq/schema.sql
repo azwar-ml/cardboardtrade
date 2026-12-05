@@ -63,3 +63,53 @@ CREATE TABLE IF NOT EXISTS buyer_rfq_replies (
  source_id TEXT NOT NULL UNIQUE, body TEXT NOT NULL, actor_id INTEGER NOT NULL, created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS buyer_rfqs_content_hash ON buyer_rfqs(content_hash);
+
+CREATE TABLE IF NOT EXISTS buyer_portal_accounts (
+  id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, company TEXT NOT NULL,
+  country TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS buyer_portal_sessions (
+  digest TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES buyer_portal_accounts(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS buyer_portal_auth_limits (
+  bucket INTEGER NOT NULL, scope TEXT NOT NULL, identity TEXT NOT NULL, attempts INTEGER NOT NULL,
+  PRIMARY KEY(bucket,scope,identity)
+);
+CREATE TABLE IF NOT EXISTS buyer_portal_cart (
+  id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES buyer_portal_accounts(id) ON DELETE CASCADE,
+  payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS buyer_portal_cart_owner ON buyer_portal_cart(account_id,id);
+CREATE TABLE IF NOT EXISTS buyer_portal_requests (
+  rfq_id TEXT PRIMARY KEY REFERENCES buyer_rfqs(id), account_id INTEGER NOT NULL REFERENCES buyer_portal_accounts(id),
+  request_key TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(account_id,request_key)
+);
+
+CREATE TABLE IF NOT EXISTS buyer_portal_request_staff (
+  rfq_id TEXT PRIMARY KEY REFERENCES buyer_portal_requests(rfq_id),
+  user_id INTEGER NOT NULL REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS buyer_portal_request_staff_user ON buyer_portal_request_staff(user_id);
+CREATE TABLE IF NOT EXISTS buyer_portal_thread_events (
+  id INTEGER PRIMARY KEY,
+  rfq_id TEXT NOT NULL REFERENCES buyer_portal_requests(rfq_id),
+  sender TEXT NOT NULL CHECK(sender IN ('buyer','staff')),
+  actor_id INTEGER REFERENCES users(id),
+  kind TEXT NOT NULL CHECK(kind IN ('message','appointment_requested','appointment_confirmed','appointment_cancelled')),
+  payload TEXT NOT NULL,
+  action_key TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(rfq_id,sender,action_key)
+);
+CREATE INDEX IF NOT EXISTS buyer_portal_thread_events_rfq ON buyer_portal_thread_events(rfq_id,id);
+
+CREATE TABLE IF NOT EXISTS buyer_portal_quotes (
+  reference TEXT PRIMARY KEY,
+  rfq_id TEXT NOT NULL REFERENCES buyer_portal_requests(rfq_id),
+  export_id INTEGER NOT NULL UNIQUE REFERENCES export_records(id),
+  published_by INTEGER NOT NULL REFERENCES users(id),
+  payload TEXT NOT NULL, published_at TEXT NOT NULL,
+  response TEXT CHECK(response IN ('accepted','declined')), responded_at TEXT
+);
+CREATE INDEX IF NOT EXISTS buyer_portal_quotes_rfq ON buyer_portal_quotes(rfq_id,published_at);

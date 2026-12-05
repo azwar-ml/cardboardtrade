@@ -1,0 +1,72 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { backendBase } from "./backend-proxy";
+import { buyerPortal } from "./buyer-portal";
+import { requireUser } from "./auth";
+
+export type DealEvent = {
+  id: number;
+  sender: "buyer" | "staff";
+  kind: "message" | "appointment_requested" | "appointment_confirmed" | "appointment_cancelled";
+  created_at: string;
+  payload: { text?: string; starts_at?: string; method?: "call" | "meeting"; duration?: number; note?: string; link?: string };
+};
+
+export type BuyerQuote = {
+  reference: string; response: "accepted" | "declined" | null;
+  payload: { product: string; quantity: number; unit: string; delivery_location: string; incoterm: string;
+    ship_date: string; currency: string; total: string; valid_until: string };
+};
+
+export type Deal = {
+  rfq_id: string; company: string; state: string; message: string; contact: string;
+  events: DealEvent[]; appointment: DealEvent | null;
+  staff_id?: number | null; assignees?: { id: number; name: string }[]; can_publish_quote?: boolean;
+  quotes?: BuyerQuote[]; quote?: BuyerQuote | null;
+};
+
+export function dealQuotes(deal: Deal) {
+  return deal.quotes ?? (deal.quote ? [deal.quote] : []);
+}
+
+export const validDealId = (id: string) => /^RFQ-[A-F0-9]{16}$/.test(id);
+
+export async function staffDeal(path: string, body?: object) {
+  await requireUser("buyerConversation");
+  const token = (await cookies()).get("cp_session")?.value ?? "";
+  return fetch(backendBase("buyer-rfq") + "/api/v1/buyer-rfq/deal-threads" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Cookie: `cp_session=${encodeURIComponent(token)}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+}
+
+export async function buyerDeal(path: string, body?: object) {
+  return buyerPortal("/requests" + path, body === undefined ? "GET" : "POST", body);
+}
+
+export async function saveDeal(scope: "buyer" | "staff", id: string, path: string, body: object) {
+  if (!validDealId(id)) throw new Error("Invalid RFQ reference");
+  if (scope === "staff") await requireUser("buyerConversation");
+  const fetchDeal = scope === "staff" ? staffDeal : buyerDeal;
+  const back = scope === "staff" ? "/console/buyer-conversations" : "/buyer/requests";
+  const response = await fetchDeal(`/${id}${path}`, body).catch(() => null);
+  const result = await response?.json().catch(() => null);
+  if (!response?.ok) {
+    const message = typeof result?.detail === "string" ? result.detail : "Unable to save. Check the information and retry.";
+    redirect(`${back}/${id}?${new URLSearchParams({ error: message.slice(0, 280) })}`);
+  }
+  redirect(`${back}/${id}`);
+}
+
+export const formText = (form: FormData, name: string) => String(form.get(name) ?? "");
+
+export function appointmentForm(form: FormData) {
+  const local = formText(form, "starts_at");
+  return { action_key: formText(form, "action_key"), expected_id: Number(form.get("expected_id")) || null,
+    method: formText(form, "method"), starts_at: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ? local + ":00Z" : "",
+    duration: Number(form.get("duration")), note: formText(form, "note"), link: formText(form, "link") };
+}

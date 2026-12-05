@@ -5,6 +5,7 @@ from typing import Optional, Literal
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from core.auth import session_user
+from core.roles import SUPPLIER_COST_ROLES, SUPPLIER_REVIEW_ROLES
 from .storage import connection, now, matches, domain
 from .workflow import configuration, create_job, run_job, cancel_job
 from .safety import resolve_public
@@ -14,15 +15,15 @@ from .workflow import record_provider_check, scheduler_runtime
 from .diagnostics import describe_job
 
 
-def admin(request: Request, cp_session: Optional[str] = Cookie(default=None)):
+def require_console(request, cp_session, allowed_roles):
     if not cp_session:
         raise HTTPException(401, 'Sign in required')
     with connection() as conn:
         user = session_user(conn, cp_session, ('id', 'email', 'role'))
     if not user:
         raise HTTPException(401, 'Session expired')
-    if user['role'] != 'admin':
-        raise HTTPException(403, 'Admin access required')
+    if user['role'] not in allowed_roles:
+        raise HTTPException(403, 'Your console role does not allow this action')
     if request.method != 'GET':
         # SameSite cookies plus Origin validation for direct browser requests.
         origin = request.headers.get('origin')
@@ -32,6 +33,18 @@ def admin(request: Request, cp_session: Optional[str] = Cookie(default=None)):
         if origin and origin not in allowed:
             raise HTTPException(403, 'Untrusted origin')
     return dict(user)
+
+
+def admin(request: Request, cp_session: Optional[str] = Cookie(default=None)):
+    return require_console(request, cp_session, {'admin'})
+
+
+def supplier_reviewer(request: Request, cp_session: Optional[str] = Cookie(default=None)):
+    return require_console(request, cp_session, SUPPLIER_REVIEW_ROLES)
+
+
+def supplier_cost_reader(request: Request, cp_session: Optional[str] = Cookie(default=None)):
+    return require_console(request, cp_session, SUPPLIER_COST_ROLES)
 
 
 router = APIRouter(prefix='/api/v1/discovery', dependencies=[Depends(admin)])

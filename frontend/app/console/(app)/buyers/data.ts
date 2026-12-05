@@ -50,7 +50,7 @@ export function loadDirectory(): DirRow[] {
     (SELECT max(m.sent_at) FROM sendout_messages m WHERE m.buyer_id=b.id) last_sent,
     (SELECT max(e.at) FROM buyer_events e WHERE e.buyer_id=b.id) last_event
     ${discovery ? ", (SELECT count(*) FROM buyer_discovery_leads l WHERE l.linked_buyer_id=b.id) from_discovery" : ", 0 from_discovery"}
-    FROM buyers b`).all() as (Omit<DirRow, "eligibility" | "source" | "rfqs" | "requirements" | "last_activity"> & { last_sent: string | null; last_event: string | null; from_discovery: number })[];
+    FROM buyers b WHERE b.is_demo=0`).all() as (Omit<DirRow, "eligibility" | "source" | "rfqs" | "requirements" | "last_activity"> & { last_sent: string | null; last_event: string | null; from_discovery: number })[];
   const rfq = new Map(rows<{ buyer_id: number; n: number }>("buyer_rfq_workflow", "SELECT buyer_id,count(*) n FROM buyer_rfq_workflow WHERE buyer_id IS NOT NULL GROUP BY buyer_id").map((r) => [r.buyer_id, r.n]));
   const req = new Map(rows<{ buyer_id: number; n: number }>("buyer_match_requirements", "SELECT buyer_id,count(*) n FROM buyer_match_requirements GROUP BY buyer_id").map((r) => [r.buyer_id, r.n]));
   return raw.map((r) => {
@@ -71,7 +71,7 @@ export type Profile = ReturnType<typeof loadProfile>;
  */
 export function loadProfile(id: number, viewer?: { id: number; role: string }) {
   const d = db();
-  const buyer = d.prepare("SELECT * FROM buyers WHERE id=?").get(id) as { id: number; name: string; country: string; is_demo: number; status: string } | undefined;
+  const buyer = d.prepare("SELECT * FROM buyers WHERE id=? AND is_demo=0").get(id) as { id: number; name: string; country: string; is_demo: number; status: string } | undefined;
   if (!buyer) return null;
   const emails = (d.prepare("SELECT lower(email) e FROM contacts WHERE buyer_id=?").all(id) as { e: string }[]).map((r) => r.e);
   const enquiries = d.prepare(`SELECT id,received_at,subject,product,quantity,company,email,

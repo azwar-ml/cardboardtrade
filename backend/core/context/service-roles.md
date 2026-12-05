@@ -1,6 +1,6 @@
 # core: service roles (running a subset of agents)
 
-> Last verified against code: 2026-11-29
+> Last verified against code: 2026-12-03
 
 ## Purpose
 Let one process run only some agents, without moving off SQLite. With no env vars set, the process runs everything, as before.
@@ -10,6 +10,14 @@ Let one process run only some agents, without moving off SQLite. With no env var
 2. On start-up, if `CARDBOARD_RUN_MIGRATIONS` is not 0, it runs `core.migrate.run_migrations()`. The discovery migration runs first because it gives a clear error when `trade.db` is missing. The supplier onboarding migration runs right after it (it used to run first and crashed with FileNotFoundError on a missing file).
 3. Unless `CARDBOARD_RECOVERY_MODE=1`, it walks the worker registry. For each worker named in `CARDBOARD_WORKERS`, it runs that worker's recovery (unless `CARDBOARD_RUN_RECOVERY=0`) and then starts the task. Buyer RFQ recovery follows the `buyer_rfq` service. In `CARDBOARD_WORKERS`, empty or `all` means every worker and `none` means no workers, for an API-only process. `none` cannot be combined with other names.
 4. On shutdown it cancels every task and waits with `gather(return_exceptions=True)`, so a worker that already crashed cannot block the others.
+
+## Store and research profiles
+
+Set `CARDBOARD_PROFILE=store` for the storefront and manual trade flow. It excludes supplier and buyer discovery, supplier qualification and buyer intent from both the API and worker list. Set `CARDBOARD_PROFILE=research` for a separate operator-only process. Its service and worker lists contain only those four research modules. API and worker allowlists can narrow a profile further. An explicit name outside the selected profile stops startup. An unset profile or `all` keeps the existing combined mode. Keep providers disabled in staging.
+
+## Supplier portal on Trade Ops
+
+The `supplier_portal` selector mounts both `/api/v1/supplier-onboarding` and `/api/v1/supplier-portal`, including the supplier admin workspace. The `discovery` selector mounts supplier research. Default or `all` mounts both. Because worker selection is independent, a portal-only process can use `CARDBOARD_SERVICES=supplier_portal` with `CARDBOARD_WORKERS=none`. This switch does not change migration ownership or shared SQLite storage.
 
 ## Health
 - `/livez`: always 200.

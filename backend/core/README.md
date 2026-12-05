@@ -18,5 +18,9 @@ Small shared pieces that more than one agent needs, so they do not live inside o
 ## More
 - [context/service-roles.md](context/service-roles.md): how to split agents across processes.
 
+## API service selection
+
+The Trade Ops API uses the `supplier_portal` selector for both supplier onboarding and portal routers. It has no corresponding worker. The `discovery` selector serves supplier research routes. For a portal-only API process on the shared host, use `CARDBOARD_SERVICES=supplier_portal` and `CARDBOARD_WORKERS=none`.
+
 ## Tests
 `backend/tests/test_core_services.py`, `backend/tests/test_security_hardening.py`.

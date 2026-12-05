@@ -10,7 +10,7 @@ export const metadata = { title: "Matched buyers" };
 
 async function save(fd: FormData) {
   "use server";
-  await requireUser();
+  await requireUser("buyerWork");
   const id = Number(fd.get("id"));
   const s = getSendout(id);
   if (!s || s.status === "sent") redirect(`/console/sendouts/${id}/send`);
@@ -22,7 +22,7 @@ async function save(fd: FormData) {
 }
 
 export default async function MatchedBuyers({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  await requireUser("buyerWork");
   const id = Number((await params).id);
   const s = getSendout(id);
   if (!s) notFound();

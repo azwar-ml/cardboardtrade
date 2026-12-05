@@ -20,6 +20,14 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const user = await requireUser();
   const { denied } = await searchParams;
   const admin = user.role === "admin";
+  if (user.role === "supplier_manager" || user.role === "finance") {
+    const manager = user.role === "supplier_manager";
+    return <><PageHead title={manager ? "Supplier review" : "Finance"} />
+      {denied && <p role="alert" className="mb-3">Your role does not have access to that page.</p>}
+      <Link className="btn btn-ink" href={manager ? "/console/verification" : "/console/verified-inventory"}>{manager ? "Open Verification Center" : "View verified stock costs"}</Link>
+      {!manager && <Link className="btn btn-line ml-3" href="/console/inventory">Open inventory export</Link>}
+    </>;
+  }
   const dash = await loadDashboard(user.role);
   const k = (key: string) => dash.kpis.find((x) => x.key === key);
   const strip = (key: string, label: string) => ({ label, value: k(key)?.value ?? null, href: k(key)?.href });
@@ -33,7 +41,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       <PageHead title={`Good day, ${user.name.split(" ")[0]}`} sub={<>Live view of suppliers, stock, buyers and quotations. Every number is read from the shared database or a backend summary when the page loads ({fmtDateTime(dash.generatedAt)}). Demo and [TEST] records are labelled and never counted as genuine.</>}>
         {admin && <Link href="/console/admin/agents" className="btn btn-accent !h-10 !px-4 text-sm"><Bot className="size-4" />Open AI Control Center</Link>}
       </PageHead>
-      {denied && <p className="mb-4 rounded-[6px] bg-[#fdf1e7] px-4 py-3 text-sm text-[#9a4a12]">That page is for admins only.</p>}
+      {denied && <p className="mb-4 rounded-[6px] bg-[#fdf1e7] px-4 py-3 text-sm text-[#9a4a12]">Your role does not have access to that page.</p>}
 
       <SummaryStrip items={headline} />
 

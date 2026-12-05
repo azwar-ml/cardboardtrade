@@ -4,10 +4,12 @@ With nothing set, everything runs, exactly as before.
 """
 import os
 
-SERVICES = ('discovery', 'qualification', 'catalog', 'stock', 'buyer_discovery', 'buyer_intent',
+SERVICES = ('discovery', 'supplier_portal', 'qualification', 'catalog', 'stock', 'buyer_discovery', 'buyer_intent',
             'buyer_rfq', 'buyer_matching', 'export_quotes', 'operations')
 # Workers share the service names; not every service has one.
 WORKERS = ('discovery', 'qualification', 'catalog', 'stock', 'buyer_discovery', 'buyer_intent', 'buyer_matching')
+
+RESEARCH = frozenset({'discovery', 'qualification', 'buyer_discovery', 'buyer_intent'})
 
 
 def parse_names(env_name, allowed, environ=None):
@@ -24,12 +26,25 @@ def parse_names(env_name, allowed, environ=None):
     return tuple(n for n in allowed if n in names)
 
 
+def profile_names(names, environ):
+    profile = environ.get('CARDBOARD_PROFILE', '').strip().lower()
+    if profile in ('', 'all'):
+        return names
+    if profile == 'store':
+        return tuple(name for name in names if name not in RESEARCH)
+    if profile == 'research':
+        return tuple(name for name in names if name in RESEARCH)
+    raise ValueError('CARDBOARD_PROFILE must be store, research, or all')
+
+
 def enabled_services(environ=None):
-    return parse_names('CARDBOARD_SERVICES', SERVICES, environ)
+    env = os.environ if environ is None else environ
+    return parse_names('CARDBOARD_SERVICES', profile_names(SERVICES, env), env)
 
 
 def enabled_workers(environ=None):
-    return parse_names('CARDBOARD_WORKERS', WORKERS, environ)
+    env = os.environ if environ is None else environ
+    return parse_names('CARDBOARD_WORKERS', profile_names(WORKERS, env), env)
 
 
 def flag(name, default=True, environ=None):

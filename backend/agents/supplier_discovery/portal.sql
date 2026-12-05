@@ -71,3 +71,13 @@ CREATE TABLE IF NOT EXISTS supplier_review_assignments (
  assigned_by INTEGER REFERENCES users(id),
  assigned_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS supplier_buyer_listings (
+ stock_id INTEGER PRIMARY KEY REFERENCES supplier_portal_records(id),
+ reference TEXT NOT NULL UNIQUE,
+ revision_id INTEGER NOT NULL REFERENCES supplier_portal_revisions(id),
+ approval_id INTEGER NOT NULL REFERENCES supplier_portal_reviews(id),
+ title TEXT NOT NULL,
+ visible INTEGER NOT NULL CHECK(visible IN (0,1)),
+ updated_at TEXT NOT NULL
+);

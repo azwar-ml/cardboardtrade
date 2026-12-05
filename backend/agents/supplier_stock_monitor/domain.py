@@ -34,12 +34,15 @@ def portal_identity(conn,vendor_id):
     account=conn.execute('SELECT suspended,email_verified_at FROM supplier_profiles WHERE vendor_id=?',(vendor_id,)).fetchone()
     if not account:return False,None
     from agents.supplier_discovery.portal import RECORDS
+    from agents.supplier_discovery.portal_checklist import checklist_required, checklist_state
     reviews=conn.execute(RECORDS+" WHERE r.vendor_id=? AND r.kind IN ('company','document')",(vendor_id,)).fetchall()
     approved={row['kind'] for row in reviews if row['decision']=='Approved'}
     company=next((row for row in reviews if row['kind']=='company' and row['decision']=='Approved'),None)
     details=json.loads(company['payload']) if company else {}
     pakistani=str(details.get('country') or '').strip().casefold() in PAKISTAN and len(str(details.get('facility_address') or '').strip())>=5
     ok=not account['suspended'] and bool(account['email_verified_at']) and {'company','document'}<=approved and pakistani
+    if ok and checklist_required(conn, vendor_id):
+        ok = checklist_state(conn, vendor_id, reviews)['approved']
     return ok,(details if company else None)
 
 
@@ -99,36 +102,70 @@ def sync_watch(conn):
 
 def inventory(conn,watch_id):
     watch=required(conn,'stock_watch',watch_id)
-    extra=json.loads(watch['details'])
     if watch['item_id']:
         row=dict(conn.execute('SELECT i.*,'+ITEM_VERSION+' base_version FROM items i WHERE id=?',(watch['item_id'],)).fetchone())
         data={**row,'name':row['description'] or row['line'],'quantity':str(row['qty']),'quantity_unit':'piece','price_unit':'piece'}
-    else:
-        row=required(conn,'catalog_products',watch['catalog_id'])
-        data=json.loads(row['data']);row['base_version']=row['data']
-        data['quantity']=data.get('qty');data['quantity_unit']='piece' if data.get('qty') is not None else None
+        return inventory_record(watch, data, row['base_version'])
+    return catalog_inventory(watch, required(conn,'catalog_products',watch['catalog_id']))
+
+
+def catalog_inventory(watch, product):
+    data = json.loads(product['data'])
+    data['quantity'] = data.get('qty')
+    data['quantity_unit'] = 'piece' if data['quantity'] is not None else None
+    return inventory_record(watch, data, product['data'])
+
+
+def inventory_record(watch, data, base_version):
+    extra = json.loads(watch['details'])
     data.update(extra)
-    return {**watch,'data':data,'base_version_current':row['base_version'],'version':dump({'base':row['base_version'],'details':watch['details'],'confirmed':watch['last_confirmed_at']}),
+    return {**watch,'data':data,'base_version_current':base_version,'version':dump({'base':base_version,'details':watch['details'],'confirmed':watch['last_confirmed_at']}),
             'ref':data.get('vendor_sku') or data.get('ref') or ('CAT-'+str(watch['catalog_id']))}
 
 
 def freshness(conn,record,at=None):
-    at=at or timestamp(now());config=settings(conn);data=record['data']
+    at=at or timestamp(now());config=settings(conn)
     policy=conn.execute('SELECT fresh_days FROM stock_policies WHERE vendor_id=?',(record['vendor_id'],)).fetchone()
-    days=record['fresh_days'] or (policy[0] if policy else None) or config.category_days.get(data.get('line','')) or config.fresh_days
+    def pending():
+        return conn.execute("SELECT 1 FROM stock_proposals WHERE watch_id=? AND status='Pending'",(record['id'],)).fetchone()
+    def awaiting():
+        return conn.execute("""SELECT 1 FROM stock_requests WHERE status IN ('Awaiting Reply','Reply Pending')
+            AND EXISTS(SELECT 1 FROM json_each(watch_ids) WHERE value=?)""", (record['id'],)).fetchone()
+    return evaluate_freshness(record, at, config, policy[0] if policy else None, pending, awaiting)
+
+
+def evaluate_freshness(record, at, config, policy_days, pending, awaiting):
+    data = record['data']
+    days=record['fresh_days'] or policy_days or config.category_days.get(data.get('line','')) or config.fresh_days
     age=(at-timestamp(record['last_confirmed_at'])).total_seconds()/86400 if record['last_confirmed_at'] else None
     if data.get('availability')=='Unavailable' or (record['item_id'] and data.get('status') in ('offline','sold')):state='Unavailable'
     elif data.get('valid_until') and timestamp(data['valid_until'])+dt.timedelta(days=1)<at:state='Expired'
-    elif conn.execute("SELECT 1 FROM stock_proposals WHERE watch_id=? AND status='Pending'",(record['id'],)).fetchone():state='Under review'
+    elif pending():state='Under review'
     elif record['base_version'] and record['base_version']!=record['base_version_current']:state='Under review'
     elif not record['last_confirmed_at']:state='Awaiting supplier confirmation'
-    elif conn.execute("SELECT 1 FROM stock_requests WHERE status IN ('Awaiting Reply','Reply Pending') AND EXISTS(SELECT 1 FROM json_each(watch_ids) WHERE value=?)",(record['id'],)).fetchone():state='Awaiting supplier confirmation'
+    elif awaiting():state='Awaiting supplier confirmation'
     elif age>=max(config.expire_days,days+1):state='Expired'
     elif age>=days:state='Stale'
     elif age>=max(0,days-config.warning_days):state='Approaching re-verification'
     else:state='Fresh'
     return {'state':state,'fresh_days':days,'age_days':round(age,2) if age is not None else None,
             'confirmed_stock':state=='Fresh' and data.get('availability')=='Confirmed' and Decimal(str(data.get('quantity') or 0))>0}
+
+
+def catalog_freshness_reader(conn, at):
+    """Read freshness inputs once for a catalog inventory scan."""
+    config = settings(conn)
+    policy_days = dict(conn.execute('SELECT vendor_id,fresh_days FROM stock_policies'))
+    pending_ids = {row[0] for row in conn.execute(
+        "SELECT DISTINCT watch_id FROM stock_proposals WHERE status='Pending'")}
+    awaiting_ids = {row[0] for row in conn.execute("""SELECT DISTINCT watch.value
+        FROM stock_requests r, json_each(r.watch_ids) watch
+        WHERE r.status IN ('Awaiting Reply','Reply Pending')""")}
+
+    def read(record):
+        return evaluate_freshness(record, at, config, policy_days.get(record['vendor_id']),
+                                  lambda: record['id'] in pending_ids, lambda: record['id'] in awaiting_ids)
+    return read
 
 
 def install_view(conn):

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pytest import fixture, raises
+from pytest import fixture, mark, raises
 from fastapi import HTTPException
 
 from agents.buyer_matching.api import router as matching_router
@@ -240,6 +240,54 @@ def test_legacy_vendor_api_cannot_bypass_policy_or_apply_stale_changes(client):
     with connection() as conn:
         assert conn.execute('SELECT status FROM vendors WHERE id=1').fetchone()[0] == status
         assert conn.execute("SELECT count(*) FROM discovery_activity WHERE action='Supplier profile updated'").fetchone()[0] == 1
+
+
+@mark.parametrize('port_code', [None, ''])
+def test_add_buyer_with_country_and_no_freight_lanes_can_enter_matching(client, port_code):
+    client.cookies.set('cp_session', 'match-admin')
+    headers = {'X-Expected-Trade-Database': database_fingerprint()}
+    url = ROOT + '/legacy/buyers'
+    buyer = {
+        'name': 'First Buyer Without a Lane',
+        'country': 'DEU',
+        'city': 'Hamburg',
+        'port_code': port_code,
+        'interests': [],
+        'choice_pref': 'mixed',
+        'incoterm': 'CFR',
+        'contact': {'name': 'Fixture Buyer', 'email': 'first-buyer@example.invalid', 'language': 'EN', 'register': 'Formal'},
+    }
+    with connection() as conn:
+        assert conn.execute('SELECT count(*) FROM freight_lanes').fetchone()[0] == 0
+    for invalid in ({**buyer, 'country': None}, {**buyer, 'country': 'Unrecognized country'},
+                    {**buyer, 'port_code': 'MISSING'}):
+        assert client.post(url, headers=headers, json=invalid).status_code == 422
+    response = client.post(url, headers=headers, json=buyer)
+    assert response.status_code == 200, response.text
+    with connection() as conn:
+        created = conn.execute('SELECT id,country,port_code,is_demo FROM buyers WHERE name=?', (buyer['name'],)).fetchone()
+        assert tuple(created)[1:] == ('Germany', None, 0)
+        assert conn.execute('SELECT email FROM contacts WHERE buyer_id=?', (created['id'],)).fetchone()[0] == buyer['contact']['email']
+    assert create_requirement(client, buyer_id=created['id'])
+
+
+def test_older_buyer_creation_payload_can_infer_country_from_port(client):
+    client.cookies.set('cp_session', 'match-admin')
+    headers = {'X-Expected-Trade-Database': database_fingerprint()}
+    with connection() as conn:
+        conn.execute("INSERT INTO freight_lanes VALUES('DEHAM','Hamburg','Germany','EU',100,5,1)")
+    buyer = {
+        'name': 'Legacy Port Only Buyer',
+        'port_code': 'DEHAM',
+        'interests': [],
+        'choice_pref': 'mixed',
+        'incoterm': 'FOB',
+        'contact': {'name': 'Fixture Buyer', 'email': 'port-only@example.invalid', 'language': 'EN', 'register': 'Formal'},
+    }
+    response = client.post(ROOT + '/legacy/buyers', headers=headers, json=buyer)
+    assert response.status_code == 200, response.text
+    with connection() as conn:
+        assert tuple(conn.execute('SELECT country,port_code FROM buyers WHERE name=?', (buyer['name'],)).fetchone()) == ('Germany', 'DEHAM')
 
 
 def test_legacy_freight_accounts_and_contacts_use_guarded_transactions(client):

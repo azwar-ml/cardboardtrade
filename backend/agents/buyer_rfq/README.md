@@ -94,3 +94,14 @@ Related open questions: OQ-002, OQ-005, OQ-017 (#4, #7), OQ-018, in [docs/OPEN_Q
 - `GET /options` now also returns each buyer's country and whether it is eligible (with the reason), so the screen can block buyers outside the target markets, unknown and demo buyers before linking.
 - `GET /rfqs` items include `linked_buyer_id`.
 - The RFQ screen shows a Path to matching checklist and opens a given RFQ with `?rfq=<id>`.
+## Buyer account intake
+
+The `/buyer` storefront page uses the `/api/v1/buyer-portal` routes served with `buyer_rfq` in Trade Ops. Run the standard backend migration for the additive account, session, cart and request tables. Buyer credentials and sessions are separate from supplier and staff sessions. Self-registered accounts need staff validation before linking to a canonical buyer.
+
+The cart saves public listing references or structured custom box dimensions in millimetres. Submission checks current listing visibility, saves the exact lines with a request key, and opens one RFQ in **Needs Review**. The staff console shows the buyer's message and call or meeting preference on the RFQ. Staff still link the correct buyer, review the specification and approve the requirements before matching.
+
+**Buyer conversations** in the console lets Super Admin assign a Sales user or Supplier Manager to a buyer RFQ. The owning buyer and permitted staff can reply on that request. Buyers propose a time and staff confirm, reschedule or cancel it. Appointment changes keep their history and use UTC.
+
+An approved, current Export Quotations record can be explicitly published to the owning buyer by Super Admin outside the supervised pilot. The quote must bind to a shortlist originating from this RFQ. The buyer sees a safe copy of the trade terms and selling price. Acceptance checks current eligibility and is handed to staff for follow-up.
+
+Each reviewed RFQ product line has its own current quotation and response. Publishing a revision replaces the current quotation for that line. Once the buyer accepts a line, its quotation is fixed. The thread API returns the current quotes in `quotes` and retains the newest one in `quote` for existing clients.

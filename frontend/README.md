@@ -61,8 +61,8 @@ Run these from the `frontend/` folder.
 ## Settings (env vars)
 | Name | What it controls |
 |---|---|
-| `CONSOLE_ADMIN_PASSWORD` | Password for the first admin user. Needed on the first production start. In development there is a weak demo default. |
-| `CONSOLE_SALES_PASSWORD` | Password for the two seeded sales users. In production, if it is not set, the sales users are not created at all (there is no default password). In development the demo default is used. |
+| `CONSOLE_ADMIN_PASSWORD` | Password for the first Super Admin when the users table is empty. Configure it before the first login. |
+| `CONSOLE_ADMIN_EMAIL` | Optional first Super Admin email. Defaults to `admin@cardboardpackage.com`. Other staff accounts are created in Users & Roles. |
 | `TRADE_DATA_DIR` | Where the data folder lives. Default `data` (inside `frontend/`). |
 | `TRADE_DEPLOYMENT_ID` | Optional. A name for this deployment, the same string on both the frontend and the backend. When set, the "same database" check compares the SHA-256 of this string instead of the local file path. Needed when the frontend and backend run on different machines or paths. |
 | `MAIL_FROM` | "From" address on email files. Default `trade@cardboardpackage.com`. |

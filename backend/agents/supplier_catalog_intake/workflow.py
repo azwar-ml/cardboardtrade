@@ -190,9 +190,22 @@ async def worker():
         else: await asyncio.sleep(1)
 
 
+def superseded_portal_source(conn, vendor_id, fingerprint):
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='supplier_portal_records'").fetchone():
+        return False
+    counts = conn.execute("""
+        SELECT count(*),count(CASE WHEN v.id=(SELECT max(id) FROM supplier_portal_revisions WHERE record_id=r.id) THEN 1 END)
+        FROM supplier_portal_records r JOIN supplier_portal_revisions v ON v.record_id=r.id
+        WHERE r.vendor_id=? AND r.kind='catalog' AND json_extract(v.payload,'$.sha256')=?
+    """, (vendor_id, fingerprint)).fetchone()
+    return counts[0] > 0 and counts[1] == 0
+
+
 def publish(conn, job_id, ids, user):
     job = conn.execute('SELECT * FROM catalog_jobs WHERE id=?', (job_id,)).fetchone()
     if not job or job['status'] in ('Cancelled', 'Processing', 'Queued', 'Failed'): raise ValueError('Import is not ready to publish')
+    if superseded_portal_source(conn, job['vendor_id'], job['fingerprint']):
+        raise ValueError('The supplier replaced this catalog. Review and import the current file.')
     vendor = conn.execute('SELECT name,code,legal_name,status FROM vendors WHERE id=?', (job['vendor_id'],)).fetchone()
     if not vendor or vendor['status'] == 'blocked': raise ValueError('Supplier is blocked')
     if not ids or len(ids) != len(set(ids)):

@@ -36,7 +36,7 @@ export function db() {
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, initials TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin','sales')), password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+  role TEXT NOT NULL CHECK (role IN ('admin','supplier_manager','sales','finance')), password_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL);

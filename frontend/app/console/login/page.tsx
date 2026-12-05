@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Mark } from "@/components/Logo";
 import { currentUser, login } from "@/lib/trade/auth";
+import { db } from "@/lib/trade/db";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Sign in · Cardboard Package Trading" };
@@ -12,6 +13,7 @@ async function signIn(fd: FormData) {
 }
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  db();
   if (await currentUser()) redirect("/console");
   const { error } = await searchParams;
   return (

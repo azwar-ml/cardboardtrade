@@ -1,24 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Play, X } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 import { hero, promise } from "@/lib/content";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
 export default function Hero() {
-  const [playing, setPlaying] = useState(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
-
-  useEffect(() => {
-    if (!playing) return;
-    closeRef.current?.focus();
-    const k = (e: KeyboardEvent) => e.key === "Escape" && setPlaying(false);
-    window.addEventListener("keydown", k);
-    document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = ""; };
-  }, [playing]);
 
   const rise = (d: number) => ({ initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.8, delay: d, ease } });
 
@@ -53,55 +42,21 @@ export default function Hero() {
             {hero.body}
           </motion.p>
           <motion.div {...rise(0.24)} className="flex flex-wrap gap-3 md:col-span-6 md:justify-end">
-            <a href="#contact" data-subject="Buying request" className="btn btn-accent">Buy now <ArrowRight className="arrow size-4" strokeWidth={1.75} /></a>
-            <a href="#contact" data-subject="Selling request" className="btn btn-light">Sell now <ArrowRight className="arrow size-4" strokeWidth={1.75} /></a>
+            <Link href="/catalog" className="btn btn-accent">Browse catalog <ArrowRight className="arrow size-4" strokeWidth={1.75} /></Link>
+            <a href="#contact" data-subject="Buying request" className="btn btn-light">Request a quote</a>
           </motion.div>
         </div>
 
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1, delay: 0.5 }} className="rule-dark mt-12 grid grid-cols-2 gap-6 pt-6 md:grid-cols-12">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1, delay: 0.5 }} className="rule-dark mt-12 grid grid-cols-2 gap-6 pt-6 md:grid-cols-3">
           {promise.map((p) => (
-            <div key={p.label} className="md:col-span-2">
+            <div key={p.label}>
               <p className="font-display text-3xl tabular-nums tracking-[-0.03em]">{p.value}</p>
               <p className="label-mono mt-1 text-white/50">{p.label}</p>
             </div>
           ))}
-          <button type="button" onClick={() => setPlaying(true)} className="group col-span-2 flex items-center gap-4 text-left md:col-span-4 md:col-start-9 md:justify-self-end">
-            <span className="relative block h-16 w-28 shrink-0 overflow-hidden rounded-[4px] ring-1 ring-white/20">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/video/poster.jpg" alt="" className="size-full object-cover transition duration-500 group-hover:scale-105" />
-              <span className="absolute inset-0 grid place-items-center bg-ink/30">
-                <span className="grid size-8 place-items-center rounded-full bg-white text-ink"><Play className="ml-0.5 size-3.5 fill-ink" /></span>
-              </span>
-            </span>
-            <span>
-              <span className="block font-medium">Watch the film</span>
-              <span className="label-mono text-white/50">0:53 · How it works</span>
-            </span>
-          </button>
         </motion.div>
       </div>
 
-      <AnimatePresence>
-        {playing && (
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Cardboard Package film"
-            className="fixed inset-0 z-[80] grid place-items-center bg-ink/95 p-4"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setPlaying(false)}
-          >
-            <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.98, opacity: 0 }} transition={{ duration: 0.4, ease }} className="relative w-full max-w-6xl" onClick={(e) => e.stopPropagation()}>
-              <button ref={closeRef} type="button" onClick={() => setPlaying(false)} className="absolute -top-14 right-0 grid size-11 place-items-center text-white/80 hover:text-white" aria-label="Close film">
-                <X strokeWidth={1.5} />
-              </button>
-              <video src="/video/cardboard-package-film.mp4" poster="/video/poster.jpg" controls autoPlay playsInline className="aspect-video w-full rounded-[6px] bg-black" />
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </section>
   );
 }

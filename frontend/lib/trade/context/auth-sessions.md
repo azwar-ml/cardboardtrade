@@ -1,19 +1,19 @@
 # Console sign-in and sessions
 
-> Last verified against code: 2026-12-01
+> Last verified against code: 2026-12-03
 
 ## Purpose
-Only known staff can open the console. This part checks passwords, keeps a session cookie, and locks an account after too many wrong tries. Two roles exist: `admin` and `sales`.
+Only known staff can open the console. This part checks passwords, keeps a session cookie, and locks an account after too many wrong tries. The four internal roles are Super Admin, Supplier Manager, Sales and Finance.
 
 ## How it works, step by step
 1. The login page calls `login(email, password)` in `auth.ts`.
-2. `login` first makes sure the demo data is seeded (`ensureSeeded`).
+2. `login` provisions only the first Super Admin when credentials were explicitly configured and the users table is empty (`ensureConsoleAdmin`).
 3. It lowercases the email and builds a key from the email and the client address. The address comes from `client-ip.ts`: it is read from `x-forwarded-for` only when env `TRUSTED_PROXY_HOPS` is a positive number (it then takes the entry that many hops from the right). Otherwise it is `unknown`, because a visitor can fake that header. It deletes `login_attempts` rows older than 24 hours. If that key is locked (`locked_until` in the future), it returns false at once. Because the address is part of the key, a stranger cannot lock the real admin out from another address.
 4. It also applies a per-email slow-down (see below). It looks up an active user. If there is no such user it still checks the password against a fixed dummy hash, so a missing account takes as long as a wrong password. It checks the password with `verifyPassword` (scrypt hash, salt stored as `salt:hash`).
 5. On a wrong password, it adds one to the failure count. At 5 failures it locks that email and address for 15 minutes.
 6. On success, it deletes the failure row. It creates a random 48-character token, saves its sha256 hash in `sessions` (the raw token only goes into the cookie) with an expiry 12 hours away, and sets the `cp_session` cookie.
 7. Every page calls `requireUser()`. It reads the cookie, hashes it, joins `sessions` and `users`, and checks the expiry and `active = 1`. No match means a redirect to `/console/login`.
-8. `requireUser("admin")` also redirects a sales user to `/console?denied=1`.
+8. `requireUser(capability)` redirects any role without that capability to `/console?denied=1`. Role changes clear the affected account sessions.
 9. `logout()` deletes the session row and the cookie. The route `POST /api/console/logout` calls it.
 
 ## Key code

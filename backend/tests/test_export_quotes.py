@@ -51,6 +51,35 @@ def draft(margin=10, **overrides):
                   'currency':'USD','unit_price':'9','moq':100,'valid_until':'2099-12-01'}) | overrides))
 
 
+@pytest.mark.parametrize(('country', 'location', 'accepted'), [
+    ('US', '14 Wharf Road, New York, USA', True),
+    ('United States', '14 Wharf Road, New York', True),
+    ('Germany', '14 Wharf Road, New York', False),
+    ('US', '14 Wharf Road, New York, Germany', False),
+    ('US', '14 Wharf Road, Boston, US', False),
+    ('US', '16 Wharf Road, New York, US', False),
+    ('US', 'New York, US', False),
+])
+def test_freight_destination_must_match_reviewed_buyer_delivery_point(country, location, accepted):
+    shipment = freight(shipment={'destination_country': country, 'delivery_location': location,
+                                 'named_place': '14 Wharf Road, New York, US'}).shipment
+    if accepted:
+        api.verify_destination('14 Wharf Road, New York, United States of America', shipment)
+    else:
+        with pytest.raises(api.HTTPException, match='must match the approved buyer requirement') as error:
+            api.verify_destination('14 Wharf Road, New York, United States of America', shipment)
+        assert error.value.status_code == 409
+
+
+@pytest.mark.parametrize('named_place', ['14 Wharf Road, Boston, US', '14 Wharf Road, New York, Germany', 'New York, US'])
+def test_incoterm_named_place_must_match_reviewed_buyer_delivery_point(named_place):
+    shipment = freight(shipment={'destination_country': 'USA', 'delivery_location': '14 Wharf Road, New York',
+                                 'named_place': named_place}).shipment
+    with pytest.raises(api.HTTPException, match=r'(?i)named place') as error:
+        api.verify_destination('14 Wharf Road, New York, US', shipment)
+    assert error.value.status_code == 409
+
+
 @pytest.mark.parametrize('margin,expected', [(7,'1075.27'), (10,'1111.12'), (12,'1136.37')])
 def test_margin(margin, expected):
     result = calculate(draft(margin), freight())
@@ -284,7 +313,7 @@ def test_freight_quote_charge_in_another_currency_is_rejected():
         freight(charges=[dict(key='thc', description='THC', category='origin_handling', payer='seller', amount='5', currency='PKR')])
 
 
-def sales_env(tmp_path, monkeypatch):
+def sales_env(tmp_path, monkeypatch, *, stub_shortlist=True):
     from agents.operations import api as operations
     from agents.buyer_matching import storage
     path = tmp_path / 'trade.db'
@@ -296,13 +325,88 @@ def sales_env(tmp_path, monkeypatch):
     with storage.connection() as db:
         for agent, payload in (('pricing', '{"minimum_margin": 7}'), ('compliance', '{"quote_authorization": "Allow"}')):
             db.execute("INSERT INTO ops_policy_versions(agent,payload,actor_id,created_at) VALUES(?,?,1,'2025-01-01')", (agent, payload))
-    monkeypatch.setattr(api, 'valid_shortlist', lambda *_: 1)
+    if stub_shortlist:
+        monkeypatch.setattr(api, 'valid_shortlist', lambda *_: 1)
     actor = {'id': 1, 'role': 'admin'}
     provider = api.add_provider(api.Provider(
         legal_name='Fixture carrier', website='https://carrier.example', services=['Sea'],
         routes=['Karachi to London'], evidence='Fixture public registry', quotation_method='Manual'), actor)
     api.review('provider', provider['id'], api.Decision(action='approve', reason='Compared source records'), actor)
     return actor, provider, path
+
+
+@pytest.fixture
+def bound_sales(tmp_path, monkeypatch):
+    actor, provider, path = sales_env(tmp_path, monkeypatch, stub_shortlist=False)
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+            CREATE TABLE buyer_match_shortlists(id INTEGER PRIMARY KEY, job_id INTEGER, version INTEGER);
+            INSERT INTO buyer_match_shortlists VALUES (1, 1, 1);
+        """)
+    candidate = {
+        'id': 10, 'unit': 'pcs', 'unit_price': '9', 'price_comparable': True,
+        'offer': {'catalog_id': 40, 'vendor_id': 50, 'supplier': 'Fixture supplier',
+                  'product': 'Corrugated Cartons', 'price': '9', 'currency': 'USD', 'price_unit': 'piece'},
+    }
+    monkeypatch.setattr(api, 'shortlist_data', lambda *_: {
+        'status': 'Approved', 'stale': False, 'delivery_location': '14 Wharf Road, New York, US',
+        'payload': {'complete': True, 'unit': 'pcs', 'quantity': '100',
+                    'allocations': [{'candidate_id': 10, 'quantity': '100'}]},
+    })
+    monkeypatch.setattr(api, 'candidates', lambda *_: [candidate])
+    shipment = {'destination_country': 'United States', 'destination': 'Port of New York',
+                'delivery_location': '14 Wharf Road, New York', 'named_place': '14 Wharf Road, New York, USA',
+                'product': 'corrugated  cartons'}
+    return actor, provider, path, candidate, shipment
+
+
+@pytest.mark.parametrize(('shipment_change', 'supplier_change', 'candidate_change', 'message'), [
+    ({'named_place': 'Boston, US'}, {}, {}, 'named place'),
+    ({'product': 'Kraft Bags'}, {}, {}, 'product'),
+    ({}, {'unit_price': '8.99'}, {}, 'price'),
+    ({}, {'currency': 'PKR'}, {}, 'currency'),
+    ({}, {}, {'unit_price': None, 'price_comparable': False}, 'price'),
+])
+def test_sales_creation_rejects_values_inconsistent_with_approved_shortlist(
+    bound_sales, shipment_change, supplier_change, candidate_change, message,
+):
+    actor, provider, path, candidate, shipment = bound_sales
+    candidate.update(candidate_change)
+    quote = api.add_freight(freight(provider_id=provider['id'], shipment=shipment | shipment_change), actor)
+    supplier = draft().supplier.model_dump() | supplier_change
+    with pytest.raises(api.HTTPException, match=f'(?i){message}') as error:
+        api.add_sales(draft(freight_id=quote['id'], supplier=supplier), actor)
+    assert error.value.status_code == 409
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM export_records WHERE kind='sales'").fetchone()[0] == 0
+
+
+def test_sales_approval_rechecks_shortlist_price_for_saved_draft(bound_sales, monkeypatch):
+    actor, provider, path, candidate, shipment = bound_sales
+    sales = make_sales(actor, provider, {'shipment': shipment})
+    assert sales['blockers'] == []
+
+    # Simulate an old draft that saved a price different from the approved shortlist.
+    with sqlite3.connect(path) as db:
+        saved = json.loads(db.execute('SELECT payload FROM export_records WHERE id=?', (sales['id'],)).fetchone()[0])
+        saved['draft']['supplier']['unit_price'] = '8.99'
+        db.execute('UPDATE export_records SET payload=? WHERE id=?', (json.dumps(saved), sales['id']))
+    decision = api.Decision(action='approve', reason='Compared the original written evidence')
+    with pytest.raises(api.HTTPException) as error:
+        api.review('sales', sales['id'], decision, actor)
+    assert error.value.status_code == 409
+    assert any('price' in blocker.lower() for blocker in error.value.detail['blockers'])
+    with sqlite3.connect(path) as db:
+        assert db.execute('SELECT status FROM export_records WHERE id=?', (sales['id'],)).fetchone()[0] == 'Pending review'
+
+    # A newly reviewed offer and shortlist can carry a different legitimate price.
+    updated = candidate | {'unit_price': '8.99', 'offer': candidate['offer'] | {'price': '8.99'}}
+    monkeypatch.setattr(api, 'candidates', lambda _db, job_id: [candidate] if job_id == 1 else [updated])
+    with sqlite3.connect(path) as db:
+        db.execute('INSERT INTO buyer_match_shortlists VALUES (2, 2, 1)')
+    replacement = make_sales(actor, provider, {'shipment': shipment, 'source': 'Revised written evidence'},
+                             shortlist_id=2, supplier=saved['draft']['supplier'])
+    assert api.review('sales', replacement['id'], decision, actor)['status'] == 'Approved'
 
 
 @pytest.mark.parametrize('country', ['Pakistan', 'India', 'Narnia', 'United Kingdom'])  # D-008: Gulf is now allowed
@@ -415,3 +519,97 @@ def test_door_to_door_terms_and_verified_destination_legs(tmp_path, monkeypatch)
     ddp = make_sales(actor, provider, {'shipment': {'incoterm': 'DDP'}, 'charges': [DELIVERY, duties, clearance], 'source': 'ddp'})
     assert not any('logistics quote' in b or 'Door-to-door' in b for b in ddp['blockers'])
 
+
+
+def test_pilot_limits_approval_and_honors_product_floor(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from hashlib import sha256
+    from agents.operations import api as operations, product_margins
+
+    database = tmp_path / 'trade.db'
+    with sqlite3.connect(database) as db:
+        db.executescript("""
+            CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT, email TEXT, role TEXT, active INTEGER);
+            CREATE TABLE sessions(token TEXT, user_id INTEGER, expires_at TEXT);
+            CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);
+            CREATE TABLE catalog_products(id INTEGER PRIMARY KEY,data TEXT);
+            CREATE TABLE buyer_match_shortlists(id INTEGER PRIMARY KEY,job_id INTEGER,payload TEXT);
+            INSERT INTO users VALUES
+              (1,'Super Admin','admin@example.invalid','admin',1),
+              (2,'Manager','manager@example.invalid','supplier_manager',1),
+              (3,'Sales','sales@example.invalid','sales',1);
+            INSERT INTO catalog_products VALUES(40,'{"name":"Cartons","price":"37.41"}');
+            INSERT INTO buyer_match_shortlists VALUES(1,1,'{"allocations":[{"candidate_id":10}]}');
+        """)
+        for identifier, token in enumerate(('admin-token', 'manager-token', 'sales-token'), 1):
+            db.execute("INSERT INTO sessions VALUES(?,?,'2099-01-01')",
+                       (sha256(token.encode()).hexdigest(), identifier))
+    migration.migrate(database)
+    monkeypatch.setenv('TRADE_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('CARDBOARD_QUOTE_PILOT', '1')
+    monkeypatch.setenv('CARDBOARD_PILOT_MINIMUM_MARGIN', '9')
+    operations.migrate()
+    monkeypatch.setattr(api, 'valid_shortlist', lambda *_: 1)
+    monkeypatch.setattr(api, 'candidates', lambda *_: [{'id': 10, 'offer': {'catalog_id': 40}}])
+    app = FastAPI()
+    app.include_router(api.router)
+    app.include_router(product_margins.router)
+    client = TestClient(app)
+    client.cookies.set('cp_session', 'manager-token')
+    product_url = '/api/v1/operations/product-margins'
+    assert client.get(product_url).json()['items'] == [{'id': 40, 'name': 'Cartons', 'minimum_margin': None}]
+    assert client.post(product_url + '/40', json={'minimum_margin': '10.5'}).status_code == 200
+    client.cookies.set('cp_session', 'sales-token')
+    assert client.post(product_url + '/40', json={'minimum_margin': '9'}).status_code == 403
+
+    admin = {'id': 1, 'role': 'admin'}
+    carrier = api.add_provider(api.Provider(
+        legal_name='Fixture carrier', website='https://carrier.example', services=['Sea'], routes=['Karachi to Hamburg'],
+        evidence='Fixture public registry', quotation_method='Manual'), admin)
+    decision = {'action': 'approve', 'reason': 'Compared the original written evidence'}
+    api.review('provider', carrier['id'], api.Decision(**decision), admin)
+    freight_id = api.add_freight(freight(provider_id=carrier['id'], charges=[DELIVERY]), admin)['id']
+    sales = api.add_sales(draft(freight_id=freight_id), admin)
+    other = api.add_sales(draft(11, freight_id=freight_id), admin)
+    prefix = '/api/v1/export-quotes'
+    source = {'file': ('quote.csv', b'quantity,unit_price\n100,9\n', 'text/csv')}
+    sales_url = f"{prefix}/records/sales/{sales['id']}"
+    freight_url = f'{prefix}/records/freight/{freight_id}'
+    client.cookies.set('cp_session', 'manager-token')
+    assert client.get(f'{sales_url}/source').status_code == 403
+    assert client.post(f"{prefix}/pilot/{sales['id']}").status_code == 403
+    client.cookies.set('cp_session', 'admin-token')
+
+    for url in (freight_url, sales_url):
+        assert client.post(f'{url}/source', files=source).status_code == 200
+        assert client.get(f'{url}/source').content == source['file'][1]
+    assert client.post(f'{freight_url}/review', json={**decision, 'action': 'verify'}).status_code == 200
+    assert client.post(f'{sales_url}/review', json=decision).status_code == 409
+    designate = f"{prefix}/pilot/{sales['id']}"
+    response = client.post(designate)
+    assert response.status_code == 409
+    assert any('10.5%' in message for message in response.json()['detail']['blockers'])
+    assert client.post(product_url + '/40', json={'minimum_margin': '8.5'}).status_code == 200
+    assert client.post(designate).status_code == 200
+    other_url = f"{prefix}/records/sales/{other['id']}"
+    other_designate = f"{prefix}/pilot/{other['id']}"
+    assert client.post(f'{other_url}/source', files=source).status_code == 200
+    assert client.post(other_designate).status_code == 409
+    reject = {**decision, 'action': 'reject'}
+    assert client.post(f'{sales_url}/review', json=reject).status_code == 200
+    assert client.get(other_url).json()['pilot_can_designate'] is True
+    replacement = client.post(other_designate)
+    assert replacement.status_code == 200, replacement.text
+    assert replacement.json()['pilot_quote_id'] == other['id']
+    assert client.get(sales_url).json()['history'][-1]['action'] == 'Pilot superseded'
+    assert client.post(f'{sales_url}/review', json=decision).status_code == 409
+    approved = client.post(f'{other_url}/review', json=decision)
+    assert approved.status_code == 200, approved.text
+    assert approved.json()['payload']['approval']['product_minimums'] == {'40': '8.5'}
+    assert client.post(f'{other_url}/review', json=reject).status_code == 200
+    third = api.add_sales(draft(12, freight_id=freight_id), admin)
+    third_url = f"{prefix}/records/sales/{third['id']}"
+    assert client.post(f'{third_url}/source', files=source).status_code == 200
+    assert client.get(third_url).json()['pilot_can_designate'] is False
+    assert client.post(f"{prefix}/pilot/{third['id']}").status_code == 409

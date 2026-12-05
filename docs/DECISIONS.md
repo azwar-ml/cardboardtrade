@@ -99,3 +99,79 @@ These are the decisions we have made, written in plain English. Each one says wh
   Every final deal needs an admin decision, whatever its size, so large orders are covered without a separate threshold.
 - **Why:** Owner instruction.
 
+
+### D-013 — Trade Ops serves supplier accounts and onboarding
+- **Date:** 2026-12-03
+- **Decision:** Trade Ops mounts the existing supplier onboarding and portal routers through the `supplier_portal` service selector. Discovery can run independently. Using a dedicated selector lets restricted role configurations opt in to the supplier endpoints.
+- **Scope:** Same host, with existing API prefixes, auth rules, database schema and file paths. The portal still uses shared helpers in the Discovery package.
+- **Closes:** OQ-045.
+
+### D-014 — CardboardTrade sells to buyers and handles suppliers manually
+- **Date:** 2026-12-03
+- **Decision:** CardboardTrade buys from Pakistani manufacturers and sells to overseas buyers in its own name. Trade Ops handles supplier onboarding, purchase orders and coordination manually for the initial operating phase.
+- **Scope:** Supplier-facing automation is optional in this phase. Existing admin approval rules apply. Factory and origin information is disclosed where a customs, banking or product rule requires it. This decision does not authorize a B2C launch or a new import lane.
+- **Reference:** [Export document checklist](guides/EXPORT_DOCUMENT_CHECKLIST.md).
+
+### D-015 — Manual supplier onboarding document checklist
+- **Date:** 2026-12-03
+- **Decision:** Trade Ops asks every new supplier portal account for registration, tax registration, signatory authority, a Pakistani manufacturing facility, at least two years of operating history, and business bank evidence. Certificates, product specifications and an agreement are optional at this stage. Staff may require an agreement before purchase.
+- **Scope:** The supplier submits the checklist. An Admin manually checks evidence and approves the company before sharing a meeting link. The two-year requirement is an internal onboarding rule. Accounts registered before this change can adopt the checklist by submitting it. Manager RBAC is future work.
+
+### D-016 — Admin selects verified stock for the buyer catalog
+- **Date:** 2026-12-03
+- **Decision:** Supplier catalogs and stock revisions are internal submissions. A separate Admin action selects an exact approved ready-stock lot for the website. The public catalog displays an Admin-written product name, reference and approved physical specifications. Pricing, availability and terms are handled through the existing buyer enquiry and quote workflow.
+- **Scope:** New listings start hidden. Staff can hide a published lot. Withdrawn, outdated, unapproved or otherwise ineligible stock drops out of the public catalog. An approval of a replacement version does not publish that version automatically. Factory identity and costs remain internal.
+
+### D-017 — Console role and cost permissions
+- **Date:** 2026-12-03
+- **Decision:** Super Admin manages console accounts, reviewer assignments, buyer catalog publication and final quote approvals. Supplier Manager reviews the current company, document, product and stock revisions. Sales works on buyer enquiries, matching and sendouts with technical inventory views. Finance reads and exports supplier costs. Super Admin and Finance have internal supplier cost access.
+- **Scope:** Existing `admin` accounts retain Super Admin permissions. Supplier and buyer access uses the existing separate portal and public catalog routes. Approval policies, audit and stock eligibility checks continue to apply. Storefront verification is staging-only.
+
+
+### D-018 — Local SQLite and deployed PostgreSQL and Cloudinary
+- **Date:** 2026-12-03
+- **Decision:** Use SQLite and local files for the current Linux system and rehearsal. On deployment, run PostgreSQL on one of the three servers and store documents in Cloudinary.
+- **Scope:** The host assignment remains open. Measure database round trips for portal review, matching and quote approval before choosing placement. The deployment design calls for private document delivery with application authorization, a versioned file identifier and content hash in PostgreSQL, and restore verification across both stores.
+- **Status:** Local SQLite is implemented. PostgreSQL and Cloudinary are deployment decisions pending implementation and staging verification.
+
+### D-019 — Store-first rollout with research opt-in
+- **Date:** 2026-12-04
+- **Decision:** Ship the storefront, supplier portal and staff-led RFQ workflow first. Run supplier and buyer research in a separate opt-in process profile. Keep research inactive during store staging.
+- **Scope:** The existing store takes requests for quotations. Trade staff approve delivered offers under D-009 and D-010. The profiles retain the same-host SQLite deployment. Cross-host storage and process deployment remain governed by D-018.
+
+### D-020 — One supervised export quote and product margin controls
+- **Date:** 2026-12-04
+- **Decision:** Use an initial 9% minimum for the supervised pilot. Keep gross margin and the 7–12% owner band from D-009. Supplier Managers and Super Admins can set a separate floor for each published catalog product within that band.
+- **Scope:** In pilot mode, Super Admin selects one exact pending export draft after verified freight, written originals and the margin checks are in place. Other drafts and the general Operations quote authorization path stay blocked. The pilot does not dispatch a quote or open the website publicly.
+- **Status:** Implemented in code. Pilot business documents and supervision are pending.
+
+### D-021 — Bind freight to the approved requirement and permit a pre-approval pilot replacement
+- **Date:** 2026-12-04
+- **Decision:** The freight country and final delivery point must match the approved buyer requirement. Save, designation and approval use the same validation. A Super Admin can replace a rejected designated draft before the pilot has approved any quote.
+- **Scope:** A replacement must independently satisfy the pilot's evidence, margin and shortlist checks. Both draft histories record the replacement. Approval history remains authoritative even if an approved quote is later rejected.
+
+### D-022 — Match the Incoterm named place, product and supplier price to reviewed evidence
+
+- **Date:** 2026-12-04
+- **Decision:** For DAP, DPU and DDP, the Incoterm named place and freight delivery location must both match the buyer's approved delivery point and country. The freight product must match every selected catalog offer. The draft's single supplier price and currency must match the verified per-piece price on every selected allocation.
+- **Scope:** Save, pilot designation and approval use these checks. Changed supplier prices go through the existing inventory review and shortlist approval workflow before a new draft. The operator still compares typed quote fields with the written originals during review. Existing records and audit histories are preserved.
+
+### D-023 — Supplier Managers onboard and publish for assigned suppliers
+
+- **Date:** 2026-12-05
+- **Decision:** A Supplier Manager can record verified Pakistani facility evidence, create a supplier and issue or revoke its one-time account invitation. A Manager can activate an assigned supplier after its current portal checklist is approved and publish or hide only eligible lots for their assigned suppliers. Super Admin can manage any supplier and retains final quote approval.
+- **Scope:** The existing vendor account-manager assignment governs the new actions. Buyer publication remains tied to the approved stock revision. Managers use the cost-redacted Verification Center. The public enquiry form can collect leads, and account setup requires an invitation. Retaining the form during this phase is reversible.
+
+### D-024 — Buyer accounts and quote carts feed RFQ Triage
+
+- **Date:** 2026-12-05
+- **Decision:** Buyers use a separate account and session to save published catalog stock or a custom box specification. Custom dimensions use millimetres for the 3D preview and the RFQ. A submitted cart becomes one RFQ for staff review with the buyer's written message and contact preference.
+- **Scope:** A buyer account never automatically claims an existing business buyer record. Staff verify identity and link the buyer before matching. Listing eligibility is rechecked at submission. The cart neither reserves stock nor collects payment. A call or meeting selection is a request for staff follow-up. Buyer conversations, appointment confirmation, verified account recovery and buyer-facing approved quotes are later work.
+
+### D-025 — Private buyer conversations, appointments and quote publication
+
+- **Date:** 2026-12-05
+- **Decision:** Each buyer RFQ has a private conversation shared with its buyer account, Super Admin and one explicitly assigned staff member. Super Admin can assign Sales or Supplier Managers. A buyer can propose a call or meeting time. Assigned staff can confirm, reschedule or cancel it. Times are displayed in UTC.
+- **Quote boundary:** Super Admin must explicitly publish a current, approved export quotation sourced from the same RFQ. The buyer sees the reviewed product, quantity, delivered terms, price and validity. The supervised quote pilot stays internal. A response is recorded for staff follow-up, without creating an order or sending an external message. Acceptance rechecks eligibility and expiry.
+- **Matching boundary:** Supplier Managers can run deterministic matching and prepare shortlists only for RFQs assigned to them in Buyer Conversations. The RFQ must already be linked to a verified buyer and approved for matching. Supplier cost fields remain restricted, and Super Admin approves the shortlist and quote.
+- **Product lines:** Each reviewed RFQ line has an independent current quotation and response. An accepted line keeps its quotation. Publishing a revision of another line preserves the rest of the request and the audit history.

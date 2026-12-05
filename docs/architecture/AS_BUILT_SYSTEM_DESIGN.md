@@ -122,6 +122,7 @@ There is no external message broker. Work is coordinated through persisted job r
 
 | Module | Current responsibility | Execution | Status and boundary |
 |---|---|---|---|
+| Supplier Portal (Trade Ops API selector) | Onboarding, supplier accounts, uploads and admin review | Request-driven | Implemented on the shared host under `supplier_portal` |
 | Supplier Discovery | Search/crawl public sources, extract evidence, deduplicate leads, schedule research | Route background work plus 5-second scheduler | Implemented; live search is provider/budget/policy gated |
 | Supplier Qualification | Research and evaluate suppliers; market-price comparisons; AI usage records | Database-backed worker | Implemented; Gemini and paid analysis gated |
 | Supplier Catalog Intake | Parse files/URLs, normalize rows, review, publish versioned offers | Database-backed worker | Implemented; publication requires review |

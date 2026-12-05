@@ -16,7 +16,7 @@ async function addBuyer(fd: FormData) {
   "use server";
   await requireUser("admin");
   const field = (name: string) => String(fd.get(name) ?? "").trim() || null;
-  const error = await saveLegacy("buyers", {name:field("name"),city:field("city"),port_code:field("port"),industry:field("industry"),
+  const error = await saveLegacy("buyers", {name:field("name"),country:field("country"),city:field("city"),port_code:field("port"),industry:field("industry"),
     interests:fd.getAll("interests").map(String),choice_pref:field("choice") || "mixed",
     min_order_pcs:field("min"),incoterm:field("incoterm") || "CFR",
     contact:{name:field("contact"),title:field("title"),email:field("email"),
@@ -28,7 +28,7 @@ const PAGE = 25;
 type Params = { q?: string; country?: string; elig?: string; status?: string; source?: string; sort?: string; dir?: string; page?: string; add?: string; saveError?: string; saved?: string };
 
 export default async function Buyers({ searchParams }: { searchParams: Promise<Params> }) {
-  const user = await requireUser();
+  const user = await requireUser("buyerWork");
   const f = await searchParams;
   const all = loadDirectory();
   const countries = [...new Set(all.map((r) => r.country).filter(Boolean))].sort();
@@ -67,7 +67,8 @@ export default async function Buyers({ searchParams }: { searchParams: Promise<P
         <Panel className="mb-4 p-5">
           <form action={addBuyer} className="grid gap-3 md:grid-cols-4">
             <div className="md:col-span-2"><label className="field-label">Company</label><input name="name" required className="field" /></div>
-            <div><label className="field-label">Destination port</label><select name="port" className="field">{lanes().map((l) => <option key={l.code} value={l.code}>{l.port}, {l.country}</option>)}</select></div>
+            <div><label htmlFor="buyer-country" className="field-label">Country</label><input id="buyer-country" name="country" required maxLength={200} autoComplete="country-name" className="field" /></div>
+            <div><label htmlFor="buyer-port" className="field-label">Destination port (optional)</label><select id="buyer-port" name="port" className="field"><option value="">No port selected</option>{lanes().map((l) => <option key={l.code} value={l.code}>{l.port}, {l.country}</option>)}</select></div>
             <div><label className="field-label">City</label><input name="city" className="field" /></div>
             <div><label className="field-label">Industry</label><input name="industry" className="field" /></div>
             <div><label className="field-label">Choice</label><select name="choice" className="field"><option value="mixed">Any choice</option><option value="1st">1st only</option><option value="2nd">2nd only</option></select></div>

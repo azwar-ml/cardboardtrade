@@ -1,17 +1,28 @@
 """Internal freight and sales quotation review. No outbound side effects."""
 import json
+import re
+import unicodedata
+from hashlib import sha256
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 from agents.buyer_intent.api import admin
+from agents.buyer_rfq.extraction import MAX_FILE_BYTES, validate_attachment
+from core.db import database_path
 from agents.buyer_matching.api import shortlist_data, candidates
+from agents.buyer_matching.normalization import number
 from agents.buyer_matching.service import shared_inventory
 from agents.buyer_matching.storage import connection, digest, now
 from agents.operations.api import enforce_action, policy
-from agents.buyer_discovery.geography import destination_block
+from agents.operations import product_margins, quote_pilot
+from agents.supplier_discovery.api import admin as pilot_admin
+from agents.buyer_discovery.geography import buyer_market, destination_block
 from core import profit_policy
 from .pricing import (
     Description, FreightQuote, Provider, Record, SalesDraft, Shipment, calculate, freight_amounts,
@@ -67,6 +78,50 @@ def freight_status(db, row, payload):
     return payload['source_kind']
 
 
+def delivery_point(location):
+    """Return the address/locality and explicit country suffix, allowing country aliases."""
+    parts = re.split(r'[,\s]+', unicodedata.normalize('NFKC', location or '').casefold().strip(' ,'))
+    for index in range(len(parts)):
+        _, _, country = buyer_market(' '.join(parts[index:]))
+        if country:
+            return tuple(parts[:index]), country
+    return tuple(parts), None
+
+
+def verify_destination(reviewed_location, shipment):
+    point, country = delivery_point(reviewed_location)
+    if not any(point) or country is None:
+        raise HTTPException(409, 'The approved buyer requirement must specify a delivery point and country')
+    _, _, shipment_country = buyer_market(shipment.destination_country)
+    freight_point, freight_country = delivery_point(shipment.delivery_location)
+    if shipment_country != country or (freight_country and freight_country != country) or freight_point != point:
+        raise HTTPException(409, 'Freight delivery point and country must match the approved buyer requirement')
+    if shipment.incoterm in DOOR_TO_DOOR_TERMS:
+        named_point, named_country = delivery_point(shipment.named_place)
+        if named_point != point or (named_country and named_country != country):
+            raise HTTPException(409, 'Incoterm named place must match the approved buyer delivery point and country')
+
+
+def product_name(value):
+    return ' '.join(unicodedata.normalize('NFKC', value or '').casefold().split())
+
+
+def verify_supplier_price(candidate, supplier):
+    currency = candidate['offer'].get('currency')
+    missing = 'Each approved allocation needs a verified supplier price per piece and currency'
+    if not candidate.get('price_comparable') or candidate.get('unit') != 'pcs' or not currency:
+        raise HTTPException(409, missing)
+    try:
+        price = number(candidate.get('unit_price'))
+    except ValueError as exc:
+        raise HTTPException(409, missing) from exc
+    if price <= 0:
+        raise HTTPException(409, missing)
+    if (price, currency) != (supplier.unit_price, supplier.currency):
+        raise HTTPException(409, 'Supplier unit price and currency must match the approved shortlist. '
+                            'Review the updated supplier price and approve a new shortlist for changed terms.')
+
+
 def valid_shortlist(db, draft, shipment, actor):
     row = db.execute('SELECT * FROM buyer_match_shortlists WHERE id=?', (draft.shortlist_id,)).fetchone()
     if row is None:
@@ -75,13 +130,21 @@ def valid_shortlist(db, draft, shipment, actor):
     plan = data['payload']
     if data['status'] != 'Approved' or data['stale'] or not plan['complete']:
         raise HTTPException(409, 'An approved, current and complete supplier shortlist is required')
+    verify_destination(data['delivery_location'], shipment)
     if plan['unit'] != 'pcs' or Decimal(plan['quantity']) != shipment.quantity:
         raise HTTPException(409, 'Shipment quantity must match the approved shortlist in pieces')
     ids = {a['candidate_id'] for a in plan['allocations']}
-    selected = [item['offer'] for item in candidates(db, row['job_id']) if item['id'] in ids]
-    names = {str(offer.get('supplier', '')).strip().casefold() for offer in selected}
-    if not selected or len({offer.get('vendor_id') for offer in selected}) != 1 or names != {draft.supplier.supplier.casefold()}:
+    selected = {item['id']: item for item in candidates(db, row['job_id']) if item['id'] in ids}
+    if not ids or selected.keys() != ids:
+        raise HTTPException(409, 'All approved supplier shortlist allocations must be available')
+    offers = [item['offer'] for item in selected.values()]
+    names = {str(offer.get('supplier', '')).strip().casefold() for offer in offers}
+    if len({offer.get('vendor_id') for offer in offers}) != 1 or names != {draft.supplier.supplier.casefold()}:
         raise HTTPException(409, 'Enter a confirmed quotation from the single supplier on the approved shortlist')
+    if {product_name(offer.get('product')) for offer in offers} != {product_name(shipment.product)}:
+        raise HTTPException(409, 'Freight product must match the product on every approved shortlist allocation')
+    for item in selected.values():
+        verify_supplier_price(item, draft.supplier)
     return row['version']
 
 
@@ -119,7 +182,37 @@ REQUIRED_COST_LINES = {
 }
 
 
-def sales_blockers(db, payload, actor):
+def approval_margin(db, draft):
+    pricing = policy(db, 'pricing')
+    pilot = quote_pilot.enabled()
+    if pilot:
+        default, warning = quote_pilot.default_margin()
+    elif pricing:
+        default, warning = profit_policy.effective_minimum(pricing['payload'].get('minimum_margin'))
+    else:
+        default, warning = profit_policy.DEFAULT_BAND[0], 'A current Operations pricing policy is required'
+    configured = product_margins.minimums(db)
+    floors = {}
+    if configured:
+        shortlist = db.execute('SELECT job_id,payload FROM buyer_match_shortlists WHERE id=?', (draft.shortlist_id,)).fetchone()
+        if shortlist:
+            allocations = json.loads(shortlist['payload'])['allocations']
+            selected = {line['candidate_id'] for line in allocations}
+            for item in candidates(db, shortlist['job_id']):
+                if item['id'] in selected:
+                    catalog_id = item['offer']['catalog_id']
+                    floors[catalog_id] = configured.get(catalog_id, default)
+    minimum = max(floors.values(), default=default)
+    checked = {'pricing_policy_id': pricing['id'] if pricing and not pilot else None,
+               'minimum_margin': str(minimum)}
+    if floors:
+        checked['product_minimums'] = {str(key): str(value) for key, value in floors.items()}
+    if pilot:
+        checked['pilot'] = True
+    return minimum, warning, checked
+
+
+def sales_blockers(db, payload, actor, identifier=None, check_pilot_scope=True):
     draft = SalesDraft.model_validate(payload['draft'])
     row = get(db, 'freight', draft.freight_id)
     freight = json.loads(row['payload'])
@@ -127,20 +220,24 @@ def sales_blockers(db, payload, actor):
     market_block = destination_block(freight['shipment']['destination_country'])
     if market_block:
         blockers.append(market_block)
-    compliance = policy(db, 'compliance')
-    pricing = policy(db, 'pricing')
-    if not compliance or compliance['payload'].get('quote_authorization') != 'Allow':
-        blockers.append('Commercial quotation authorization is required in Operations')
-    if not pricing:
-        blockers.append('A current Operations pricing policy is required')
+    if quote_pilot.enabled():
+        if check_pilot_scope and (identifier is None or quote_pilot.quote_id(db) != identifier):
+            blockers.append('Super Admin must designate this draft as the pilot quote')
+        if not source_available(payload):
+            blockers.append('Attach the original supplier quotation to this draft')
+        if not source_available(freight):
+            blockers.append('Attach the original written quote to the selected freight record')
     else:
-        cost = Decimal(payload['amounts']['total_seller_cost'])
-        selling = Decimal(payload['amounts']['selling_price'])
-        minimum, warning = profit_policy.effective_minimum(pricing['payload'].get('minimum_margin'))
-        if warning:
-            blockers.append(warning)
-        elif not selling or (selling - cost) / selling * 100 < minimum:
-            blockers.append(f'Quote does not meet the minimum gross margin of {minimum}%')
+        compliance = policy(db, 'compliance')
+        if not compliance or compliance['payload'].get('quote_authorization') != 'Allow':
+            blockers.append('Commercial quotation authorization is required in Operations')
+    minimum, warning, _ = approval_margin(db, draft)
+    cost = Decimal(payload['amounts']['total_seller_cost'])
+    selling = Decimal(payload['amounts']['selling_price'])
+    if warning:
+        blockers.append(warning)
+    elif not selling or draft.margin < minimum or (selling - cost) / selling * 100 < minimum:
+        blockers.append(f'Quote does not meet the minimum gross margin of {minimum}%')
     state = profit_policy.read(db)
     low, high = state['band_in_use']
     if not low <= draft.margin <= high:
@@ -181,7 +278,7 @@ def view(db, row, actor, history=False):
         result['provider_name'] = json.loads(provider['payload'])['legal_name']
         result['rate_status'] = freight_status(db, row, payload)
         result['comparison'] = {key: str(amount) if amount is not None else None
-                                for key, amount in freight_amounts(FreightQuote.model_validate(payload)).items()}
+                                for key, amount in freight_amounts(FreightQuote.model_validate({k: v for k, v in payload.items() if k != 'source_file'})).items()}
     if row['kind'] == 'request':
         priorities = {'official_api': 0, 'approved_integration': 1, 'published': 1, 'provider_quoted': 2}
         matches = []
@@ -192,7 +289,14 @@ def view(db, row, actor, history=False):
         result['verified_quote_ids'] = [-identifier for _, identifier in sorted(matches)]
         result['rate_status'] = 'Verified current' if matches else 'QUOTE_REQUIRED'
     if row['kind'] == 'sales':
-        result['blockers'] = sales_blockers(db, payload, actor)
+        result['blockers'] = sales_blockers(db, payload, actor, row['id'])
+        result['pilot_enabled'] = quote_pilot.enabled()
+        result['pilot_quote_id'] = quote_pilot.quote_id(db) if result['pilot_enabled'] else None
+        result['pilot_can_designate'] = (
+            result['pilot_enabled'] and row['status'] == 'Pending review'
+            and result['pilot_quote_id'] != row['id']
+            and pilot_slot_available(db, result['pilot_quote_id'])
+        )
         result['pricing_approved'] = row['status'] == 'Approved' and not result['blockers']
     if history:
         result['history'] = [dict(event) for event in db.execute(
@@ -255,7 +359,7 @@ def add_sales(draft: SalesDraft, actor=Depends(admin)):
         db.execute('BEGIN IMMEDIATE')
         freight = json.loads(get(db, 'freight', draft.freight_id)['payload'])
         provider = json.loads(get(db, 'provider', freight['provider_id'])['payload'])
-        quote = FreightQuote.model_validate(freight)
+        quote = FreightQuote.model_validate({k: v for k, v in freight.items() if k != 'source_file'})
         market_block = destination_block(quote.shipment.destination_country)
         if market_block:
             raise HTTPException(422, market_block)
@@ -295,16 +399,15 @@ def review(kind: Kind, identifier: int, decision: Decision, actor=Depends(admin)
             raise HTTPException(409, 'Verification requires current source evidence and an approved provider')
         if kind == 'sales' and decision.action == 'approve':
             enforce_action(db, 'commercial_outbound', identifier, actor['id'], row['fingerprint'])
-            blockers = sales_blockers(db, payload, actor)
+            blockers = sales_blockers(db, payload, actor, identifier)
             if blockers:
                 raise HTTPException(409, {'blockers': blockers})
             # Traceability: keep which pricing policy and minimum margin this approval was checked against.
-            current = policy(db, 'pricing')
-            checked = {'pricing_policy_id': current['id'], 'minimum_margin': str(Decimal(str(current['payload']['minimum_margin'])))}
+            _, _, checked = approval_margin(db, SalesDraft.model_validate(payload['draft']))
             db.execute('UPDATE export_records SET payload=? WHERE id=?', (json.dumps({**payload, 'approval': checked}), identifier))
+            policy_label = 'pilot policy' if checked.get('pilot') else f"pricing policy {checked['pricing_policy_id']}"
             decision = Decision(action=decision.action, reason=(
-                f"{decision.reason} [checked against pricing policy {checked['pricing_policy_id']}, "
-                f"minimum margin {checked['minimum_margin']}%]")[:1000])
+                f"{decision.reason} [checked against {policy_label}, minimum margin {checked['minimum_margin']}%]")[:1000])
         status = {'approve': 'Approved', 'verify': 'Verified', 'reject': 'Rejected'}[decision.action]
         if row['status'] == 'Rejected' and status != 'Rejected':
             raise HTTPException(409, 'Submit a new record with corrected evidence')
@@ -312,3 +415,101 @@ def review(kind: Kind, identifier: int, decision: Decision, actor=Depends(admin)
             db.execute('UPDATE export_records SET status=? WHERE id=?', (status, identifier))
             audit(db, identifier, actor['id'], status, decision.reason)
         return view(db, get(db, kind, identifier), actor, history=True)
+
+
+def pilot_slot_available(db, selected):
+    if selected is None:
+        return True
+    row = get(db, 'sales', selected)
+    return row['status'] == 'Rejected' and not db.execute(
+        "SELECT 1 FROM export_audit WHERE record_id=? AND action='Approved'", (selected,)
+    ).fetchone()
+
+
+@router.post('/pilot/{identifier}')
+def select_pilot_quote(identifier: int, actor=Depends(pilot_admin)):
+    if not quote_pilot.enabled():
+        raise HTTPException(409, 'Pilot mode is disabled')
+    _, warning = quote_pilot.default_margin()
+    if warning:
+        raise HTTPException(409, warning)
+    with connection() as db:
+        check_schema(db)
+        db.execute('BEGIN IMMEDIATE')
+        row = get(db, 'sales', identifier)
+        selected = quote_pilot.quote_id(db)
+        if selected == identifier and row['status'] != 'Rejected':
+            return view(db, row, actor, history=True)
+        if row['status'] != 'Pending review':
+            raise HTTPException(409, 'Select a pending sales quotation')
+        if not pilot_slot_available(db, selected):
+            raise HTTPException(409, 'Only a rejected draft with no prior approval can be replaced in this pilot')
+        blockers = sales_blockers(db, json.loads(row['payload']), actor, identifier, check_pilot_scope=False)
+        if blockers:
+            raise HTTPException(409, {'blockers': blockers})
+        db.execute("""INSERT INTO settings(key,value) VALUES(?,?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (quote_pilot.KEY, str(identifier)))
+        if selected is None:
+            audit(db, identifier, actor['id'], 'Pilot designated', 'Super Admin selected this draft for the pilot')
+        else:
+            audit(db, selected, actor['id'], 'Pilot superseded', f'Replaced by draft #{identifier}')
+            audit(db, identifier, actor['id'], 'Pilot designated', f'Replaces rejected draft #{selected}')
+        return view(db, row, actor, history=True)
+
+
+def source_path(digest):
+    return database_path().parent / 'export-quote-sources' / digest
+
+
+def source_available(payload):
+    evidence = payload.get('source_file')
+    return evidence is not None and source_path(evidence['sha256']).is_file()
+
+
+@router.post('/records/{kind}/{identifier}/source')
+def attach_source(kind: Literal['freight', 'sales'], identifier: int,
+                  file: UploadFile = File(...), actor=Depends(pilot_admin)):
+    name = Path((file.filename or '').replace('\\', '/')).name
+    content = file.file.read(MAX_FILE_BYTES + 1)
+    try:
+        validate_attachment(name, content)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    fingerprint = sha256(content).hexdigest()
+    with connection() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row = get(db, kind, identifier)
+        payload = json.loads(row['payload'])
+        existing = payload.get('source_file')
+        if existing and existing['sha256'] == fingerprint:
+            return view(db, row, actor, history=True)
+        if existing or row['status'] != 'Pending review':
+            raise HTTPException(409, 'Source evidence is fixed. Create a new record for changed evidence.')
+        target = source_path(fingerprint)
+        target.parent.mkdir(mode=0o700, exist_ok=True)
+        if not target.is_file():
+            with NamedTemporaryFile(dir=target.parent, delete=False) as out:
+                temporary = Path(out.name)
+                try:
+                    out.write(content)
+                    out.close()
+                    temporary.replace(target)
+                finally:
+                    temporary.unlink(missing_ok=True)
+        payload['source_file'] = {'name': name, 'sha256': fingerprint}
+        db.execute('UPDATE export_records SET payload=? WHERE id=?', (json.dumps(payload), identifier))
+        audit(db, identifier, actor['id'], 'Source attached', fingerprint)
+        return view(db, get(db, kind, identifier), actor, history=True)
+
+
+@router.get('/records/{kind}/{identifier}/source')
+def download_source(kind: Literal['freight', 'sales'], identifier: int, actor=Depends(pilot_admin)):
+    with connection() as db:
+        evidence = json.loads(get(db, kind, identifier)['payload']).get('source_file')
+    if evidence is None:
+        raise HTTPException(404, 'No source attachment')
+    target = source_path(evidence['sha256'])
+    if not target.is_file():
+        raise HTTPException(404, 'Source attachment is unavailable')
+    return FileResponse(target, filename=evidence['name'], media_type='application/octet-stream',
+                        headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})

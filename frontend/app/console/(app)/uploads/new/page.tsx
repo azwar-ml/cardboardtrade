@@ -10,7 +10,7 @@ export const metadata = { title: "New upload" };
 
 async function upload(fd: FormData) {
   "use server";
-  const user = await requireUser();
+  const user = await requireUser("admin");
   const vendorId = Number(fd.get("vendor"));
   const raws = fd.getAll("raw").filter((f): f is File => f instanceof File && f.size > 0);
   const pasted = String(fd.get("pasted") ?? "").trim();
@@ -31,7 +31,7 @@ async function upload(fd: FormData) {
 }
 
 export default async function NewUpload({ searchParams }: { searchParams: Promise<{ vendor?: string; error?: string; reason?: string }> }) {
-  await requireUser();
+  await requireUser("admin");
   const { vendor, error, reason } = await searchParams;
   const vendors = db().prepare(`SELECT v.id, v.name, v.city, v.status, (SELECT count(*) FROM items i WHERE i.vendor_id = v.id AND i.status='online') online,
     (SELECT max(created_at) FROM uploads u WHERE u.vendor_id = v.id) last FROM vendors v WHERE v.status != 'blocked' ORDER BY v.name`).all() as { id: number; name: string; city: string; status: string; online: number; last: string | null }[];

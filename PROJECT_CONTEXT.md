@@ -1,6 +1,6 @@
 ﻿# Cardboard Package / Cardboard Trade — Project Context
 
-Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-02 (owner decisions D-006 to D-012) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
+Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-05 (decisions through D-025) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
 
 ## Current decisions and status (2026-11-29)
 
@@ -10,16 +10,68 @@ Shared, curated project knowledge for Codex, Claude, Antigravity, and human cont
 | Market eligibility | **Decided 2026-12-02 (D-008)** | We source only from verified Pakistani suppliers: an admin approves the company and its documents (D-006), and only admin-approved Pakistani suppliers can be invited to the portal (D-007). Target buyers are bulk commercial purchasers in the six Gulf (GCC) countries, the USA and the EU-27. Pakistan, the UK and every other country are outside, and unknown countries are never eligible. One rule (`buyer_market` / `buyerMarket`) is enforced at discovery, RFQ buyer linking, Ready for Matching, matching delivery places, export sales records and frontend sendouts. Existing saved buyer schedules may still contain old scopes and need a versioned migration. See the [discovery gap review](docs/architecture/DISCOVERY_CODE_GAP_REVIEW.md). |
 | Automated discovery | **Partly implemented, not proven live** | Python buyer and supplier search/crawl workflows exist. Buyer live and recurring runs have separate gates; local saved schedules were disabled when inspected. The supplier workflow uses bounded searches. Maps, social, and directory bulk connectors are not implemented. Provider activation and live yield require separate verification. |
 | Scrape history | **Partial** | Discovery jobs, candidate/lead evidence, and some cache or cooldown state are persisted. There is no complete, versioned archive of every fetched page and crawl decision. The proposed Rust service adds source snapshots, hashes, skip reasons, and retention rules. |
-| Demo and fallback | **Implemented, must be labeled** | Frontend login can seed fictional buyers, vendor research examples, demo inventory, and modeled prices. Static agent cards and backend mock registry entries remain. Deterministic extraction can replace optional AI; mock email produces local artifacts, not delivered messages. Do not count any of these as verified live leads, stock, or outreach. |
+| Demo and fallback | **Implemented, must be labeled** | Normal startup provisions only a configured first Super Admin. Synthetic buyers and stock are reserved for isolated QA, and the agent registry contains static metadata without sample metrics. Deterministic extraction can replace optional AI; mock email produces local artifacts, not delivered messages. Do not count any of these as verified live leads, stock, or outreach. |
 | Human review | **Accepted business rule** | Discovery, evidence gathering, scoring, deduplication, and refresh may run automatically. A person reviews a lead before first outreach. Payments, bank changes, contracts, binding orders, fraud/compliance exceptions, and material commercial exceptions require human approval. |
 
 **Status discipline:** `implemented` means a code path exists; it does not imply configured providers, a running scheduler, or production acceptance. `Proposed` means design only. Record the observation date, source path, and verification method for any new claim about live operation. Never copy an unverified assistant statement into this file as fact.
+
+## Local rehearsal and deployment storage (2026-12-03)
+
+The Linux workspace now has a clean local SQLite baseline at `frontend/data/trade.db`. Rehearsals use backups of that file. For the three-server deployment, D-018 selects PostgreSQL on one application host and Cloudinary for document files. The application currently stores files locally. Database host placement and network latency measurements are pending.
+
+The Linux rollback build is pinned to `a3c4b04931df` on `codex/rollback-safe`. It uses the archived service layout and the current clean-login and cost-export rules. See the [rollback runbook](deploy/RESTART_PROCEDURE.md#linux-rollback-release).
+
+## Store-first release (2026-12-04)
+
+The store profile serves the storefront, supplier portal and manual catalogue-to-quote workflow. Supplier discovery, buyer discovery, supplier qualification and buyer intent have a separate opt-in profile (D-019). Buyer creation accepts country directly with an optional freight lane. The storefront describes delivered quotes and the confidentiality of supplier pricing.
+
+## Supervised quote pilot (2026-12-04)
+
+D-020 allows one internally approved export draft in private pilot mode. The configured 9% starting floor can be overridden per catalog product by Supplier Manager or Super Admin. Pilot approval reads the current floors and both written originals. Freight must match the reviewed delivery point and country. Super Admin can replace a rejected draft before any pilot quote has been approved (D-021). See the [quote evidence and pilot workflow](backend/agents/export_quotes/README.md#private-quote-pilot).
+
+D-022 extends the quote guard to the door-to-door Incoterm named place, each selected product, and each allocation's verified supplier price per piece in its original currency. Staff reconfirm changed prices in inventory and approve a fresh shortlist before creating an updated draft.
+
+The Linux launcher selects the sealed build that passed the D-022 staging flow and rollback. Real pilot documents and activation remain pending. See the [Linux release results](docs/log/2026-12-04.md#quote-evidence-binding-and-linux-release).
+
+The latest provider-disabled rehearsal on a SQLite copy passed supplier upload through quote replacement and approval, including rejection for the wrong city and country. Real pilot documents and live activation remain pending. Verified inventory now reads stock and publication evidence in batches while retaining the same offer and version semantics. See the [staging evidence and inventory measurements](docs/log/2026-12-04.md#store-stabilization-and-quote-rehearsal).
+
+## Supplier Trade Ops boundary (2026-12-03)
+
+**Implemented:** The Trade Ops API selects `supplier_portal` to serve supplier applications, accounts, uploads and admin review. The `discovery` selector serves supplier research routes. The existing API paths, database schema and file locations carry forward. Default and `all` still select both. Explicit Trade Ops API allowlists need `supplier_portal`; worker selection is independent. This is a same-host routing change (D-013).
+
+## Manual supplier checklist (2026-12-03)
+
+**Implemented:** New portal registrations require a current company profile, six document categories and an explicit submission. The console Admin reviews each required PDF and then approves the company. Three optional categories are labeled in the portal. Replacing required evidence reopens review and invalidates eligibility from that approval. After approval the Admin can share an HTTPS meeting link in portal Communications and use the supplier's submitted email or phone. Existing accounts retain their previous review path until they submit the checklist. See [supplier onboarding](docs/architecture/supplier-onboarding.md) and D-015. Supplier Managers can review onboarding evidence and stock through the Verification Center (D-017).
+
+## Supplier catalog, inventory and buyer visibility (2026-12-03)
+
+**Implemented:** Suppliers can replace a catalog file, see import progress and version history, edit products and stock by reference, and mark a lot out of stock. Staff use Verified Virtual Inventory to choose which current ready-stock lots appear in the public `/catalog`. Publication is a separate Admin action bound to an exact approved revision. Buyer cards display an Admin-written name and selected specifications. An enquiry includes the public reference and uses the existing intake workflow. See [supplier catalog and stock](docs/architecture/supplier-onboarding.md#catalog-stock-and-buyer-visibility) and D-016.
+
+## Console roles and supplier costs (2026-12-03)
+
+**Implemented:** Existing Admin accounts retain the Super Admin capabilities. Supplier Managers review company records, business PDFs, products and stock through the Verification Center. Finance can read verified and legacy inventory costs and download the inventory export. Sales can work with buyers and view technical inventory or matching details. Supplier costs are restricted to Finance and Super Admin. Super Admin controls console accounts, reviewer assignment and final quote approvals. Existing databases need the explicit, backed-up role migration. See [D-017](docs/DECISIONS.md#d-017--console-role-and-cost-permissions).
+
+## Manager-controlled supplier access (2026-12-05)
+
+**Implemented in the working tree:** In Verification Center, Supplier Managers can create a supplier from verified Pakistani facility evidence, issue or revoke a one-time invitation for an assigned supplier, activate that supplier after its current checklist is approved, and publish or hide its eligible lots. The storefront only receives its existing buyer-safe fields. The public supplier enquiry remains a lead intake path and cannot create a portal account. See [D-023](docs/DECISIONS.md#d-023--supplier-managers-onboard-and-publish-for-assigned-suppliers).
+
+## Buyer account and quote cart (2026-12-05)
+
+**Implemented in the working tree:** `/buyer` has separate buyer signup and sign-in, a saved cart with current catalog listings and custom boxes, and a scaled 3D box preview driven by the same dimension fields as the RFQ. A quote request preserves the cart snapshot, delivery address, message and preferred follow-up. It opens a staff RFQ that still needs buyer linkage and requirement review. The buyer, Super Admin and assigned Sales user or Supplier Manager can use the private conversation. Staff can confirm appointments. Super Admin can publish a current approved quotation for the matching RFQ outside supervised pilot mode. See [D-024](docs/DECISIONS.md#d-024--buyer-accounts-and-quote-carts-feed-rfq-triage) and [D-025](docs/DECISIONS.md#d-025--private-buyer-conversations-appointments-and-quote-publication).
+
+Each reviewed RFQ product line has its own approved quotation and buyer response. Acceptance locks that line's quotation and staff can continue quoting other lines. Existing published quotes use their linked shortlist to identify the product line.
+
+## Supplier lead screening (2026-12-03)
+
+**Implemented:** Deterministic Supplier Discovery now screens for the company's own packaging manufacture and evidence of a Pakistani base or facility. It distinguishes exports to Pakistan from manufacturing there, reads structured Pakistan addresses, and recognizes common Urdu manufacturing and product cues. Leads still require human review. See the [supplier lead quality notes](backend/agents/supplier_discovery/context/lead-quality.md) and the [offline results](docs/log/2026-12-03.md).
 
 ## Business and product
 
 Cardboard Package is a Lahore-based export trader and direct counterparty. It sources from Pakistani packaging manufacturers, sells to international buyers, and earns the spread between its selling price and purchase plus fulfillment costs. Suppliers hold the physical stock. The internal virtual inventory supports sourcing and quoting, and the public site collects enquiries. Product families include corrugated and shipping cartons, appliance and electronics boxes, food and beverage cartons, produce crates, and kraft paper bags. Geography starts with Pakistan supply and foreign destinations, with Karachi and Port Qasim referenced in the product material.
 
 The intended deal flow is supplier evidence → qualification → review and publish offers → confirm availability → qualify buyer/RFQ → shortlist offers → obtain evidenced freight and cost → approve quote → review exact communication → follow up and close. Capture dimensions and units, ply/board/GSM/print, quantity, MOQ, availability and lead time, supplier quote and validity, trade term and named destination, delivery dates, freight and currency. Grade or rank options and preserve source evidence. Buyers should receive buyer-facing prices and terms with supplier identities, supplier costs and margins kept internal. The 48-hour offer, broad input-format support, and inspection/freight/paperwork promises require commercial sign-off. See [VISION](docs/guides/VISION.md), [public content](frontend/lib/content.ts), and the [archived buyer requirements](docs/archive/specs/buyers.MD).
+
+**Operating decision (D-014):** CardboardTrade contracts with and invoices the buyer as the seller. The team handles domestic factory onboarding, purchasing and coordination manually for now. The supplier portal is optional in this phase. Share mandatory factory/origin evidence with the appropriate broker, importer or authority. See the [export document checklist](docs/guides/EXPORT_DOCUMENT_CHECKLIST.md).
 
 ## Repository and architecture
 
@@ -42,7 +94,7 @@ Browser → Next.js (normally :3000) → same-origin console route proxy → Fas
 
 ## Runtime agents and status
 
-All ten named agents have backend-connected local implementations. The frontend metadata and backend mock registry contain old demo labels. Use mounted route, dashboard component and test coverage to establish capability. Live provider use requires separate configuration, authorization and real evidence.
+All ten named agents have backend-connected local implementations. The frontend and backend registries contain descriptions and rely on service APIs for operational metrics. Use mounted route, dashboard component and test coverage to establish capability. Live provider use requires separate configuration, authorization and real evidence.
 
 | Agent / console ID | Workflow and status |
 |---|---|
@@ -64,7 +116,7 @@ Source entry points are under [backend/agents](backend/agents). The detail route
 - Public `/` contains the buying/selling landing page, products, promotional video and request form. `POST /api/request` stores pending enquiries and seller intake provenance. Public visitors have no trading console account.
 - Signed-in Admin and Sales users can use `/console`, Inventory, List Upload and detail pages, Vendors/Buyers and details, Enquiries, and Sendouts. Sendouts step through listing selection, buyer selection, compose/test, and local Outbox generation, with tracking. Historical uploads stay viewable. Governed publication uses Catalog Intake. Template, protected stored-file download, inventory export and logout live under `/api/console`.
 - Admin pages include Pricing & Freight, Users, AI Control Center and Email Operations. The Buyer Intent and Matching detail pages allow Sales to view, with Admin-only protected mutations. Backend buyer discovery/RFQ guards generally allow authenticated reads and gate mutations. Governed vendor, buyer, contact, user and settings writes go through FastAPI legacy adapters with Admin checks.
-- `cp_session` ties frontend and backend to shared `users`/`sessions`. Supplier-side guards check Admin and validate supplied Origin. Six buyer/operations proxies delegate auth to FastAPI (buyer discovery, export quotes, RFQ, intent, matching, operations). Review per-route rules before extending access. The signed-in inventory export currently exposes internal supplier and cost data to Sales.
+- `cp_session` ties frontend and backend to shared `users`/`sessions`. Supplier-side guards enforce route permissions and validate supplied Origin. Six buyer/operations proxies delegate auth to FastAPI (buyer discovery, export quotes, RFQ, intent, matching, operations). Review per-route rules before extending access. The signed-in inventory export requires Finance or Super Admin.
 - FastAPI prefixes under `/api/v1/` are `discovery`, `qualification`, `catalog`, `stock` (including `drafts`, `email-workspace`, `workflow-console`), `buyer-discovery`, `buyer-rfq`, `buyer-intent`, `buyer-matching`, `operations` (including `legacy`) and `export-quotes`. Console proxies generally mirror prefixes under `/api/console/`. Routers expose summaries, jobs/leads/evidence, settings and lifecycle actions where relevant. Other endpoints include `/health`, `/runtime/email-operations`, `/api/v1/agents` (registry metadata), and `POST /api/v1/stock-hooks/resend` (provider webhook). See [console route map](frontend/app/console/README.md) and [master API inventory](docs/guides/PROJECT_MASTER_DOCUMENTATION.md#route-inventory).
 
 ## Persistence, dependencies and background work
@@ -102,7 +154,7 @@ Operational values belong in private configuration. These are names only. See [b
 
 | Area | Variables |
 |---|---|
-| Shared/local | `TRADE_DATA_DIR`, `CARDBOARD_RECOVERY_MODE`, `CONSOLE_ADMIN_PASSWORD`, `CONSOLE_SALES_PASSWORD`, `MAIL_FROM`, `NODE_ENV` |
+| Shared/local | `TRADE_DATA_DIR`, `CARDBOARD_RECOVERY_MODE`, `CONSOLE_ADMIN_PASSWORD`, `CONSOLE_ADMIN_EMAIL`, `MAIL_FROM`, `NODE_ENV` |
 | Next proxies | `AGENTS_API_URL`, `BACKEND_URL`, `BUYER_DISCOVERY_BACKEND_URL` (also Export Quotes), `BUYER_INTENT_BACKEND_URL`, `BUYER_MATCH_BACKEND_URL`, `OPERATIONS_BACKEND_URL` |
 | Supplier discovery / web / SerpApi | `SERPAPI_API_KEY`, `DISCOVERY_SEED_URLS`, `DISCOVERY_ALLOWED_DOMAINS`, `DISCOVERY_SOURCE_POLICY`, `DISCOVERY_MAX_PAGES`, `DISCOVERY_ADMIN_ORIGINS`, `DISCOVERY_MONTHLY_SEARCH_LIMIT`, `DISCOVERY_RESERVED_SEARCHES`, `DISCOVERY_SEARCH_CACHE_SECONDS`, `DISCOVERY_SCHEDULE_SECONDS`, `DISCOVERY_SCHEDULE_PRODUCT`, `DISCOVERY_SCHEDULE_CITY`, `DISCOVERY_SCHEDULE_KEYWORDS`, `DISCOVERY_TEST_MODE` |
 | Buyer discovery and AI | `BUYER_DISCOVERY_SEARXNG_URL`, `BUYER_DISCOVERY_LIVE_ENABLED`, `BUYER_DISCOVERY_AI_AUTHORIZED`, `BUYER_DISCOVERY_SCHEDULE_AUTHORIZED`, `BUYER_INTENT_AI_AUTHORIZED`, `BUYER_MATCH_AI_AUTHORIZED` |
@@ -115,7 +167,7 @@ Operational values belong in private configuration. These are names only. See [b
 
 - **Latest recorded backend run:** 422 passed on Python 3.9 in about four minutes on 2026-11-25. A prior Email/RFQ handoff recorded 402 backend tests, 84 targeted tests, passed compilation, TypeScript, ESLint, Next production build, authenticated Chromium and two recovery restarts. These are dated acceptance results, and live provider work was outside that local acceptance. The test suite and browser fixtures were inspected for this handoff. No services, tests, providers, schedulers or database commands were executed. [Nov 25 log](docs/log/2026-11-25.md) · [Email/RFQ handoff](deliverables/deployment/EMAIL_RFQ_WORKSPACE_HANDOFF.md)
 - **Historical data preservation:** the Supplier Discovery repair handoff records a final strict comparison differing from its original baseline, involving draft additions, a schedule row and a search ledger snapshot. Treat earlier preservation reports as scoped to their own runs. [Repair handoff](deliverables/deployment/SUPPLIER_DISCOVERY_REPAIR.md)
-- **Known limitations:** missing automatic Export Quotes migration, overlapping RFQ extraction paths, inconsistent auth/Origin and proxy choices, Sales cost-export visibility, optional attachment scanning and draft scan gap, policy default allow on unmatched actions, no general reference production run across all ten agents, and a default search reserve exceeding the monthly default. Validate suspected duplicate review resets, match clarification recovery, worker failure handling and RFQ extraction status behavior with focused tests. Some old UI components and mock registry entries remain. [Open questions](docs/OPEN_QUESTIONS.md)
+- **Known limitations:** missing automatic Export Quotes migration, overlapping RFQ extraction paths, inconsistent auth/Origin and proxy choices, optional attachment scanning and draft scan gap, policy default allow on unmatched actions, no general reference production run across all ten agents, and a default search reserve exceeding the monthly default. Validate suspected duplicate review resets, match clarification recovery, worker failure handling and RFQ extraction status behavior with focused tests. Some old UI components remain. [Open questions](docs/OPEN_QUESTIONS.md)
 - **Recent restructuring:** moved root results into `docs/archive/root-results/`, buyer specs into `docs/archive/specs/`, and vision/developer/runbook/review material into `docs/guides/`. Added architecture, decisions, open questions, log, templates, module READMEs and focused context files. Added Claude development guidance and cleaned ignore entries. The documentation pass is distinct from concurrent working-tree feature changes such as Export Quotes, buyer discovery improvements, dashboard connectivity and Email/RFQ work. [Change log](docs/log/2026-11-25.md) · [Decisions](docs/DECISIONS.md)
 - **Priority 1:** decide Export Quotes migration ownership and prove fresh/upgrade paths with a disposable DB. Define the per-route authorization and Origin matrix, Sales export policy, policy default/auditing, draft approval separation, and attachment scanning standard.
 - **Priority 2:** agree on one RFQ intake contract, durable worker dispatch/recovery, ownership of shared auth/DB/provider code, canonical stock freshness and retention, and consistent env documentation and search budgets. Verify fixes on a supported Python runtime, then run an isolated end-to-end lifecycle and restart drill.

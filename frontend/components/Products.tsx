@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import Reveal from "./Reveal";
 import SectionHead from "./SectionHead";
@@ -13,7 +14,8 @@ export default function Products() {
           title="What our vendors make"
           body="Four product families from vetted manufacturers across Pakistan. Standard sizes ship fast; custom size, ply and print are made to order."
         />
-        <div className="mt-16 grid gap-px overflow-hidden rounded-[8px] border border-line bg-line md:grid-cols-2">
+        <Link href="/catalog" className="btn btn-line mt-6 text-ink">Browse available packaging</Link>
+        <div className="mt-12 grid gap-px overflow-hidden rounded-[8px] border border-line bg-line md:grid-cols-2">
           {productFamilies.map((f, i) => (
             <Reveal key={f.id} delay={(i % 2) * 0.06} className="bg-paper">
               <article className="group flex h-full flex-col p-8 md:p-10">

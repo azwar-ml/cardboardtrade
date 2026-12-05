@@ -21,18 +21,18 @@ x-backend: &backend
   restart: unless-stopped
 
 services:
-  # One-shot: runs all migrations, then exits. Everything else waits for it.
+  # One-shot: runs startup migrations, then exits. See README.md for explicit upgrades.
   migrate:
     <<: *backend
     command: ["python", "-m", "core.migrate"]
     restart: "no"
 
-  # Console API: all routers, no background workers, no startup recovery, no migrations.
+  # Console API: manual store and trade routes.
   api:
     <<: *backend
     environment:
       <<: *backend-env
-      CARDBOARD_SERVICES: all
+      CARDBOARD_PROFILE: store
       CARDBOARD_WORKERS: none
       CARDBOARD_RUN_MIGRATIONS: "0"
       CARDBOARD_RUN_RECOVERY: "0"
@@ -42,22 +42,23 @@ services:
   # Research workers: talk to the internet (search, crawl, buyer signals).
   research-worker:
     <<: *backend
+    profiles: [research]
     environment:
       <<: *backend-env
+      CARDBOARD_PROFILE: research
       CARDBOARD_SERVICES: none
-      CARDBOARD_WORKERS: discovery,buyer_discovery,buyer_intent
       CARDBOARD_RUN_MIGRATIONS: "0"
       CARDBOARD_RUN_RECOVERY: "1"   # only recovers jobs of the workers enabled here
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  # Trade workers: qualification (AI), catalog parsing, stock monitor, matching.
+  # Trade workers: catalog parsing, stock monitor, matching.
   trade-worker:
     <<: *backend
     environment:
       <<: *backend-env
+      CARDBOARD_PROFILE: store
       CARDBOARD_SERVICES: none
-      CARDBOARD_WORKERS: qualification,catalog,stock,buyer_matching
       CARDBOARD_RUN_MIGRATIONS: "0"
       CARDBOARD_RUN_RECOVERY: "1"
     depends_on:
@@ -71,6 +72,7 @@ services:
     env_file: ../frontend/.env.local
     environment:
       TRADE_DATA_DIR: /data
+      CARDBOARD_PROFILE: store
       TRADE_DEPLOYMENT_ID: ${TRADE_DEPLOYMENT_ID}
       BACKEND_URL: http://api:8000
     volumes:

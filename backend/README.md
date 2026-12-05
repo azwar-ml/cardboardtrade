@@ -38,6 +38,8 @@ Some routes also use FastAPI `BackgroundTasks` (for example in buyer matching).
 | Prefix | Module | Guard |
 |---|---|---|
 | `/api/v1/discovery` | `agents/supplier_discovery/api.py` | admin (with origin check on writes) |
+| `/api/v1/supplier-onboarding` | `agents/supplier_discovery/onboarding.py` | public application submission; admin review |
+| `/api/v1/supplier-portal` | `agents/supplier_discovery/portal.py` and `workspace.py` | public account activation, supplier session or admin, depending on the route |
 | `/api/v1/qualification` | `agents/supplier_qualification/api.py` | admin |
 | `/api/v1/catalog` | `agents/supplier_catalog_intake/api.py` | admin |
 | `/api/v1/stock` | `agents/supplier_stock_monitor/api.py` | admin |
@@ -56,7 +58,7 @@ Some routes also use FastAPI `BackgroundTasks` (for example in buyer matching).
 Routes defined directly in `main.py`, with no sign-in needed:
 - `GET /health` shows status, process id, database fingerprint, and whether the schedulers and workers are running.
 - `GET /runtime/email-operations` shows a contract number and recovery mode.
-- `GET /api/v1/agents` lists the agents. Entries for the supplier and buyer agents are marked as implemented. The two Operations guards come from the demo list in `mock_catalog.py`.
+- `GET /api/v1/agents` lists the agents. Entries for the supplier and buyer agents are marked as implemented. Entries contain descriptive metadata without demonstration metrics.
 
 Other things in `main.py`: a CORS rule that allows only `GET` from `localhost:3000` and `127.0.0.1:3000`; body-size limits for catalog and stock uploads; and an `X-Trade-Database` header on every response with the database fingerprint.
 
@@ -86,7 +88,7 @@ Other things in `main.py`: a CORS rule that allows only `GET` from `localhost:30
 
 ## Two files that are not live agents
 - `agents/workflow.py` is only a type (a `WorkflowAdapter` protocol) for future LangGraph work. Nothing imports it.
-- `agents/mock_catalog.py` holds demo agent cards. `main.py` uses it for `/api/v1/agents`: the two Operations guards and any agent not listed as implemented come from here with demo numbers.
+- `agents/catalog_metadata.py` holds the agent names and descriptions for `/api/v1/agents`. Operational dashboards use their authenticated service endpoints for actual counts.
 
 ## Running only some agents (env switches)
 All switches default to "everything", so nothing changes unless you set them. Code lives in `core/` (see [core/README.md](core/README.md)).

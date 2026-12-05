@@ -14,6 +14,10 @@
 - Every backend response carries an `X-Trade-Database` header (a hash of the database path). The legacy admin routes compare it with the console's value, so the two programs cannot quietly use different files.
 - Backups sit next to the database, for example `trade.db.pre-discovery-<time>.bak`, `trade.db.pre-qualification.bak`, `trade.db.pre-migration-<time>.bak`, `trade.db.pre-export-<time>.bak`.
 
+## Linux local baseline (2026-12-03)
+
+The workspace uses the default data directory. The local baseline contains 120 application tables, seven system settings or schedule rows, and zero business records. The initial owner credential is configured in the private frontend environment file. The first console sign-in provisions the Super Admin. Keep QA users, sample policies and trade records on disposable copies. For backup and restore, include the SQLite snapshot, `files/`, `catalog-sources/` when present, and `outbox/`. The three-host deployment storage decision is [D-018](../DECISIONS.md#d-018--local-sqlite-and-deployed-postgresql-and-cloudinary).
+
 ## Who writes to it
 - **Next.js (`better-sqlite3`, `frontend/lib/trade/db.ts`).** Opens the file in WAL mode with foreign keys on. It creates the original console tables itself. It signs users in (`users`, `sessions`, `login_attempts`). It also writes enquiries, uploads, items, sendouts and so on.
 - **FastAPI backend (Python `sqlite3`).** Each agent opens its own short connections (`connection()` in `supplier_discovery/storage.py`, or a copy of it in a module's `storage.py`) with a 20 second timeout and foreign keys on. Workers and routes write many tables.
@@ -24,12 +28,13 @@
 Three styles are used.
 1. **`schema.sql` file.** A `CREATE TABLE IF NOT EXISTS` script, run by the module's `migrate()` at startup.
 2. **Inline SQL in a Python file.** The schema text sits in `storage.py` or `drafts.py`, with `migrate()` running it. Some also add columns with `ALTER TABLE`.
-3. **A separate migration script.** Run by a person, with a verified backup first. Only `export_quotes/migration.py` does this.
+3. **A separate migration script.** Run by a person, with a verified backup first. This includes the supplier portal, console roles and export quotes.
 
 | Module | Style | Where |
 |---|---|---|
 | Console base tables (Next.js) | Inline SQL in TypeScript | `frontend/lib/trade/db.ts` |
 | Supplier discovery | `schema.sql` | `backend/agents/supplier_discovery/schema.sql`. The frontend also applies it if `discovery_leads` is missing (after a `VACUUM INTO` backup) |
+| Supplier portal and buyer listings | Migration script (not run at startup) | `backend/agents/supplier_discovery/portal_migration.py` applies `portal.sql` |
 | Supplier qualification | Inline SQL, `ALTER TABLE` for later columns | `backend/agents/supplier_qualification/storage.py` |
 | Supplier catalog intake | `schema.sql` | `backend/agents/supplier_catalog_intake/schema.sql` |
 | Supplier stock monitor | `schema.sql`, plus `ALTER TABLE` | `backend/agents/supplier_stock_monitor/schema.sql` |
@@ -55,7 +60,9 @@ Startup order is listed in [backend/README.md](../../backend/README.md).
 | `sendouts`, `sendout_messages` | Console base (`db.ts`) |
 | `freight_lanes`, `origins` | Console base (`db.ts`). Edited through `operations/legacy.py` |
 | `discovery_*` (leads, jobs, sources, attempts, activity, search_results, schedule, provider_check) | Supplier discovery. `discovery_activity` is also used by the legacy routes as an activity log |
-| `qualification_*` (jobs, evidence, prices, settings, ai_cache, ai_usage, ai_controls) | Supplier qualification |
+| `supplier_profiles`, `supplier_portal_*`, `supplier_catalog_stock_links`, `supplier_buyer_listings` | Trade Ops supplier portal. The listing row records which approved stock revision the website can show. |
+| `qualification_*` (jobs, evidence, prices, settings, ai_cache, ai_usage, ai_controls) | Supplier portal and buyer listings | Migration script (not run at startup) | `backend/agents/supplier_discovery/portal_migration.py` applies `portal.sql` |
+| Supplier qualification |
 | `catalog_*` (jobs, rows, products, audit, mappings, controls, ai_cache, ai_usage) | Supplier catalog intake |
 | `stock_*` (settings, policies, contacts, watch, requests, messages, attachments, jobs, proposals, audit, delivery_events, events, ai_usage, ai_cache) | Supplier stock monitor |
 | `email_drafts`, `email_draft_*`, `email_approvals`, `email_send_attempts`, `email_approval_audit` | Email drafts (stock monitor package) |
@@ -76,6 +83,7 @@ I built this list by searching the code for `CREATE TABLE`. Tables made some oth
   - `<baseline.json> --backup <file>` takes a verified backup and writes a baseline.
   - `--compare` checks nothing has changed since the baseline.
   - `--compare-research-inserts`, `--compare-operations-migration` and `--compare-email-workspace-migration` (each with a backup path) check that only the expected new rows or tables were added. `--allow-new-sessions` allows new login sessions in the operations check.
+- **`python -m core.role_migration --database <path>`** (from `backend`). Extends an older users table to accept Supplier Manager and Finance. It verifies a backup before replacing the users table, preserves row IDs and dependent references, and checks foreign keys before committing.
 - **`backend/agents/export_quotes/migration.py`.** Makes a backup, checks it, then adds the two export tables in one transaction and checks foreign keys and integrity.
 - **`backend/catalog_qa.py` and `stock_qa.py`.** Build fixtures only in a disposable folder named `.qa-...` or `.qa-stock-...`. They refuse any other folder.
 

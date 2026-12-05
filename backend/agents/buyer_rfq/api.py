@@ -8,6 +8,7 @@ from fastapi import APIRouter,Cookie,Depends,File,HTTPException,Query,Request,Up
 from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field,ConfigDict
 from core.auth import session_user
+from core.roles import BUYER_WORK_ROLES
 from agents.supplier_discovery.storage import connection,database_path,now
 from agents.supplier_stock_monitor.mail import safe_header
 from .extraction import MAX_FILE_BYTES,validate_attachment,attachment_hash,RFQExtractionDraft
@@ -18,7 +19,7 @@ def admin(request:Request,cp_session:Optional[str]=Cookie(default=None)):
     with connection() as c:
         row=session_user(c,cp_session,('id','role'))
     if not row:raise HTTPException(401,'Sign in required')
-    if request.method!='GET' and row['role']!='admin':raise HTTPException(403,'Admin access required')
+    if row['role'] not in BUYER_WORK_ROLES or (request.method!='GET' and row['role']!='admin'):raise HTTPException(403,'Admin access required')
     return dict(row)
 
 router=APIRouter(prefix='/api/v1/buyer-rfq',dependencies=[Depends(admin)])

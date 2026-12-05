@@ -40,7 +40,7 @@ export const AGENTS: AgentInfo[] = [
   { id: "buyer-matching", name: "Buyer Match Assistant", group: "Buyer agents", route: "buyer-matching", salesCanOpen: true,
     purpose: "Compare reviewed buyer needs with verified supplier offers.", boundary: "Internal proposals only. No quotes and no stock reservation.",
     records: [{ label: "Verified inventory", href: "/console/verified-inventory" }, { label: "Buyer enquiries", href: "/console/enquiries" }] },
-  { id: "buyer-rfq", name: "Buyer RFQ Triage", group: "Buyer agents", route: "buyer-rfq",
+  { id: "buyer-rfq", name: "Buyer RFQ Triage", group: "Buyer agents", route: "buyer-rfq", salesCanOpen: true,
     purpose: "Read requests for quotes and prepare follow-up drafts.", boundary: "Extraction is reviewed by a person before it is used.",
     records: [{ label: "Buyer enquiries", href: "/console/enquiries" }] },
   { id: "ops-pricing", name: "Pricing & Margin Guard", group: "Shared operations", route: "operations/pricing",
