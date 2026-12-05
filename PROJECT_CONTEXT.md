@@ -1,6 +1,6 @@
 ﻿# Cardboard Package / Cardboard Trade — Project Context
 
-Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-05 (decisions through D-026) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
+Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-05 (decisions through D-027) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
 
 ## Current decisions and status (2026-11-29)
 
@@ -36,6 +36,8 @@ D-022 extends the quote guard to the door-to-door Incoterm named place, each sel
 The Linux launcher selects the sealed build that passed the D-022 staging flow and rollback. Real pilot documents and activation remain pending. See the [Linux release results](docs/log/2026-12-04.md#quote-evidence-binding-and-linux-release).
 
 The latest provider-disabled rehearsal on a SQLite copy passed supplier upload through quote replacement and approval, including rejection for the wrong city and country. Real pilot documents and live activation remain pending. Verified inventory now reads stock and publication evidence in batches while retaining the same offer and version semantics. See the [staging evidence and inventory measurements](docs/log/2026-12-04.md#store-stabilization-and-quote-rehearsal).
+
+The next candidate is `b8948ec`. A December 5 read-only preflight found that the canonical database lacks the buyer portal tables, and the current launcher disables startup migrations. The launcher still points to the previous sealed release. The [Linux pilot execution plan](docs/guides/LINUX_PILOT_EXECUTION_PLAN.md) covers the additive upgrade on a copy, release identity, and the internal-only approval gate. Fix forward under D-027. Pause on a failure, preserve the database and files, and resume after the corrected build passes on a copy. The candidate pin and pilot rehearsal are pending. The launcher now verifies the package, stops the recorded pair and checks both ports before starting the selected release. The forward switch passed on a disposable SQLite copy.
 
 ## Supplier Trade Ops boundary (2026-12-03)
 

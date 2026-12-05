@@ -24,6 +24,7 @@ frontend/data/
 *.csv
 
 # Private reports and QA artifacts
+/docs/
 deliverables/*
 !deliverables/deployment/
 deliverables/deployment/*
