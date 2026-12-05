@@ -55,6 +55,7 @@ Startup order is listed in [backend/README.md](../../backend/README.md).
 |---|---|
 | `users`, `sessions`, `login_attempts`, `settings` | Console base (`db.ts`). The backend reads `users` and `sessions` for sign-in. `settings` holds legacy pricing keys. |
 | `enquiries` | Console base (`db.ts`). Also created by `migrate_sqlite.py`. Read by supplier discovery and buyer RFQ |
+| `enquiry_request_limits` | Next.js SQLite bootstrap (`db.ts`). Current enquiry submission window counters. |
 | `vendors`, `items`, `uploads` | Console base (`db.ts`). The supplier modules read and update them |
 | `buyers`, `contacts`, `buyer_events` | Console base (`db.ts`). Legacy routes and buyer modules use them |
 | `sendouts`, `sendout_messages` | Console base (`db.ts`) |

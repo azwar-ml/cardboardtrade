@@ -175,3 +175,9 @@ These are the decisions we have made, written in plain English. Each one says wh
 - **Quote boundary:** Super Admin must explicitly publish a current, approved export quotation sourced from the same RFQ. The buyer sees the reviewed product, quantity, delivered terms, price and validity. The supervised quote pilot stays internal. A response is recorded for staff follow-up, without creating an order or sending an external message. Acceptance rechecks eligibility and expiry.
 - **Matching boundary:** Supplier Managers can run deterministic matching and prepare shortlists only for RFQs assigned to them in Buyer Conversations. The RFQ must already be linked to a verified buyer and approved for matching. Supplier cost fields remain restricted, and Super Admin approves the shortlist and quote.
 - **Product lines:** Each reviewed RFQ line has an independent current quotation and response. An accepted line keeps its quotation. Publishing a revision of another line preserves the rest of the request and the audit history.
+
+### D-026 — Bound public enquiry intake on the same host
+
+- **Date:** 2026-12-05
+- **Decision:** Keep the current public enquiry format and use SQLite counters in 15-minute windows. Allow 60 attempts across the endpoint and six per trusted visitor. Apply the shared limit even when visitor identity is unavailable. Reuse the existing trusted-proxy setting. Include a retry interval when declining excess requests.
+- **Scope:** Limit incoming form data to 81 MiB, including multipart overhead for up to eight 10 MiB attachments. Validate all attachments before writing any. A failed save rolls back the records and cleans up files written by that request. The Next.js bootstrap creates the additive counter table. Public launch stays on hold.

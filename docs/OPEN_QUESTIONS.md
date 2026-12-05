@@ -261,14 +261,8 @@ Seeded on 2026-11-25 from the first full documentation pass.
   - (b) Allow prospects, but show them clearly and make staff tick them on purpose.
 - **Status:** Open. (On 2026-11-29 we only added the country check. The status rule was left as it was.)
 
-### OQ-026: The public enquiry form has no rate limit or CAPTCHA
-- **What we found:** `frontend/app/api/request/route.ts` is public. Nothing limits how often one visitor can post, and there is no CAPTCHA.
-- **Why it matters:** Anyone can fill the enquiries table, the file folder and the staff inbox with spam.
-- **Options:**
-  - (a) Add a per-address rate limit.
-  - (b) Add a CAPTCHA.
-  - (c) Both, plus a size limit on uploads.
-- **Status:** Open
+### OQ-026: Limit submissions and attachment failures on the public enquiry form
+- **Status:** Implemented on 2026-12-05. The route applies fixed-window throttling before parsing, caps request size, validates all files before writing, and removes files if the save fails. The proxy trust setting gates per-address attribution. CAPTCHA remains a separate option if spam warrants it. See [D-026](DECISIONS.md#d-026--bound-public-enquiry-intake-on-the-same-host).
 
 ### OQ-027: The frontend writes to the SQLite file directly, so it cannot live on a separate host
 - **What we found:** The Next.js app opens `trade.db` itself with better-sqlite3. It writes these tables directly: `users`, `sessions`, `login_attempts`, `settings`, `enquiries`, `freight_lanes`, `origins`, `vendors`, `uploads`, `items`, `buyers`, `contacts`, `buyer_events`, `sendouts`, `sendout_messages` (and the supplier discovery schema). It also reads backend tables such as `stock_watch`, `stock_messages`, `stock_proposals`, `stock_policies` and `catalog_products`.
@@ -318,11 +312,8 @@ Seeded on 2026-11-25 from the first full documentation pass.
 - **Question:** Is the extra speed worth the cache rules?
 - **Status:** Open for reuse across requests. Matching and Export Quotes list endpoints already share an inventory read within the request. On 2026-12-04, batching evidence checks reduced a synthetic 5,000-product inventory read from 10.55 s to 2.83 s with identical results and inventory version.
 
-### OQ-034: RFQ upload parses files inside an async route and stores them on local disk
-- **What we found:** The RFQ upload route reads and parses the file inside an async handler, which can block other requests. Original files are saved on the local disk of one server.
-- **Options:** Move parsing to a worker or thread, and move file storage to shared storage when we run more than one server.
-- **Question:** When do we plan more than one backend server?
-- **Status:** Open
+### OQ-034: RFQ document processing and storage
+- **Status:** Parsing moved off the event loop on 2026-12-05. It runs in FastAPI's thread pool and still completes within the upload request. A durable queue and shared document storage remain part of the multi-server design.
 
 ### OQ-035: Unused files in buyer_foundation
 - **What we found:** `buyer_foundation/providers.py` and `interfaces.py` are not used by any agent.
