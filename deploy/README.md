@@ -13,6 +13,14 @@ Last verified: 2026-11-29 (the files exist. **They have not been run with Docker
 
 For the installed private pilot on this Linux workspace, see [run and test the local pilot](../docs/guides/LOCAL_PILOT.md). Windows users can follow the [native PowerShell pilot setup](../docs/guides/WINDOWS_PILOT.md).
 
+## Linux pilot launcher
+
+`scripts/linux-pilot.sh` starts the sealed release selected by `latest-quote-pilot` under `~/.local/share/cardboardtrade/`. The workstation entry point `~/.local/share/cardboardtrade/bin/cardboardtrade-local` links to this script. It verifies the release manifest and frontend build before starting. `start` stops any recorded app pair and checks ports 3580 and 8580 before launching the selected pair. It tracks the launched PIDs with their process start times so a changed release pointer cannot hide a running process.
+
+Use `stop` to stop both apps and verify the ports are free. A live PID left by the previous launcher format needs manual verification before the first upgrade. If the pilot cannot stop cleanly, keep the files and process records and fix forward. The private pilot binds to loopback with providers disabled and mock email.
+
+For a disposable rehearsal, point `CARDBOARD_PILOT_BASE` at a separate launcher state and release tree, and set `CARDBOARD_PILOT_DATA` to the staging data directory. Use a separate checkout with staging-only frontend configuration. Run `scripts/tests/test-linux-pilot-stop.sh` for the isolated process-tracking regression.
+
 ## Roles in `compose.single-host.yml`
 
 | Container | Runs | Key settings |
