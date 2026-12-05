@@ -303,13 +303,8 @@ Seeded on 2026-11-25 from the first full documentation pass.
 - **Question:** Do we need a second person to approve export records? Not built yet.
 - **Status:** Open
 
-### OQ-031: Shortlist check does not tie freight and price to the shortlist
-- **What we found:** `valid_shortlist` in Export Quotes checks the quantity and the supplier name. It does not check that the freight destination and product match the shortlist, or that the supplier price matches the shortlisted offer.
-- **Options:**
-  - (a) Also compare destination and product with the shortlist.
-  - (b) Also compare the supplier unit price with the offer price and block big gaps.
-- **Question:** Which of these checks must block a quote?
-- **Status:** Open
+### OQ-031: Product and supplier-price binding to the shortlist
+- **Status:** Resolved by D-022. The sales draft must match the approved delivery point, quoted product and verified supplier unit price and currency for every allocation. Changed supplier prices require a freshly reviewed shortlist.
 
 ### OQ-032: Duplicate check in buyer discovery slows down as data grows
 - **What we found:** `duplicates()` in buyer discovery compares each new lead with every stored lead and buyer. The work grows with the square of the data.
@@ -321,7 +316,7 @@ Seeded on 2026-11-25 from the first full documentation pass.
 - **What we found:** `offers()` in buyer matching is worked out again for each job, even when stock has not changed.
 - **Options:** Cache the list until a stock or catalog change event arrives.
 - **Question:** Is the extra speed worth the cache rules?
-- **Status:** Open. 2026-12-01: the list, summary, shortlists and sync now read the offer list once per request instead of once per job (see log). A cache across requests is still not built. One read still takes about 2 seconds at 5,000 products, and Export Quotes still reads it once per sales record.
+- **Status:** Open for reuse across requests. Matching and Export Quotes list endpoints already share an inventory read within the request. On 2026-12-04, batching evidence checks reduced a synthetic 5,000-product inventory read from 10.55 s to 2.83 s with identical results and inventory version.
 
 ### OQ-034: RFQ upload parses files inside an async route and stores them on local disk
 - **What we found:** The RFQ upload route reads and parses the file inside an async handler, which can block other requests. Original files are saved on the local disk of one server.
@@ -392,9 +387,8 @@ Seeded on 2026-11-25 from the first full documentation pass.
 - **Status:** Open
 
 ### OQ-045: Which service owns supplier onboarding and the supplier portal?
-- **What we found:** `CARDBOARD_SERVICES` puts the onboarding and portal routes under `discovery`. In the three-server plan, discovery belongs to Research, but supplier self-service belongs to Storefront and Trade operations.
-- **Question:** Should onboarding and portal be their own service name (for example `portal`) so they can run with the trade API?
-- **Status:** Open
+- **Decision:** Trade Ops owns both sets of routes under the `supplier_portal` selector. Discovery retains the research routes.
+- **Status:** Decided 2026-12-03 → D-013.
 
 ### OQ-046: Is the supplier login limit per email too weak or too strict?
 - **What we found:** Supplier sign-in allows 8 tries per email per 15 minutes. Since 2026-12-01 the per-visitor limit works properly when `CARDBOARD_TRUST_CLIENT_IP_HEADER=1`. The per-email number was left alone on purpose.

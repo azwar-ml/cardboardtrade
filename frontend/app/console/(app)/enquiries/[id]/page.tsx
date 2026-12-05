@@ -10,7 +10,7 @@ import CreateRfq from "../CreateRfq";
 export const metadata = { title: "Enquiry" };
 
 export default async function Enquiry({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const user = await requireUser("buyerWork");
   const id = decodeURIComponent((await params).id);
   const e = db().prepare(enquirySelect("WHERE e.id = ?")).get(id) as EnquiryRow | undefined;
   if (!e) notFound();

@@ -5,7 +5,7 @@ import { exportLanes } from "@/lib/content";
 
 type P = [number, number];
 const ports = map.ports as unknown as Record<string, P>;
-const routes = ["jebelAli", "dammam", "rotterdam", "felixstowe", "hamburg", "newYork", "houston", "toronto", "mombasa", "durban", "colombo", "portKlang", "sydney"];
+const routes = ["jebelAli", "dammam", "rotterdam", "hamburg", "newYork", "houston"];
 
 function arc([x1, y1]: P, [x2, y2]: P) {
   const d = Math.hypot(x2 - x1, y2 - y1);
@@ -21,7 +21,7 @@ export default function ExportMap() {
         <SectionHead n="06" label={exportLanes.eyebrow} title={exportLanes.title} body={exportLanes.body} dark />
         <Reveal delay={0.1}>
           <div className="relative mt-14">
-            <svg viewBox={`0 0 ${map.w} ${map.h}`} className="h-auto w-full" role="img" aria-label="Shipping routes from Karachi to the Gulf, Europe, North America, Africa and Asia Pacific. Head office in Lahore.">
+            <svg viewBox={`0 0 ${map.w} ${map.h}`} className="h-auto w-full" role="img" aria-label="Examples of shipping routes from Karachi to the Gulf, European Union and United States.">
               {(map.dots as number[][]).map(([x, y, pk], i) => (
                 <circle key={i} cx={x} cy={y} r={1.35} fill={pk ? "#F2EFE9" : "rgba(242,239,233,.16)"} />
               ))}
@@ -37,7 +37,7 @@ export default function ExportMap() {
             <span className="label-mono absolute hidden translate-x-3 translate-y-1 whitespace-nowrap text-fog sm:block" style={pct(k)}>Karachi · Port</span>
           </div>
         </Reveal>
-        <ul className="mt-12 grid border-t border-white/12 sm:grid-cols-2 lg:grid-cols-5">
+        <ul className="mt-12 grid border-t border-white/12 sm:grid-cols-2 lg:grid-cols-3">
           {exportLanes.regions.map((r) => (
             <li key={r.name} className="border-b border-white/12 py-5 pr-6 lg:border-b-0">
               <p className="text-bone">{r.name}</p>

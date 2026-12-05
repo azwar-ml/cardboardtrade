@@ -1,5 +1,6 @@
 import asyncio,contextlib,contextvars,json,logging
 from fastapi import HTTPException
+from core.roles import BUYER_MATCH_ROLES
 from langgraph.graph import StateGraph,START,END
 from .storage import connection,settings,now,digest,dump,audit,event
 from . import inventory,requirements,engine,ai
@@ -42,7 +43,7 @@ def enqueue(id,u,use_ai=False):
         if existing:return dict(existing)
         if c.execute("SELECT count(*) FROM buyer_match_jobs WHERE status IN ('Queued','Running')").fetchone()[0]>=10:raise HTTPException(429,'Matching queue is full; retry after current work completes')
         from agents.operations.api import enforce_action
-        enforce_action(c, 'buyer_matching', id, u['id'], [key, use_ai])
+        enforce_action(c, 'buyer_matching', id, u['id'], [key, use_ai], allowed_roles=BUYER_MATCH_ROLES)
         id=c.execute('INSERT INTO buyer_match_jobs(requirement_id,fingerprint,snapshot,inventory_version,policy,use_ai,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?)',(id,key,dump(r),version,dump(policy),int(use_ai),u['id'],now())).lastrowid
         audit(c,u['id'],'Matching requested',id,{'requirement_id':r['id']});event(c,'match.requested',id,{'requirement_id':r['id']},u['id'])
         return dict(c.execute('SELECT * FROM buyer_match_jobs WHERE id=?',(id,)).fetchone())
@@ -80,10 +81,10 @@ def run(id):
         with connection() as c:
             c.execute('BEGIN IMMEDIATE')
             actor = c.execute('SELECT id,role FROM users WHERE id=? AND active=1', (job['actor_id'],)).fetchone()
-            if not actor or actor['role'] not in ('admin','sales'):
+            if not actor or actor['role'] not in BUYER_MATCH_ROLES:
                 raise ValueError('Matching actor is no longer authorized')
             u = dict(actor)
-            enforce_action(c, 'buyer_matching', job['requirement_id'], u['id'], guard_version)
+            enforce_action(c, 'buyer_matching', job['requirement_id'], u['id'], guard_version, allowed_roles=BUYER_MATCH_ROLES)
             r=requirements.get(c,job['requirement_id'],u);offers=inventory.offers(c,config)
             if r['stale'] or r['status']!='Approved' or inventory.version(offers)!=job['inventory_version']:raise ValueError('Source or inventory changed; run matching with current versions')
         result=asyncio.run(asyncio.wait_for(execute(id,r,offers,config,bool(job['use_ai'])),config.job_timeout))
@@ -92,7 +93,7 @@ def run(id):
             actor = c.execute('SELECT role FROM users WHERE id=? AND active=1', (u['id'],)).fetchone()
             if not actor or actor['role'] != u['role']:
                 raise ValueError('Matching actor permissions changed during processing')
-            enforce_action(c, 'buyer_matching', job['requirement_id'], u['id'], guard_version)
+            enforce_action(c, 'buyer_matching', job['requirement_id'], u['id'], guard_version, allowed_roles=BUYER_MATCH_ROLES)
             if get_job(c,id,u)['stale']:raise ValueError('Requirement, policy or inventory changed during matching')
             for candidate in result['candidates']:
                 c.execute('INSERT INTO buyer_match_candidates(job_id,catalog_id,offer_version,payload) VALUES(?,?,?,?)',(id,candidate['offer']['catalog_id'],candidate['offer']['version'],dump(candidate)))

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import ProductMarquee from "@/components/ProductMarquee";
@@ -25,7 +26,7 @@ export default function Home() {
         <SmartMatching />
         <ExportMap />
         <Faq />
-        <ContactForm />
+        <Suspense fallback={<div id="contact" />}><ContactForm /></Suspense>
       </main>
       <Footer />
     </>

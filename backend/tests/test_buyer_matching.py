@@ -110,6 +110,15 @@ def test_inventory_eligibility_demo_publication_expiry_staleness_and_supplier(cl
 def test_full_match_plan_review_invalidation_and_persistence(client):
     seed_offer(1);seed_offer(2);id=create_requirement(client);j=run_job(client,id);assert j['result']['code']=='MATCHES_FOUND';assert all(c['status']=='Partial Quantity' for c in j['candidates'])
     assert run_job(client,id)['id']==j['id']
+    assert j['candidates'][0]['offer']['price'] is not None
+    client.cookies.set('cp_session','match-owner')
+    response = client.get(f"/api/v1/buyer-matching/jobs/{j['id']}")
+    assert response.status_code == 200, response.text
+    for candidate in response.json()['candidates']:
+        assert candidate['unit_price'] is None and candidate['price_comparison'] == 'Finance review required'
+        assert not {'price', 'currency', 'source', 'original'} & candidate['offer'].keys()
+        assert all('price' not in factor['reason'].lower() for factor in candidate['ranking_reasons'])
+    client.cookies.set('cp_session','match-admin')
     request = {'job_id':j['id'],'candidate_ids':[d['id'] for d in j['candidates']],'reason':'Two verified suppliers provide full coverage'}
     r=client.post('/api/v1/buyer-matching/shortlists',json=request);assert r.status_code==200,r.text;sl=r.json();assert sl['payload']['complete']
     activity = client.get('/api/v1/buyer-matching/activity').json()

@@ -13,7 +13,7 @@ def migrate(path):
     with closing(sqlite3.connect(path, timeout=30)) as source:
         present = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         # Every statement in portal.sql is IF NOT EXISTS, so a database that has the portal but misses a newer table is topped up.
-        if {'supplier_profiles', 'supplier_review_assignments'} <= present:
+        if {'supplier_profiles', 'supplier_review_assignments', 'supplier_buyer_listings'} <= present:
             return None
         backup = path.with_name(f'{path.name}.pre-supplier-portal-{uuid4().hex}.bak')
         with closing(sqlite3.connect(backup)) as target:

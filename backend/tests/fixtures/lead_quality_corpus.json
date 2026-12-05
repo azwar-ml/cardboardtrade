@@ -1,0 +1,43 @@
+{
+  "description": "Synthetic company pages and identity pairs. Labels describe the fictional business, independently of the extractor. The set is deliberately adversarial and is not representative of live source traffic.",
+  "pages": [
+    {"id":"pk-corrugated","side":"supplier","host":"ravicartons","company":"Ravi Carton Works","country":"Pakistan","body":"Ravi Carton Works manufactures corrugated cartons for export. Lahore factory, Pakistan.","role":true,"market":true,"cue":"manufactures corrugated cartons"},
+    {"id":"pk-packaging","side":"supplier","host":"mehranpackaging","company":"Mehran Packaging Works","country":"Pakistan","body":"Mehran Packaging Works is a packaging manufacturer. Our Karachi factory in Pakistan produces paper boxes.","role":true,"market":true,"cue":"packaging manufacturer"},
+    {"id":"pk-boxes","side":"supplier","host":"margallaboxes","company":"Margalla Boxes","country":"Pakistan","body":"Margalla Boxes operates a factory in Islamabad, Pakistan. We manufacture cardboard boxes to order.","role":true,"market":true,"cue":"manufacture cardboard boxes"},
+    {"id":"pk-reseller","side":"supplier","host":"coastcartons","company":"Coast Carton Traders","country":"Pakistan","body":"We resell corrugated cartons from various packaging manufacturers in Karachi, Pakistan. We do not make them ourselves.","role":false,"market":true},
+    {"id":"pk-directory","side":"supplier","host":"supplierindex","company":"Top 100 Packaging Companies in Pakistan","country":"Pakistan","body":"A directory of carton manufacturers and packaging factories in Pakistan.","role":false,"market":true},
+    {"id":"pk-no-capability","side":"supplier","host":"warehousepk","company":"East Yard Logistics","country":"Pakistan","body":"East Yard Logistics rents space for storing boxes in Faisalabad, Pakistan.","role":false,"market":true},
+    {"id":"supplier-exports-to-pk","side":"supplier","host":"baycartons","company":"Bay Carton Works","country":"Bangladesh","body":"Bay Carton Works manufactures corrugated cartons at our factory in Dhaka, Bangladesh. We export to Pakistan.","role":true,"market":false},
+    {"id":"supplier-foreign","side":"supplier","host":"coastalbox","company":"Coastal Box Works","country":"Oman","body":"Coastal Box Works manufactures cardboard boxes in Oman.","role":true,"market":false},
+    {"id":"supplier-unknown","side":"supplier","host":"newpaperworks","company":"New Paper Works","country":"","body":"New Paper Works manufactures kraft paper bags. Contact our office for prices.","role":true,"market":false},
+    {"id":"supplier-schema-only","side":"supplier","host":"sutlejcartons","company":"Sutlej Carton Works","country":"Pakistan","body":"Sutlej Carton Works manufactures corrugated cartons for export. Contact our factory for prices.","role":true,"market":true,"cue":"manufactures corrugated cartons"},
+    {"id":"supplier-urdu","side":"supplier","host":"urdupack","company":"راوی پیکجنگ","country":"Pakistan","body":"ہم پاکستان میں نالیدار گتے کے ڈبے تیار کرتے ہیں۔","role":true,"market":true,"cue":"گتے کے ڈبے تیار کرتے ہیں"},
+    {"id":"supplier-pk-retail","side":"supplier","host":"pkretail","company":"Lahore Home Store","country":"Pakistan","body":"A Pakistan retailer selling household products in boxes.","role":false,"market":true},
+    {"id":"gcc-consumer","side":"buyer","host":"dunebakery","company":"Dune Bakery Foods","country":"UAE","body":"Dune Bakery Foods is a food manufacturer in UAE. We pack our snacks for retail distribution.","role":true,"market":true,"cue":"food manufacturer"},
+    {"id":"gcc-3pl","side":"buyer","host":"gulfwarehouse","company":"Gulf Warehouse","country":"Saudi Arabia","body":"Gulf Warehouse is a 3PL company in Saudi Arabia. Our fulfillment teams do warehousing and order picking.","role":true,"market":true,"cue":"fulfillment teams do warehousing and order picking"},
+    {"id":"gcc-seller","side":"buyer","host":"duneseller","company":"Dune Cardboard Factory","country":"Qatar","body":"We manufacture cardboard boxes in Qatar. Our only product is corrugated cartons.","role":false,"market":true},
+    {"id":"us-importer","side":"buyer","host":"tinriverimport","company":"Tin River Imports","country":"USA","body":"We import corrugated cartons from approved mills in bulk for US distribution.","role":true,"market":true,"cue":"import corrugated"},
+    {"id":"us-unconfirmed-brand","side":"buyer","host":"westridgebrand","company":"West Ridge Studio","country":"USA","body":"West Ridge Studio is a startup and product brand. Contact us about our new product line.","role":false,"market":true},
+    {"id":"eu-consumer","side":"buyer","host":"birchfoods","company":"Birch Foods","country":"Germany","body":"Birch Foods is a food manufacturer in Germany. We pack biscuits for supermarkets.","role":true,"market":true,"cue":"food manufacturer"},
+    {"id":"eu-local-language","side":"buyer","host":"waldundfeld","company":"Wald und Feld GmbH","country":"Germany","body":"Wir sind Lebensmittelhersteller und kaufen Wellpappekartons in großen Mengen ein.","role":true,"market":true,"cue":"kaufen Wellpappekartons"},
+    {"id":"eu-directory","side":"buyer","host":"topfoodindex","company":"Top 100 Food Companies in Germany","country":"Germany","body":"Compare companies listed in our directory. Food manufacturers in Germany.","role":false,"market":true},
+    {"id":"uk-consumer","side":"buyer","host":"orchardfoods","company":"Orchard Foods","country":"United Kingdom","body":"Orchard Foods is a food manufacturer in the United Kingdom.","role":true,"market":false},
+    {"id":"pk-buyer","side":"buyer","host":"foodpk","company":"Indus Foods","country":"Pakistan","body":"Indus Foods is a food manufacturer based in Pakistan.","role":true,"market":false},
+    {"id":"buyer-unknown-market","side":"buyer","host":"springfoods","company":"Spring Foods","country":"","body":"Spring Foods is a food manufacturer and packs snacks for supermarkets.","role":true,"market":false},
+    {"id":"buyer-text-country","side":"buyer","host":"reedfoods","company":"Reed Foods","country":"","body":"Reed Foods is a food manufacturer based in the Netherlands. We make dairy products.","role":true,"market":true,"cue":"food manufacturer"}
+  ],
+  "duplicate_pairs": [
+    {"id":"supplier-same-domain","side":"supplier","same_entity":true,"existing":["Ravi Packaging","https://www.ravi.invalid/",""],"candidate":["Ravi Manufacturing","https://ravi.invalid/catalog",""]},
+    {"id":"supplier-normalized-name","side":"supplier","same_entity":true,"existing":["Delta Carton Works","https://old-delta.invalid/",""],"candidate":["DELTA CARTON-WORKS","https://new-delta.invalid/",""]},
+    {"id":"supplier-email","side":"supplier","same_entity":true,"existing":["Hills Paper","https://hills-a.invalid/","sales@hills.invalid"],"candidate":["Hills Cartons","https://hills-b.invalid/","sales@hills.invalid"]},
+    {"id":"supplier-urdu-multidomain","side":"supplier","same_entity":true,"existing":["راوی پیکجنگ","https://urdu-a.invalid/",""],"candidate":["راوی پیکجنگ","https://urdu-b.invalid/",""]},
+    {"id":"supplier-same-name-distinct","side":"supplier","same_entity":false,"existing":["National Box Works","https://national-lahore.invalid/",""],"candidate":["National Box Works","https://national-karachi.invalid/",""]},
+    {"id":"supplier-unrelated","side":"supplier","same_entity":false,"existing":["Mehran Paper","https://mehran.invalid/",""],"candidate":["Karachi Textiles","https://kt.invalid/",""]},
+    {"id":"buyer-same-domain","side":"buyer","same_entity":true,"existing":["Gulf Warehousing","https://www.gulf.invalid/",""],"candidate":["Gulf Logistics Group","https://gulf.invalid/contact",""]},
+    {"id":"buyer-fuzzy-name","side":"buyer","same_entity":true,"existing":["North River Grocery Group","https://north-old.invalid/",""],"candidate":["North River Grocery Groupe","https://north-new.invalid/",""]},
+    {"id":"buyer-local-name","side":"buyer","same_entity":true,"existing":["Wald und Feld GmbH","https://wuf.invalid/",""],"candidate":["Forest and Field GmbH","https://faf.invalid/",""]},
+    {"id":"buyer-similar-distinct","side":"buyer","same_entity":false,"existing":["Northern Fresh Food Group","https://nff.invalid/",""],"candidate":["Northern Fresh Foods Group","https://nffs.invalid/",""]},
+    {"id":"buyer-shared-email-distinct","side":"buyer","same_entity":false,"existing":["Birch Foods","https://birch.invalid/","agent@trade.invalid"],"candidate":["Desert Cosmetics","https://desert.invalid/","agent@trade.invalid"]},
+    {"id":"buyer-unrelated","side":"buyer","same_entity":false,"existing":["Tin River Importers","https://tin-river.invalid/",""],"candidate":["Spark Electronics","https://spark.invalid/",""]}
+  ]
+}

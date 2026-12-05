@@ -16,7 +16,7 @@ from agents.buyer_matching.storage import digest, dump, settings
 from agents.supplier_discovery.api import admin
 from agents.supplier_discovery.storage import connection, now
 
-from . import pricing
+from . import pricing, quote_pilot
 
 router = APIRouter(prefix='/api/v1/operations', dependencies=[Depends(admin)])
 Agent = Literal['pricing', 'compliance']
@@ -243,6 +243,8 @@ def multi_quote_result(conn, payload, rules, user, at):
 
 
 def quote_authorization(conn, row, pricing_policy, guard_policy, user):
+    if quote_pilot.enabled():
+        return 'Block', 'USE_SCOPED_EXPORT_QUOTE_PILOT'
     rule = guard_policy['payload'].get('quote_authorization') if guard_policy else None
     if rule is None:
         return 'Block', 'COMPLIANCE_POLICY_REQUIRED'
@@ -357,12 +359,12 @@ def verify_draft_binding(conn, draft_id, revision, content_hash, user, entity=No
         raise HTTPException(409, code)
 
 
-def enforce_action(conn, operation, resource, actor, version):
+def enforce_action(conn, operation, resource, actor, version, allowed_roles=None):
     """Run before business writes within the caller's immediate transaction."""
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ops_policy_versions'").fetchone():
         return
     principal = conn.execute('SELECT role FROM users WHERE id=? AND active=1', (actor,)).fetchone()
-    roles = ('admin', 'sales') if operation == 'buyer_matching' else ('admin',)
+    roles = allowed_roles or (('admin', 'sales') if operation == 'buyer_matching' else ('admin',))
     if not principal or principal['role'] not in roles:
         raise HTTPException(403, 'Actor is no longer authorized for this action')
     current = policy(conn, 'compliance')

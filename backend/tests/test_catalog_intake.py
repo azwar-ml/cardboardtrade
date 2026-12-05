@@ -3,7 +3,6 @@ import io
 import json
 import zipfile
 import sqlite3
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
@@ -229,12 +228,28 @@ def test_website_tables_and_permitted_fetch_mock(catalog,monkeypatch):
     assert run(job)[0]['data']['name']=='Carton'
 
 
-def test_real_afeef_fixture(catalog):
-    file=Path(__file__).resolve().parents[2]/'deliverables/Example_filled_list_Afeef_Packages_DEMO.xlsx'
-    job=upload(file.read_bytes(),file.name)
-    rows=run(job)
-    assert len(rows)==15 and not any(r['errors'] for r in rows)
-    assert rows[0]['source']['worksheet']=='BULK_UPLOAD'
+def test_supplier_bulk_upload_template(catalog):
+    book = Workbook()
+    book.active.title = 'Instructions'
+    book.active.append(['Enter one stock lot per row on BULK_UPLOAD.'])
+    sheet = book.create_sheet('BULK_UPLOAD')
+    sheet.append([
+        'Supplier SKU', 'Product line', 'Description', 'Style', 'Choice', 'Ply', 'Flute',
+        'Length mm', 'Width mm', 'Height mm', 'Qty available pcs', 'Unit price',
+        'Currency', 'Stock location city',
+    ])
+    for index in range(15):
+        sheet.append([
+            f'QA-{index:02d}', 'Shipping Box', 'Corrugated shipping carton', 'RSC',
+            '1st', 3, 'B', 300 + index, 200, 150, 1000, 20, 'PKR', 'Lahore',
+        ])
+    data = io.BytesIO()
+    book.save(data)
+    rows = sorted(run(upload(data.getvalue(), 'supplier-bulk.xlsx')), key=lambda row: row['ordinal'])
+    assert len(rows) == 15 and not any(row['errors'] for row in rows)
+    assert {row['source']['worksheet'] for row in rows} == {'BULK_UPLOAD'}
+    assert [row['source']['row'] for row in rows] == list(range(2, 17))
+    assert [row['data']['length_mm'] for row in rows] == [str(300 + index) for index in range(15)]
 
 
 @pytest.mark.parametrize('code',[400,403,429,503])

@@ -15,7 +15,7 @@ export const metadata = { title: "Compose & review" };
 
 async function saveBase(fd: FormData) {
   "use server";
-  await requireUser();
+  await requireUser("buyerWork");
   const id = Number(fd.get("id"));
   const force = fd.get("force") === "1";
   const options = { includePrice: fd.get("includePrice") === "on", attachList: fd.get("attachList") === "on", pickedForYou: fd.get("pickedForYou") === "on", minLotPcs: Number(fd.get("minLot")) || null, incoterm: String(fd.get("incoterm")) === "FOB" ? "FOB" : "CFR" };
@@ -29,7 +29,7 @@ async function saveBase(fd: FormData) {
 }
 async function saveMessage(fd: FormData) {
   "use server";
-  await requireUser();
+  await requireUser("buyerWork");
   const id = Number(fd.get("id"));
   // The message must belong to this sendout, and the sendout must still be a draft.
   db().prepare("UPDATE sendout_messages SET subject = ?, body = ?, overridden = 1 WHERE id = ? AND sendout_id = ? AND status = 'queued' AND EXISTS (SELECT 1 FROM sendouts WHERE id = ? AND status = 'draft')")
@@ -38,7 +38,7 @@ async function saveMessage(fd: FormData) {
 }
 async function removeMessage(fd: FormData) {
   "use server";
-  await requireUser();
+  await requireUser("buyerWork");
   const id = Number(fd.get("id")), buyer = Number(fd.get("buyer"));
   const s = getSendout(id)!;
   const ex = new Set(json<number[]>(s.excluded_buyer_ids, [])); ex.add(buyer);
@@ -48,14 +48,14 @@ async function removeMessage(fd: FormData) {
 }
 async function test(fd: FormData) {
   "use server";
-  const user = await requireUser();
+  const user = await requireUser("buyerWork");
   const id = Number(fd.get("id"));
   const r = await sendTest(id, user);
   redirect(`/console/sendouts/${id}/compose?test=${encodeURIComponent(r.eml ?? "smtp")}`);
 }
 
 export default async function Compose({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ test?: string }> }) {
-  await requireUser();
+  await requireUser("buyerWork");
   const id = Number((await params).id);
   const { test: testFile } = await searchParams;
   const s = getSendout(id);

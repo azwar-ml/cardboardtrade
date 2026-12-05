@@ -11,7 +11,7 @@ Vendors send stock lists. Staff store the raw file and a version in the Cardboar
 3. `createUpload` inserts an `uploads` row and runs `runCheck` at once.
 4. `runCheck` reads the template file (`readTabular`) and checks the rows (`checkRows`). Errors per row go in `issues`. Status becomes `checked` if at least one row is good, else `failed`. The parsed rows are saved in the `parsed` column. The example row in the template is ignored.
 5. Status flow: uploaded, checked or failed, published, superseded. Staff can re-run the check from `/console/uploads/[id]`.
-6. Publishing: in this folder, `publishDemoUpload` is the only code that turns checked rows into `items`. It accepts only the seeded demo uploads (it checks a fixed note text). How real vendor uploads are published is unclear; it may happen in the backend.
+6. Supplier catalog publication uses the governed Catalog Intake flow. Historical generated lists are hidden from the normal upload listing.
 7. `queryInventory` in `inventory.ts` lists online `items` with filters (text, vendor, family, line, choice, ply, flute, material, location, minimum quantity, status). Default status is `online`.
 8. `queryCatalogInventory` in `catalog-inventory.ts` lists catalog offers from the table `catalog_products` (filled by the Supplier Catalog Intake agent). It returns nothing if the table does not exist. Pages of 30.
 9. `inventory-freshness.ts` reads the view `stock_inventory_freshness` (filled by the Supplier Stock Monitor agent). `stockRequiresConfirmation(id)` is true when stock is not "Fresh", not "Confirmed", has no price confirmation date, or the price confirmation is older than the allowed days. Matching skips those items. An item with no monitor record is also treated as "needs confirmation" (`stockRequiresConfirmation` returns true), so it is not matched.
@@ -21,7 +21,7 @@ Vendors send stock lists. Staff store the raw file and a version in the Cardboar
 | Where | What |
 |---|---|
 | `template.ts:COLUMNS`, `templateWorkbook`, `readTabular`, `checkRows` | Template format and row checks |
-| `uploads.ts:storeFile`, `createUpload`, `runCheck`, `publishDemoUpload` | Store, check, publish demo |
+| `uploads.ts:storeFile`, `createUpload`, `runCheck` | Store and check uploaded files |
 | `catalog.ts` | Product lines (14, in four families), styles, choices, ports, origins, ply thickness, demo price model |
 | `inventory.ts:queryInventory` | Stock lot search |
 | `catalog-inventory.ts:queryCatalogInventory` | Catalog offer search |

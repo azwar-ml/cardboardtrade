@@ -14,14 +14,30 @@ def offers(c,config,at=None):
         if links:
             from agents.supplier_discovery.portal import eligible_stock
             portal_stock={item['id']:item for item in eligible_stock(c,at,config.fresh_days)}
+    publication = {row['published_id']: row for row in c.execute("""SELECT r.published_id,r.job_id,j.vendor_id,
+        a.row_id IS NOT NULL proof
+        FROM catalog_products p JOIN catalog_rows r ON p.row_id=r.id AND p.id=r.published_id
+        JOIN catalog_jobs j ON j.id=r.job_id
+        LEFT JOIN (SELECT DISTINCT row_id, job_id FROM catalog_audit WHERE action='Published') a
+            ON a.row_id=r.id AND a.job_id=r.job_id
+        WHERE r.status='Published'""")}
+    watches = {}
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='stock_watch'").fetchone():
+        for row in c.execute("""SELECT w.*,
+            EXISTS(SELECT 1 FROM stock_messages m WHERE m.id=w.source_message_id AND m.vendor_id=w.vendor_id
+                AND m.direction='incoming' AND m.simulated=0 AND m.status!='Quarantined') genuine_message,
+            EXISTS(SELECT 1 FROM stock_proposals sp WHERE sp.watch_id=w.id AND sp.message_id=w.source_message_id
+                AND sp.status='Approved') approved_confirmation
+            FROM stock_watch w WHERE w.catalog_id IS NOT NULL"""):
+            watch = dict(row)
+            has_message = watch.pop('genuine_message')
+            has_confirmation = watch.pop('approved_confirmation')
+            watches[watch['catalog_id'], watch['vendor_id']] = (watch, has_message, has_confirmation)
+    read_freshness = domain.catalog_freshness_reader(c, at) if watches else None
     for row in c.execute('SELECT * FROM catalog_products ORDER BY id'):
         row=dict(row);data=json.loads(row['data']);source=json.loads(row['source']);blocked=[];uncertain=[]
-        published=c.execute("""SELECT r.job_id,j.vendor_id FROM catalog_rows r
-            JOIN catalog_jobs j ON j.id=r.job_id
-            WHERE r.id=? AND r.published_id=? AND r.status='Published'""",
-            (row['row_id'],row['id'])).fetchone()
-        proof=published and c.execute("SELECT id FROM catalog_audit WHERE row_id=? AND job_id=? AND action='Published'",
-            (row['row_id'],published['job_id'])).fetchone()
+        published = publication.get(row['id'])
+        proof = published and published['proof']
         if source.get('demo') is not False or source.get('identity_error') or not source.get('content_sha256') or not published or not proof:blocked.append('Missing genuine Admin-published catalog provenance')
         if published and (published['vendor_id'] != row['vendor_id'] or source.get('job_id') != published['job_id'] or source.get('row_id') != row['row_id']):
             blocked.append('Catalog provenance does not match supplier, import or source row')
@@ -39,35 +55,40 @@ def offers(c,config,at=None):
                 from agents.supplier_discovery.onboarding import identity
                 if identity(stock['product'])!=identity(data.get('name','')):stock=None
             if not stock:blocked.append('Linked portal stock no longer has current verification')
-            data={**data,**({'quantity':stock['quantity'],'quantity_unit':'piece','moq':stock['moq'],
-                  'price':stock['price'],'currency':stock['currency'],'price_unit':'piece','location':stock['warehouse'],
-                  'lead_days':stock.get('lead_days'),'valid_until':stock['valid_until'],'length_mm':stock['length_mm'],
-                  'width_mm':stock['width_mm'],'height_mm':stock['height_mm'],'availability':'Supplier reported stock',
-                  'price_confirmed_at':stock['confirmed']} if stock else {})}
+            unit = None
+            if stock:
+                unit = stock.get('unit') or 'pieces'
+                unit = 'piece' if unit == 'pieces' else unit
+                dimensions = {key: stock.get(key) for key in ('length_mm', 'width_mm', 'height_mm')}
+                if not all(dimensions.values()):
+                    dimensions = {key: stock['product_info'].get(key) for key in dimensions}
+                data.update(
+                    quantity=stock['quantity'], quantity_unit=unit, moq=stock['moq'], price=stock['price'],
+                    currency=stock['currency'], price_unit=unit, location=stock['warehouse'],
+                    lead_days=stock.get('lead_days'), valid_until=stock['valid_until'],
+                    availability='Supplier reported stock', price_confirmed_at=stock['confirmed'], **dimensions,
+                )
             verified=bool(stock and not blocked)
             freshness={'state':'Confirmed' if verified else 'Requires stock reconfirmation',
                        'age_days':(at.date()-dt.date.fromisoformat(stock['confirmed'])).days if stock else None}
             offer={'catalog_id':row['id'],'vendor_id':row['vendor_id'],'supplier':vendor['name'] if vendor else 'Unavailable supplier',
                    'product':data.get('name','Unknown product'),'material':data.get('board'),'grade':data.get('grade'),'gsm':data.get('gsm'),
                    'dimensions_mm':[str(data[k]) for k in ('length_mm','width_mm','height_mm') if data.get(k) is not None] or None,
-                   'quantity':stock['quantity'] if stock else None,'unit':'piece' if stock else None,'moq':data.get('moq'),
+                   'quantity':stock['quantity'] if stock else None,'unit':unit,'moq':data.get('moq'),
                    'lead_days':data.get('lead_days'),'location':data.get('location'),'valid_until':data.get('valid_until'),
                    'price':stock['price'] if verified else None,'currency':stock['currency'] if verified else None,
-                   'price_unit':'piece' if verified else None,'freshness':freshness,'source':source,
+                   'price_unit':unit if verified else None,'freshness':freshness,'source':source,
                    'stock_evidence':{'watch_id':None,'message_id':None,'confirmed_at':stock['confirmed'] if stock else None,
                                      'portal_stock_id':links[row['id']],'portal_revision_id':stock['revision_id'] if stock else None},
                    'blocked':blocked,'uncertain':[],'verified':verified,'original':data}
             offer['version']=digest({'product':row,'portal_stock':stock,'blocked':blocked})
             out.append(offer)
             continue
-        watch=c.execute('SELECT id FROM stock_watch WHERE catalog_id=? AND vendor_id=?',(row['id'],row['vendor_id'])).fetchone();fresh={'state':'Awaiting supplier confirmation','age_days':None};confirmed=False
+        watch, message, proposal = watches.get((row['id'], row['vendor_id']), (None, False, False))
+        fresh={'state':'Awaiting supplier confirmation','age_days':None};confirmed=False
         record=None
         if watch:
-            record=domain.inventory(c,watch['id']);data=record['data'];fresh=domain.freshness(c,record,at)
-            message=c.execute("""SELECT id FROM stock_messages WHERE id=? AND vendor_id=?
-                AND direction='incoming' AND simulated=0 AND status!='Quarantined'""",
-                (record['source_message_id'],row['vendor_id'])).fetchone()
-            proposal=c.execute("SELECT id FROM stock_proposals WHERE watch_id=? AND message_id=? AND status='Approved'",(watch['id'],record['source_message_id'])).fetchone()
+            record=domain.catalog_inventory(watch,row);data=record['data'];fresh=read_freshness(record)
             confirmed=bool(message and proposal and fresh['confirmed_stock'] and record['base_version']==record['base_version_current'])
             if not message or not proposal:uncertain.append('No genuine approved supplier stock confirmation evidence')
             if fresh['age_days'] is not None and (fresh['age_days']<0 or fresh['age_days']>=config.fresh_days):confirmed=False;uncertain.append('Confirmation is outside matching freshness limit')

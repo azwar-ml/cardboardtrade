@@ -2,6 +2,12 @@
 
 > Last verified against code: 2026-12-02
 
+## Delivery and pilot authorization
+
+The current reviewed requirement supplies the delivery point and country through the approved shortlist. Both the draft save and final approval require the selected freight record to match. Country aliases and ordinary spacing are allowed. A port may differ from the buyer's final delivery point.
+
+Super Admin can designate a valid replacement only after rejecting the first draft and before any quote in the pilot has been approved. Both draft histories record the switch. An older approved quote with a mismatched delivery point still retains its audit history and is shown as blocked.
+
 ## Purpose
 A sales record is a priced quote for a buyer. It is built from an approved supplier shortlist (from Buyer Matching), a verified freight quote and a supplier price. It is for internal review only. Nothing is sent to the buyer.
 
@@ -41,6 +47,7 @@ Blockers that can appear:
 Other rules:
 - The shipment quantity must equal the shortlist quantity, and the unit must be pieces (`pcs`).
 - The shortlist must point to one supplier, and the supplier name in the quote must match it (ignoring case).
+- D-022 requires the approved delivery point and country for freight delivery and the Incoterm named place on DAP, DPU and DDP. The freight product and typed supplier price and currency must match every approved allocation. The price is checked as a verified supplier cost per piece in its original currency. Staff verify the original written quote and review revised inventory evidence before making a new shortlist for a change in price.
 - Margin must be between 7 and 12 percent (D-009). The Operations minimum margin can raise the floor inside 7-12. An Operations minimum outside 7-12 is a blocker until an admin publishes a corrected policy (`effective_minimum`).
 - `pricing_approved` is true only if the status is "Approved" and there are no blockers now. So an approved quote can stop being usable later, for example when it expires.
 - On approval, the record payload gets an `approval` entry with `pricing_policy_id` and `minimum_margin` (the Operations values that were checked). The audit reason repeats them. Nothing else in the payload changes.

@@ -1,6 +1,6 @@
 # Supplier Discovery — Page safety and extraction
 
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-03
 
 ## Purpose
 Download supplier web pages without being tricked into reaching private networks, then read basic company facts from them without guessing.
@@ -30,10 +30,10 @@ Download supplier web pages without being tricked into reaching private networks
 No tables of its own. Results go to the job workflow, which saves them (see job-graph.md). Evidence is kept inside `discovery_sources.evidence`.
 
 ## Rules, guards and edge cases
-- Extraction is plain rules, not AI. Fixed lists: 10 Pakistani cities and 9 product words.
-- A lead needs: a company name of 3+ characters (not "Home", "About us", etc.), at least one product word, and "Pakistan" in the page text. Otherwise the reason is "Insufficient evidence of a named Pakistani packaging business".
-- Optional city/product filters must match. Product words need not be next to each other.
-- The workflow also requires text showing manufacturing ("manufactur", "factory", "producer").
+- Supplier Discovery requires a named company, relevant packaging products, Pakistan location evidence, and a manufacturing claim tied to the company.
+- Structured addresses can establish Pakistan. Operating facility evidence takes priority over a sales office, and delivery destinations do not establish local manufacture.
+- Third-party sourcing and resale language cannot establish manufacturing. A manufacturer can still qualify when it also exports or distributes. Common Urdu product and manufacturing phrases are recognized, and the original wording is kept as evidence.
+- Optional city and product filters still apply.
 - `extract(..., international=True)` adds country, contact link and description. This job does not use it; other agents may.
 - Buyer Discovery and Supplier Qualification reuse `extract` and `permitted_page`; Catalog Intake and Buyer Discovery reuse the safety code.
 - The User-Agent is `CardboardSupplierDiscovery/1.0`.

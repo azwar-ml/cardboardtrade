@@ -4,6 +4,8 @@
 
 > Proposed design, 2026-11-29. This extends the [as-built design](AS_BUILT_SYSTEM_DESIGN.md) and [overall target design](TARGET_SYSTEM_DESIGN.md). Nothing in this document claims the Rust crawler, WhatsApp integration, or distributed deployment already exists.
 
+> **Storage decision 2026-12-03 (D-018):** Local development uses SQLite and local files. Deployment uses PostgreSQL on one of the three hosts and Cloudinary for documents. Select the PostgreSQL host after measuring round trips and latency on the trade flows.
+
 ## Decision
 
 Use three **deployment roles**, with a clear owner for each operation. A role can have replicas later. PostgreSQL, object storage, and a durable queue are supporting infrastructure; they are not extra application roles. The three roles must not share a writable SQLite file.
@@ -138,7 +140,7 @@ Human approval remains mandatory for payments/bank changes, contracts and bindin
 | Concern | Design rule |
 |---|---|
 | Database | PostgreSQL with owned schemas, migrations, backups and separate role credentials |
-| Files | Object storage with immutable originals, retention and malware quarantine |
+| Files | Cloudinary for private document originals. Store version identifiers and content hashes in PostgreSQL. Verify authorization, retention, quarantine and restore before activation. |
 | Jobs | Durable queue, lease, heartbeat, retry cap, dead letter, idempotency and replay |
 | Identity | One identity/permission model across public accounts, Sales, Admin and service credentials |
 | Provider failure | Circuit breaker and backoff; no fabricated evidence or silent fallback to an unapproved source |

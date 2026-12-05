@@ -3,12 +3,13 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
 import { trustedClientIp } from "./client-ip";
+import { permits, type Capability, type ConsoleRole } from "./roles";
 import { db } from "./db";
-import { ensureSeeded } from "./seed";
+import { ensureConsoleAdmin } from "./seed";
 import { hashPassword, verifyPassword } from "./password";
 export { hashPassword };
 
-export type User = { id: number; name: string; email: string; initials: string; role: "admin" | "sales" };
+export type User = { id: number; name: string; email: string; initials: string; role: ConsoleRole };
 const COOKIE = "cp_session";
 
 /** Only the stored value is hashed: the cookie keeps the raw token, so a copy of the database cannot sign in. */
@@ -18,7 +19,7 @@ const DUMMY_HASH = hashPassword("dummy-password-for-timing");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function login(email: string, password: string) {
-  await ensureSeeded();
+  ensureConsoleAdmin();
   const d = db(), normalized = email.trim().toLowerCase();
   // The attempt counter is per email AND client address, so a stranger cannot lock the real user out from another address.
   // Without TRUSTED_PROXY_HOPS the address is unknown (headers can be forged), so the key is per email only.
@@ -62,7 +63,6 @@ export async function logout() {
 }
 
 export async function currentUser(): Promise<User | null> {
-  await ensureSeeded();
   const t = (await cookies()).get(COOKIE)?.value;
   if (!t) return null;
   const u = db().prepare(`SELECT u.id, u.name, u.email, u.initials, u.role FROM sessions s JOIN users u ON u.id = s.user_id
@@ -71,9 +71,9 @@ export async function currentUser(): Promise<User | null> {
 }
 
 /** Use at the top of every console page / action. */
-export async function requireUser(role?: "admin") {
+export async function requireUser(capability?: Capability) {
   const u = await currentUser();
   if (!u) redirect("/console/login");
-  if (role === "admin" && u.role !== "admin") redirect("/console?denied=1");
+  if (capability && !permits(u.role, capability)) redirect("/console?denied=1");
   return u;
 }

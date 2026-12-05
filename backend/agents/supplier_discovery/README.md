@@ -1,12 +1,14 @@
 # Supplier Discovery
 
 > Finds new Pakistani packaging suppliers on the web and saves them as unverified leads for an admin to review. It also holds the shared database and login code used by the whole backend.
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-03
 
 ## What it does
 An admin starts a research job (or turns on a repeating schedule). The job searches the web through DuckDuckGo (using the SerpApi service), visits permitted supplier websites, reads company details from the pages, and saves each find as a "lead" with status "Pending Review". Nothing is trusted until a human reviews it. Leads are never invented: if a page has no proof, it is skipped.
 
 This folder is also the "base" of the backend. Other agents import its database helper (`connection`, `now`, `database_path`) and its `admin` login check.
+
+Supplier onboarding and purchasing are handled manually by Trade Ops for the initial operating phase. Discovery produces research leads for review. See [the export document checklist](../../../docs/guides/EXPORT_DOCUMENT_CHECKLIST.md) for the supplier file and shipment process.
 
 ## Where the code is
 | File | What it does |
@@ -38,6 +40,10 @@ Prefix: `/api/v1/discovery`. Guard: `admin` on every route (the whole router is 
 | POST `/provider/check` | Check the SerpApi account (free call) |
 | POST `/schedule` | Save the repeating schedule |
 | POST `/schedule/pause`, `/schedule/resume` | Turn the schedule off or on |
+
+## Supplier portal ownership
+
+Trade Ops mounts the onboarding, portal and supplier workspace routes under the `supplier_portal` service selector. Their implementation still lives beside Discovery and uses the existing shared database and helpers. The `discovery` selector serves the research routes.
 
 ## Background work
 - `scheduler()` in `workflow.py` loops forever, waking every 5 seconds. Each wake it runs `scheduler_tick()`.
@@ -120,8 +126,18 @@ Related open questions: OQ-001, OQ-002, OQ-010, OQ-017 (#10), OQ-022, in [docs/O
 ## Supplier workspaces (2026-12-01)
 The supplier admin pages are real workspaces now. New code is in `workspace.py` (invitations, verification queue, record detail, verified inventory, directory, profile) and `onboarding.py` (assignment, richer list and detail). New table `supplier_review_assignments` (run `portal_migration` once on each database). Invitation email in mock mode (`SUPPLIER_EMAIL_MODE` unset and `STOCK_EMAIL_MODE=mock`) writes a file to the Stock Monitor outbox and sends nothing. Details: [context/supplier-workspaces.md](context/supplier-workspaces.md). Tests: `tests/test_supplier_workspace_flow.py`.
 
+## Supplier screening (2026-12-03)
+
+The discovery workflow now uses company-specific packaging manufacture and Pakistan location evidence when screening candidates. Resellers and foreign factories serving Pakistan are excluded. Structured Pakistani addresses and common Urdu manufacturing cues are supported. A passing candidate goes to human review. See [lead quality](context/lead-quality.md).
+
 ## Lead quality fixes (2026-12-02)
 Company names now come from schema.org, `og:site_name` or a cleaned title. Directory and listing pages are refused (page-level check, shared with buyer discovery). The city comes from the page. The search locale is a parameter (`region`, default `pk-en`). Details: [context/lead-quality.md](context/lead-quality.md). Known gap: `safety.py` still decodes pages as UTF-8.
 
 ## Structured fields and approval fill (2026-12-02)
 Product records take optional size, unit, board build, flute, ply, GSM and category. Stock records take optional unit, weight and CBM per 1000. Verified inventory prefers these and falls back to reading old free text. Approving a company fills blank vendor city and address only. Details: `context/supplier-workspaces.md`. Test: `tests/test_supplier_structured_fields.py`.
+
+## Supplier onboarding in Trade Ops
+
+The `supplier_portal` service exposes applications, accounts, the manual document checklist, and Admin review. `portal_checklist.py` declares the required and optional PDFs and binds submission and approval to current revisions. `portal.py` applies that state to review, eligible inventory, and meeting scheduling. Suppliers see the meeting time and link in Communications. See the [supplier onboarding architecture](../../../docs/architecture/supplier-onboarding.md).
+
+Supplier product and stock edits and catalog replacements use the existing revision records. The `buyer_listings.py` routes are served by `supplier_portal`. They let an Admin choose current approved stock for buyer visibility and return a restricted read-only public projection at `/api/v1/supplier-portal/public/buyer-listings`. Apply the portal migration to add the publication table when upgrading an existing database.

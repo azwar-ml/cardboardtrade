@@ -12,7 +12,7 @@ type Item = { id: number; revision_id: number; vendor_id: number; supplier: stri
 type Data = { items: Item[]; more: boolean; total: number; page_size: number; by_kind: Record<string, number>; by_status: Record<string, number>; reviewers: { id: number; name: string }[]; assignments_enabled: boolean };
 
 export default async function VerificationCenter({ searchParams }: { searchParams: Promise<{ kind?: string; status?: string; q?: string; assigned?: string; page?: string }> }) {
-  await requireUser("admin");
+  await requireUser("supplierReview");
   const f = await searchParams;
   const kind = kinds.find((k) => k === f.kind) ?? "";
   const status = ["open", "pending", "changes_requested", "approved", "rejected", "all"].find((s) => s === f.status) ?? "open";
@@ -23,7 +23,9 @@ export default async function VerificationCenter({ searchParams }: { searchParam
   if (kind) query.set("kind", kind);
   if (assigned) query.set("assigned", assigned);
   const result = await portalGet<Data>(`/admin/verification?${query}`);
-  const head = <PageHead title="Verification Center" sub="Every supplier claim is checked by a person before it counts as verified. Company, document, product and stock decisions are separate. AI reports are advice only and never verify anything." />;
+  const head = <PageHead title="Verification Center" sub="Every supplier claim is checked by a person before it counts as verified. Company, document, product and stock decisions are separate. AI reports are advice only and never verify anything.">
+    <Link className="btn btn-line" href="/console/verification/suppliers">Manage supplier access</Link>
+  </PageHead>;
   if (!result.ok) return <>{head}<ErrorState what="The verification queue" failure={result} retryHref="/console/verification" /></>;
   const d = result.data;
   const tab = (value: string) => `?${new URLSearchParams({ status, q, ...(value ? { kind: value } : {}) })}`;

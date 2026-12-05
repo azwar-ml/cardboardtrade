@@ -1,10 +1,22 @@
-param([string]$DataDir = (Join-Path $PSScriptRoot 'frontend\data'), [switch]$Rebuild, [switch]$RecoveryMode)
+param(
+    [string]$DataDir = (Join-Path $PSScriptRoot 'frontend\data'),
+    [switch]$Rebuild,
+    [switch]$RecoveryMode,
+    [switch]$Pilot,
+    [switch]$Setup,
+    [ValidateRange(7, 12)][decimal]$PilotMinimumMargin = 9
+)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
 $python = Join-Path $root 'backend\.venv\Scripts\python.exe'
 $node = (Get-Command node).Source
 $next = Join-Path $frontend 'node_modules\next\dist\bin\next'
+if ($Pilot -or $Setup) {
+    . (Join-Path $root 'scripts\windows-pilot.ps1')
+    Start-WindowsPilot
+    return
+}
 if (!(Test-Path -LiteralPath $next)) { throw 'Install the existing frontend dependencies first.' }
 if (!(Test-Path -LiteralPath $python)) { throw 'The existing backend/.venv is required.' }
 # Normal development uses the main build, never a QA build or live email mode.

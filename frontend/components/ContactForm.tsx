@@ -1,4 +1,5 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Check, Loader2, Paperclip } from "lucide-react";
@@ -10,6 +11,8 @@ const subjectLabel: Record<string, string> = { "Buying request": "I want to buy"
 
 export default function ContactForm() {
   const [subject, setSubject] = useState<string>(subjects[0]);
+  const reference = useSearchParams().get("offer");
+  const offer = reference && /^CP-[A-F0-9]{12}$/.test(reference) ? reference : "";
   const [files, setFiles] = useState<File[]>([]);
   const [state, setState] = useState<State>({ kind: "idle" });
   const formRef = useRef<HTMLFormElement>(null);
@@ -27,6 +30,7 @@ export default function ContactForm() {
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    if (offer && subject === "Buying request") fd.set("message", `Catalog reference ${offer}\n${fd.get("message")}`);
     fd.delete("files");
     files.forEach((f) => fd.append("files", f));
     setState({ kind: "sending" });
@@ -47,7 +51,7 @@ export default function ContactForm() {
   return (
     <section id="contact" className="py-24 lg:py-32">
       <div className="wrap">
-        <SectionHead n="08" label="Contact" title="Secure your next deal today" body="Tell us what you need to buy or what you have to sell. An account manager replies with next steps, usually the same working day." />
+        <SectionHead n="08" label="Contact" title="Send a trade enquiry" body="Tell us what you need to buy or what you have to sell. Include your delivery location and target date for buying requests." />
         <div className="mt-14 grid gap-12 md:grid-cols-12">
           <dl className="space-y-6 md:col-span-3">
             <div><dt className="label-mono text-stone">Email</dt><dd className="mt-1"><a href={`mailto:${site.email}`} className="text-ink hover:text-accent">{site.email}</a></dd></div>
@@ -77,6 +81,7 @@ export default function ContactForm() {
                       ))}
                     </div>
                   </fieldset>
+                  {offer && subject === "Buying request" && <p className="text-sm text-stone sm:col-span-2">Quote request for {offer}</p>}
                   <div><label htmlFor="first" className="field-label">First name</label><input id="first" name="firstName" required autoComplete="given-name" className="field" /></div>
                   <div><label htmlFor="last" className="field-label">Last name</label><input id="last" name="lastName" required autoComplete="family-name" className="field" /></div>
                   <div><label htmlFor="email" className="field-label">Work email</label><input id="email" name="email" type="email" required autoComplete="email" className="field" /></div>

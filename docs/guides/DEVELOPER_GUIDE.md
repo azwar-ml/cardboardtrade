@@ -59,24 +59,7 @@ npm install
 npm run dev -- -p 3001        # website: http://localhost:3001  · console: http://localhost:3001/console
 ```
 
-On the first console login the database **seeds itself** (`lib/trade/seed.ts`). Seeding takes a few seconds and creates:
-- 3 users: `admin@cardboardpackage.com` / `admin123` (admin), plus `hamza@…` and `sana@…` / `sales123` (sales). Override the passwords with `CONSOLE_ADMIN_PASSWORD` and `CONSOLE_SALES_PASSWORD`.
-- Pricing settings, 18 freight lanes and 14 origin cities.
-- 31 researched vendors, from `lib/trade/seed/vendors-known.json` and `vendors-gap.json`.
-- 30 **fictional** demo buyers with contacts and history, from `lib/trade/seed/buyers.ts`.
-- Demo stock lists for each vendor that sells finished goods, from `lib/trade/seed/inventory.ts`. These run through the **real** upload pipeline, so they also act as an integration test.
-
-**Reset everything:** stop the server, delete `data/trade.db*` and `data/files/` (and `data/outbox/` if you want), then start the server again and log in.
-
-### Environment variables
-
-| Variable | Purpose |
-|---|---|
-| `CONSOLE_ADMIN_PASSWORD`, `CONSOLE_SALES_PASSWORD` | Seed passwords (used only when the database is first created) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE=1` | Turn on real email sending. **If none are set, nothing is ever sent.** |
-| `MAIL_FROM` | Sender address (default `trade@cardboardpackage.com`) |
-
-> ⚠️ The demo buyers use `@<company>.example.com` addresses, which are reserved and can never be delivered. **Delete the demo buyers before you turn on SMTP.**
+Set `CONSOLE_ADMIN_PASSWORD` before first login and optionally set `CONSOLE_ADMIN_EMAIL`. The first login provisions only one Super Admin. A Super Admin adds the other staff accounts. Business data comes through the normal workflows. Use a fresh disposable `TRADE_DATA_DIR` for tests.
 
 ## 4. Repository map
 

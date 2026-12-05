@@ -23,7 +23,7 @@ The first version of the console (users, suppliers, buyers, pricing, freight) us
 | `POST /legacy/vendors/{id}` | Supplier profile. Setting `active` needs a reviewed identity evaluation. `blocked` takes the supplier's online items offline | `supplier_qualification` |
 | `POST /legacy/pricing` | The four pricing settings (`fx_pkr_per_usd`, `margin_pct`, `fob_usd_per_cbm`, `min_margin_usd_per_pc`) | `agent_configuration` |
 | `POST /legacy/freight` | Freight lane rates, transit days and active flag, and origin inland rates | `agent_configuration` |
-| `POST /legacy/buyers` | New buyer with a first contact | `buyer_requirement_approval` |
+| `POST /legacy/buyers` | New buyer with a country, an optional destination port, and a first contact | `buyer_requirement_approval` |
 | `POST /legacy/buyers/{id}` | Buyer profile | `buyer_requirement_approval` |
 | `POST /legacy/buyers/{id}/contacts` and `/contacts/{contact_id}` | Add or update a contact | `buyer_requirement_approval` |
 | `POST /legacy/buyers/{id}/activity` | Add a purchase or RFQ event; repeated `request_id` is ignored | `buyer_requirement_approval` |
@@ -44,7 +44,8 @@ Writes `users`, `sessions` (delete), `vendors`, `items`, `settings`, `freight_la
 - Passwords are at least 8 characters.
 - Activating a supplier needs: the latest verification job is Completed and Reviewed, the lead is Reviewed, the company name matches, and one finding in the `identity` category is `Supported`.
 - A supplier or buyer with a blocked status cannot get new contacts or activity.
-- Account managers must be active users. Buyer ports must exist in `freight_lanes`.
+- Account managers must be active users. If selected, buyer ports must exist in `freight_lanes`.
+- The Add Buyer form captures the buyer's country independently of freight. The create endpoint recognizes country names and ISO codes and saves the country name. Older callers may still supply only a valid freight lane to inherit its country. Buyer-market checks still run at RFQ and matching.
 - The legacy pricing in these routes is different from the Operations pricing policy. They are separate settings.
 
 ### Route shadowing check
@@ -58,4 +59,5 @@ Both `api.py` and `legacy.py` use the prefix `/api/v1/operations`, and `api.py` 
 `test_legacy_vendor_api_cannot_bypass_policy_or_apply_stale_changes`, `test_legacy_freight_accounts_and_contacts_use_guarded_transactions`.
 
 ## Change notes
+- 2026-12-04: Verified buyer creation and matching eligibility without freight lanes.
 - 2026-11-25: First write-up.
