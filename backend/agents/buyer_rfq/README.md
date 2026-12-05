@@ -36,7 +36,7 @@ Prefix: `/api/v1/buyer-rfq`. Guard: `admin` (any signed-in user can read with GE
 | POST `/rfqs/{rfq_id}/clarifications/{cid}/reply/capture` | Record the buyer's reply |
 
 ## Background work
-No worker. At startup `backend/main.py` runs `migrate_buyer_rfq(connection)` and then `recover_buyer_rfq(connection)`. Recovery moves any RFQ stuck in "Extracting" back to "Needs Review", marks its extraction as Failed, and logs an event.
+The upload handler parses documents in FastAPI's thread pool and returns the extraction in the same response. At startup `backend/main.py` runs `migrate_buyer_rfq(connection)` and then `recover_buyer_rfq(connection)`. Recovery moves any RFQ stuck in "Extracting" back to "Needs Review", marks its extraction as Failed, and logs an event.
 
 ## Data it owns
 Defined in `schema.sql`, created by `storage.migrate()`:

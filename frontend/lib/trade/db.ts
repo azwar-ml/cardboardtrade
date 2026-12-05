@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS enquiries (
   email TEXT NOT NULL, phone TEXT, company TEXT NOT NULL, country TEXT NOT NULL, product TEXT, quantity TEXT,
   message TEXT NOT NULL, callback INTEGER NOT NULL DEFAULT 0, attachments TEXT NOT NULL DEFAULT '[]'
 );
+CREATE TABLE IF NOT EXISTS enquiry_request_limits (
+  bucket INTEGER NOT NULL, visitor TEXT NOT NULL, attempts INTEGER NOT NULL,
+  PRIMARY KEY (bucket, visitor)
+);
 CREATE TABLE IF NOT EXISTS freight_lanes (
   code TEXT PRIMARY KEY, port TEXT NOT NULL, country TEXT NOT NULL, region TEXT NOT NULL,
   rate_40hc_usd REAL NOT NULL, transit_days INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1

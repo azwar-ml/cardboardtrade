@@ -79,7 +79,16 @@ Order of lookup for a proxy: `BACKEND_URL_<SERVICE>`, then its older name, then 
 All backend addresses default to `http://127.0.0.1:8000`. Never put real passwords in docs or commits.
 
 ## The backend proxy pattern
+
 Each agent has a route like `app/api/console/<agent>/[...path]/route.ts`. The browser calls it on the Next.js server. The route forwards the call to `http://127.0.0.1:8000/api/v1/<agent>/<path>` and passes the `cp_session` cookie. The backend checks that cookie against the same database. All proxies share one helper, `lib/trade/backend-proxy.ts`. It checks sign-in (and the admin role for stock, catalog, discovery and qualification), checks the request origin, limits each path piece to safe characters, forwards only a short list of headers, caps uploads at 22 MB, and returns a JSON 502 or 503 if the backend is down. Details are in `app/console/README.md`.
+
+## Public enquiry uploads
+
+`POST /api/request` accepts up to eight attachments at 10 MiB each, with an 81 MiB request cap that includes form fields and multipart overhead. It checks attachment types before creating a directory. A failed write or database save cleans up files from that submission. Successful records keep the existing enquiry and supplier intake links.
+
+The local SQLite limit is 60 requests per 15-minute window across the form. With a trusted proxy configured through `TRUSTED_PROXY_HOPS`, each visitor can make up to six requests per window. Without a trusted address the shared limit applies. A 429 response includes `Retry-After`.
+
+To run the integration regression, build the frontend, then run `ENQUIRY_QA_SOURCE_DB=/absolute/path/to/staging/trade.db node --test scripts/enquiry-request.test.mjs` from `frontend/`. The test makes and removes its own disposable copy, uses loopback, disables providers and mocks email.
 
 ## Related docs
 - `app/console/README.md` for pages and proxies

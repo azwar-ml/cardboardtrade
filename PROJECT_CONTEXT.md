@@ -1,6 +1,6 @@
 ﻿# Cardboard Package / Cardboard Trade — Project Context
 
-Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-05 (decisions through D-025) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
+Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-05 (decisions through D-026) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
 
 ## Current decisions and status (2026-11-29)
 
@@ -24,6 +24,8 @@ The Linux rollback build is pinned to `a3c4b04931df` on `codex/rollback-safe`. I
 ## Store-first release (2026-12-04)
 
 The store profile serves the storefront, supplier portal and manual catalogue-to-quote workflow. Supplier discovery, buyer discovery, supplier qualification and buyer intent have a separate opt-in profile (D-019). Buyer creation accepts country directly with an optional freight lane. The storefront describes delivered quotes and the confidentiality of supplier pricing.
+
+The enquiry route now checks shared and trusted-visitor quotas before reading the form, bounds request size, validates every attachment before writing files, and cleans up files on a failed save. The code was exercised on disposable SQLite. Public launch remains on hold. See [D-026](docs/DECISIONS.md#d-026--bound-public-enquiry-intake-on-the-same-host).
 
 ## Supervised quote pilot (2026-12-04)
 

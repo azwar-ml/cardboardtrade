@@ -8,6 +8,7 @@
 *.p12
 *.pfx
 .claude/settings.local.json
+.codex/
 
 # Business data and databases (never commit trade.db or its backups)
 frontend/data/
@@ -17,6 +18,7 @@ frontend/data/
 *.db-wal
 *.sqlite
 *.sqlite*
+*.bak
 *.xlsx
 *.xls
 *.csv
@@ -30,6 +32,8 @@ deliverables/deployment/*
 AUTOMATIC_DISCOVERY_RESULTS.json
 DUCKDUCKGO_DISCOVERY_RESULTS.txt
 QA_TEST_RESULTS.json
+/output/
+/outputs/
 
 # Dependencies, builds and temporary files
 .venv/
@@ -37,6 +41,7 @@ venv/
 node_modules/
 .next/
 .next*/
+*.tsbuildinfo
 .qa*/
 __pycache__/
 .pytest_cache/
@@ -44,8 +49,5 @@ __pycache__/
 backend/storage/
 .DS_Store
 
-# graphify code graph: keep the report, rebuild the rest (docs/architecture/code-graph.md)
-graphify-out/cache/
-graphify-out/graph.json
-graphify-out/graph.html
-graphify-out/manifest.json
+# Local Graphify artifacts (docs/architecture/code-graph.md)
+/graphify-out/

@@ -24,7 +24,7 @@ git ls-files -z -- . ':(exclude).tmp/**' ':(exclude)graphify-out/**' \
 (cd "$graph_stage" && graphify update . --force)
 ```
 
-This stages index content. Copy the generated artifacts from the staging directory's `graphify-out/` to the repository's `graphify-out/` to use them from the repository root.
+This stages index content. Copy the generated artifacts from the staging directory's `graphify-out/` to the repository's `graphify-out/` to use them from the repository root. Git ignores this directory and its generated report.
 
 | File | Use |
 |---|---|
