@@ -42,8 +42,7 @@ export default function Hero() {
             {hero.body}
           </motion.p>
           <motion.div {...rise(0.24)} className="flex flex-wrap gap-3 md:col-span-6 md:justify-end">
-            <Link href="/catalog" className="btn btn-accent">Browse catalog <ArrowRight className="arrow size-4" strokeWidth={1.75} /></Link>
-            <a href="#contact" data-subject="Buying request" className="btn btn-light">Request a quote</a>
+            <Link href="/#contact" className="btn btn-accent">Request a quote <ArrowRight className="arrow size-4" strokeWidth={1.75} /></Link>
           </motion.div>
         </div>
 

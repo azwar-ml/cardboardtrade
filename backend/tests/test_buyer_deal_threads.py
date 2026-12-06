@@ -1,3 +1,4 @@
+from base64 import b64encode
 import json
 from uuid import uuid4
 
@@ -28,15 +29,22 @@ def test_private_thread_assignment_and_appointment_lifecycle(tmp_path, monkeypat
     admin, sales, finance, manager = (TestClient(app, cookies={'cp_session': role}) for role in
                                       ('admin', 'sales', 'finance', 'supplier_manager'))
 
+    portal_path = '/api/v1/buyer-portal'
+
     def signup(email):
-        data = {'company': 'Test buyer', 'email': email, 'country': 'US', 'password': 'test-passphrase-2026'}
-        response = anonymous.post('/api/v1/buyer-portal/register', json=data)
+        data = {'company': 'Test buyer', 'email': email, 'country': 'US'}
+        assert sales.post(portal_path + '/staff/invitations', json=data).status_code == 403
+        response = manager.post(portal_path + '/staff/invitations', json=data)
         assert response.status_code == 201
+        password = 'test-passphrase-2026'
+        setup = {'token': response.json()['token'], 'password': password}
+        assert anonymous.post(portal_path + '/setup', json=setup).status_code == 201
+        response = anonymous.post(portal_path + '/login', json={'email': email, 'password': password})
+        assert response.status_code == 200
         return {'Authorization': 'Bearer ' + response.json()['token']}
 
     buyer = signup('buyer@example.test')
     other = signup('other@example.test')
-    portal_path = '/api/v1/buyer-portal'
     assert anonymous.post(portal_path + '/cart', headers=buyer, json={
         'product': 'Custom carton', 'material': 'Kraft', 'dimensions_mm': [300, 250, 100], 'quantity': 10,
     }).status_code == 201
@@ -96,6 +104,22 @@ def test_private_thread_assignment_and_appointment_lifecycle(tmp_path, monkeypat
     assert admin.post(staff + '/assignment', json={'user_id': 4}).status_code == 200
     assert sales.get(staff).status_code == 404
     assert manager.get(staff).json()['rfq_id'] == rfq
+    content = b'%PDF-1.4\n%%EOF'
+    document_id = str(uuid4())
+    document = {'id': document_id, 'name': 'specification.pdf', 'content': b64encode(content).decode()}
+    assert anonymous.post(own + '/documents', headers=other, json=document).status_code == 404
+    assert anonymous.post(own + '/documents', headers=buyer, json=document).status_code == 201
+    assert anonymous.post(own + '/documents', headers=buyer, json=document).status_code == 201
+    assert sales.get(staff + '/documents/' + document_id).status_code == 404
+    assert anonymous.get(own + '/documents/' + document_id, headers=other).status_code == 404
+    assert manager.get(staff + '/documents/' + document_id).content == content
+    assert anonymous.get(own + '/documents/' + document_id, headers=buyer).headers['content-disposition'].startswith('attachment')
+    update = {'status': 'In transit', 'tracking_reference': 'SHIP-100', 'expected_date': '2099-04-05'}
+    assert sales.post(staff + '/delivery', json=update).status_code == 404
+    assert manager.post(staff + '/delivery', json=update).status_code == 201
+    visible = anonymous.get(own, headers=buyer).json()
+    assert visible['delivery'][0]['tracking_reference'] == 'SHIP-100'
+    assert [item['id'] for item in visible['documents']] == [document_id]
     with connection() as conn:
         conn.execute('INSERT INTO buyers VALUES (10)')
         conn.execute('UPDATE buyer_rfq_workflow SET buyer_id=10 WHERE rfq_id=?', (rfq,))

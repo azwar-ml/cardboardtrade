@@ -93,22 +93,24 @@ test("public enquiry limits and failed attachment cleanup on an isolated databas
     assert.deepEqual(await files(), []);
     assert.equal(count(), baseline);
 
-    copy.exec(`CREATE TRIGGER reject_enquiry_fixture BEFORE INSERT ON discovery_sources
-      WHEN NEW.source_type='Website Submission' BEGIN SELECT RAISE(ABORT, 'QA source insert failure'); END`);
-    assert.equal((await post(withAttachment(enquiry({ subject: "Selling request", country: "Pakistan" })))).status, 500);
+    assert.equal((await post(withAttachment(enquiry({ subject: "Selling request", country: "Pakistan" })))).status, 400);
+    assert.equal((await post(withAttachment(enquiry({ subject: "General inquiry" })))).status, 400);
+    copy.exec(`CREATE TRIGGER reject_enquiry_fixture BEFORE INSERT ON enquiries
+      BEGIN SELECT RAISE(ABORT, 'QA source insert failure'); END`);
+    assert.equal((await post(withAttachment())).status, 500);
     copy.exec("DROP TRIGGER reject_enquiry_fixture");
     assert.deepEqual(await files(), []);
     assert.equal(count(), baseline);
     assert.equal(copy.prepare("SELECT count(*) AS n FROM discovery_leads WHERE email=?").get("enquiry-fixture@example.test").n, 0);
 
-    const saved = await post(withAttachment(enquiry({ subject: "Selling request", country: "Pakistan" })));
+    const saved = await post(withAttachment());
     assert.equal(saved.status, 200);
     const { id } = await saved.json();
     const row = copy.prepare("SELECT attachments FROM enquiries WHERE id=?").get(id);
     const [attachment] = JSON.parse(row.attachments);
     assert.match(attachment, /-cartons\.csv$/);
     assert.equal(await fs.readFile(path.join(data, "files", attachment), "utf8"), "Product,Quantity\nCarton,10\n");
-    assert.equal(copy.prepare("SELECT count(*) AS n FROM discovery_sources WHERE enquiry_id=?").get(id).n, 1);
+    assert.equal(copy.prepare("SELECT count(*) AS n FROM discovery_sources WHERE enquiry_id=?").get(id).n, 0);
 
     const body = new ReadableStream({
       start(controller) {

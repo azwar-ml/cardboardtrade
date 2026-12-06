@@ -7,10 +7,18 @@ export const roleLabels = {
 
 export type ConsoleRole = keyof typeof roleLabels;
 
+export const consoleHome = {
+  admin: "/console",
+  supplier_manager: "/console/verification/suppliers",
+  sales: "/console/buyers",
+  finance: "/console/inventory",
+} satisfies Record<ConsoleRole, string>;
+
 const allowedRoles = {
   admin: ["admin"],
   supplierReview: ["admin", "supplier_manager"],
   supplierCosts: ["admin", "finance"],
+  buyerAccess: ["admin", "supplier_manager"],
   buyerWork: ["admin", "sales"],
   buyerConversation: ["admin", "sales", "supplier_manager"],
   inventory: ["admin", "sales", "finance"],

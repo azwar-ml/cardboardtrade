@@ -33,12 +33,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const strip = (key: string, label: string) => ({ label, value: k(key)?.value ?? null, href: k(key)?.href });
   const headline = admin
     ? [strip("tasks", "Waiting for an admin"), strip("verified", "Verified suppliers"), strip("lots", "Verified lots"), strip("buyers-qualified", "Qualified buyers"), strip("quotes", "Quotations"), strip("failed-jobs", "Failed agent runs")]
-    : [strip("records", "Supplier records"), strip("buyers-qualified", "Qualified buyers"), strip("enquiries", "Enquiries"), strip("match-jobs", "Matching jobs"), strip("sendouts", "Sendouts sent"), strip("demo-lots", "Demo stock lots")];
+    : [strip("records", "Supplier records"), strip("buyers-qualified", "Qualified buyers"), strip("enquiries", "Enquiries"), strip("match-jobs", "Matching jobs"), strip("sendouts", "Sendouts sent")];
 
   return (
     <>
       <Breadcrumbs items={[{ label: "Console" }, { label: "Overview" }]} />
-      <PageHead title={`Good day, ${user.name.split(" ")[0]}`} sub={<>Live view of suppliers, stock, buyers and quotations. Every number is read from the shared database or a backend summary when the page loads ({fmtDateTime(dash.generatedAt)}). Demo and [TEST] records are labelled and never counted as genuine.</>}>
+      <PageHead title={`Good day, ${user.name.split(" ")[0]}`} sub={<>Suppliers, stock, buyers and quotations as of {fmtDateTime(dash.generatedAt)}.</>}>
         {admin && <Link href="/console/admin/agents" className="btn btn-accent !h-10 !px-4 text-sm"><Bot className="size-4" />Open AI Control Center</Link>}
       </PageHead>
       {denied && <p className="mb-4 rounded-[6px] bg-[#fdf1e7] px-4 py-3 text-sm text-[#9a4a12]">Your role does not have access to that page.</p>}

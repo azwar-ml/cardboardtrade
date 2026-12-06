@@ -11,10 +11,10 @@ export default function Products() {
         <SectionHead
           n="04"
           label="Products"
-          title="What our vendors make"
+          title="Packaging products"
           body="Four product families from vetted manufacturers across Pakistan. Standard sizes ship fast; custom size, ply and print are made to order."
         />
-        <Link href="/catalog" className="btn btn-line mt-6 text-ink">Browse available packaging</Link>
+        <Link href="/#contact" className="btn btn-line mt-6 text-ink">Request packaging</Link>
         <div className="mt-12 grid gap-px overflow-hidden rounded-[8px] border border-line bg-line md:grid-cols-2">
           {productFamilies.map((f, i) => (
             <Reveal key={f.id} delay={(i % 2) * 0.06} className="bg-paper">

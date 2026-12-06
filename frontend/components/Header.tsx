@@ -29,7 +29,6 @@ export default function Header({ lightSurface = false }: { lightSurface?: boolea
       <div className="wrap flex h-[68px] items-center justify-between gap-6">
         <Link href="/" aria-label="Cardboard Package home"><Logo light={!solid} /></Link>
         <nav aria-label="Main" className="hidden items-center gap-5 md:flex xl:gap-8">
-          <Link href="/buyer" className={`text-[14px] ${solid ? "text-stone hover:text-ink" : "text-white/70 hover:text-white"}`}>Buyer account</Link>
           {nav.map((n) => (
             <Link key={n.href} href={n.href} className={`text-[14px] transition-colors ${solid ? "text-stone hover:text-ink" : "text-white/70 hover:text-white"}`}>
               {n.label}
@@ -37,8 +36,6 @@ export default function Header({ lightSurface = false }: { lightSurface?: boolea
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <Link href="/supplier/login" className={`hidden text-[14px] transition-colors lg:inline-block ${solid ? "text-stone hover:text-ink" : "text-white/70 hover:text-white"}`}>Supplier sign in</Link>
-          <Link href="/become-a-supplier" className={`btn hidden !h-10 lg:inline-flex ${solid ? "btn-ink" : "btn-light"}`}>Become a Supplier</Link>
           <Link href="/#contact" className={`btn hidden !h-10 sm:inline-flex ${solid ? "btn-ink" : "btn-light"}`}>Contact us</Link>
           <button
             type="button"
@@ -56,7 +53,7 @@ export default function Header({ lightSurface = false }: { lightSurface?: boolea
         {open && (
           <motion.nav id="mobile-nav" aria-label="Mobile" initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden border-t border-line bg-bone md:hidden">
             <div className="wrap flex flex-col py-2">
-              {[...nav, { href: "/buyer", label: "Buyer account" }, { href: "/become-a-supplier", label: "Become a Supplier" }, { href: "/supplier/login", label: "Supplier sign in" }, { href: "/#contact", label: "Contact us" }].map((n) => (
+              {[...nav, { href: "/#contact", label: "Contact us" }].map((n) => (
                 <Link key={n.href} href={n.href} onClick={() => setOpen(false)} className="border-b border-line py-4 text-lg text-ink last:border-0">{n.label}</Link>
               ))}
             </div>

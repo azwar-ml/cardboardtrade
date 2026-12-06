@@ -1,3 +1,4 @@
+import InviteLink, { type InviteState } from "@/components/console/InviteLink";
 import { PageHead, Panel } from "@/components/console/ui";
 import { Breadcrumbs, ErrorState } from "@/components/console/workspace";
 import { Flash, Section, fieldClass, smallBtn } from "@/components/console/supplier-ui";
@@ -20,14 +21,13 @@ async function createSupplier(form: FormData) {
   finish(href, outcome, "Supplier created. Issue the account invitation below.");
 }
 
-async function inviteSupplier(id: number, form: FormData) {
+async function inviteSupplier(id: number): Promise<InviteState> {
   "use server";
   await requireUser("supplierReview");
-  const outcome = await attempt(portal(`/admin/vendors/${id}/invite`, {
-    authorization: String(form.get("authorization") ?? ""),
-  }, "admin"));
-  const mode = outcome.ok && outcome.data.mode;
-  finish(href, outcome, mode === "mock" ? "Invitation saved to the local mail outbox." : mode === "test" ? "Test invitation created." : "Invitation accepted for delivery.");
+  const outcome = await attempt(portal(`/admin/vendors/${id}/invite`, { delivery: "manual" }, "admin"));
+  if (!outcome.ok) return { error: outcome.detail };
+  const url = outcome.data.invitation_url;
+  return typeof url === "string" ? { url } : { error: "No invitation link was returned." };
 }
 
 async function revokeSupplierInvite(id: number, invitation: string) {
@@ -39,7 +39,7 @@ async function revokeSupplierInvite(id: number, invitation: string) {
 
 export default async function ManageSuppliers({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   await requireUser("supplierReview");
-  const [result, query] = await Promise.all([portalGet<{ items: Supplier[]; mode: string }>("/admin/managed-suppliers"), searchParams]);
+  const [result, query] = await Promise.all([portalGet<{ items: Supplier[] }>("/admin/managed-suppliers"), searchParams]);
   return <>
     <Breadcrumbs items={[{ label: "Verification Center", href: "/console/verification" }, { label: "Manage supplier access" }]} />
     <PageHead title="Manage supplier access" sub="Create a verified supplier record and issue a one-time invitation for the supplier to set up their login." />
@@ -63,10 +63,8 @@ export default async function ManageSuppliers({ searchParams }: { searchParams: 
               <div><strong>{supplier.name}</strong><p className="text-sm text-stone">{supplier.email}</p></div>
               <p className="text-sm">{supplier.suspended || supplier.status === "blocked" ? "Access blocked" : supplier.activated ? "Account activated" : supplier.invitation_active ? `Invitation · ${supplier.invitation_status}` : "Setup pending"}</p>
               {Boolean(supplier.invitation_active && supplier.invitation_id) && <form action={revokeSupplierInvite.bind(null, supplier.id, supplier.invitation_id!)}><button className={smallBtn}>Revoke invitation</button></form>}
-              {!supplier.activated && !supplier.invitation_active && !supplier.suspended && supplier.status !== "blocked" && <form action={inviteSupplier.bind(null, supplier.id)} className="flex flex-wrap items-end gap-2">
-                {result.data.mode === "resend" && <label className="grid gap-1 text-sm">Type SEND LIVE to deliver<input name="authorization" className={fieldClass} required maxLength={20} /></label>}
-                <button className={smallBtn}>Issue invitation</button>
-              </form>}
+              {!supplier.activated && !supplier.invitation_active && !supplier.suspended && supplier.status !== "blocked" &&
+                <InviteLink linkLabel="Supplier invitation link" action={inviteSupplier.bind(null, supplier.id)} />}
             </Panel>
           </li>)}</ul>}
       </Section>

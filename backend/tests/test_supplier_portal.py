@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from agents.supplier_discovery import portal, portal_migration
+from agents.supplier_discovery import buyer_listings, portal, portal_migration
 from agents.buyer_matching import inventory
 from tests.test_supplier_workspace_flow import ONBOARDING_PROFILE, upload_checklist
 
@@ -135,7 +135,7 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
     assert set(readiness.json()['services']) == {'supplier_portal', 'catalog', 'operations'}
     assert public.get('/api/v1/discovery/summary').status_code == 404
     password = 'test-passphrase-2026'
-    application = public.post('/api/v1/supplier-onboarding/applications', json={
+    application = operator.post('/api/v1/supplier-onboarding/applications', json={
         'company': 'Applicant Supplier', 'representative': 'Test Operator', 'email': 'applicant@example.test',
         'phone': '03001234567', 'address': 'Industrial Estate', 'city': 'Lahore',
         'country': 'Pakistan',
@@ -241,8 +241,14 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
     assert operator.get(base + '/admin/inventory').json()['total'] == 1
     assert operator.get(base + '/admin/summary').json()['available_pieces'] == 200
     buyer_catalog = base + '/public/buyer-listings'
+
+    def active_cards():
+        with portal.connection() as db:
+            return buyer_listings.visible_cards(db)
+
+    assert public.get(buyer_catalog).status_code == 410
     listing_url = f'{base}/admin/stock/{lot["id"]}/buyer-listing'
-    assert public.get(buyer_catalog).json() == {'items': []}
+    assert active_cards() == []
     visibility = operator.get(listing_url).json()
     publish = {'visible': True, 'title': 'Shipping carton',
                'expected_revision_id': visibility['revision_id'], 'expected_approval_id': visibility['approval_id']}
@@ -255,13 +261,14 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
         conn.execute('UPDATE vendors SET am_user_id=3 WHERE id=1')
     assert manager.get(listing_url).json() == visibility
     assert manager.post(listing_url, json=publish).status_code == 200
-    card = public.get(buyer_catalog).json()['items'][0]
+    card = active_cards()[0]
+    assert public.get(buyer_catalog).status_code == 410
     assert card == {'reference': card['reference'], 'title': 'Shipping carton',
                     'size_mm': [100, 200, 300], 'ply': None, 'gsm': None}
     with portal.connection() as conn:
         assert not portal.eligible_stock(conn, dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=8), published_only=True)
     assert manager.post(listing_url, json={**publish, 'visible': False}).status_code == 200
-    assert public.get(buyer_catalog).json() == {'items': []}
+    assert active_cards() == []
     assert operator.post(listing_url, json=publish).status_code == 200
     assert first.get(base + '/me').json()['onboarding']['approved']
     assert first.post(meeting_url, json=meeting).status_code == 401
@@ -370,16 +377,16 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
         portal.stage_monitor_update(conn, 1, message, 77, list(monitor), monitor, 1)
     monitored = first.get(f'{base}/records/{lot["id"]}/history').json()['items'][0]
     assert monitored['payload']['quantity'] == 190 and monitored['decision'] is None
-    assert public.get(buyer_catalog).json() == {'items': []}
+    assert active_cards() == []
     assert operator.get(base + '/admin/inventory').json()['total'] == 0
     assert operator.post(base + '/admin/vendors/1/review', json={'revision_id': monitored['id'], 'decision': 'Approved', 'reason': 'Reconfirmation reviewed'}).status_code == 200
     assert operator.get(base + '/admin/summary').json()['available_pieces'] == 190
-    assert public.get(buyer_catalog).json() == {'items': []}
+    assert active_cards() == []
     assert operator.post(listing_url, json=publish).status_code == 409
     current = operator.get(listing_url).json()
     publish.update(expected_revision_id=current['revision_id'], expected_approval_id=current['approval_id'])
     assert operator.post(listing_url, json=publish).status_code == 200
-    assert public.get(buyer_catalog).json()['items'][0]['reference'] != card['reference']
+    assert active_cards()[0]['reference'] != card['reference']
     weighted = first.post(base + '/records/stock', json={
         **stock, 'unit': 'kg', 'length_mm': None, 'width_mm': None, 'height_mm': None, 'cbm_per_1000': 2.5,
     })
@@ -408,7 +415,7 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
     state = first.get(base + '/me').json()['onboarding']
     assert not state['approved'] and state['status'] == 'Ready to submit'
     assert operator.get(base + '/admin/summary').json()['verified_suppliers'] == 0
-    assert public.get(buyer_catalog).json() == {'items': []}
+    assert active_cards() == []
     assert operator.get(base + '/admin/inventory').json()['total'] == 0
     assert operator.post(review_url, json={**review, 'revision_id': doc['revision_id']}).status_code == 409
     assert first.post(base + '/records/stock', json={**stock, 'quantity': 180}).json()['revision_id'] != lot['revision_id']

@@ -123,6 +123,8 @@ Related open questions: OQ-001, OQ-002, OQ-010, OQ-017 (#10), OQ-022, in [docs/O
 - Who can be invited (D-007): `portal.invite_blockers()` decides this. Both invite endpoints use it, and so do the preview and the eligible list in `workspace.py`. The supplier must be approved by an admin (an approved application, or vendor status `active`). There must also be evidence it is in Pakistan: an approved application, a linked discovery lead, or a supplier country. A blank country is not evidence. Any non-Pakistan country blocks. "Onboarding already opened" no longer counts.
 - Portal stock identity (D-006): `portal.eligible_stock` counts a supplier's portal stock only when an admin approved both the company review and the document review, the email is verified, the account is not suspended, and the facility address is in Pakistan. Email alone never counts. Product and stock approvals are separate. Known gap: `eligible_stock` does not itself check the `active` vendor status that D-006 mentions. `supplier_stock_monitor/domain.py` `eligibility` does. See the report for the open question.
 
+Since 2026-12-06 the vendor invite endpoint supports `delivery: "manual"`. An assigned Supplier Manager or Super Admin can request a one-time password setup link from Manage supplier access. The link is returned when issued so the staff member can share it privately. SQLite stores only its hash, and the audit records the invitation ID. It uses the existing expiry and revocation rules and never calls the email provider. The supplier sets their own password, then signs in through the shared `/login` page.
+
 ## Supplier workspaces (2026-12-01)
 The supplier admin pages are real workspaces now. New code is in `workspace.py` (invitations, verification queue, record detail, verified inventory, directory, profile) and `onboarding.py` (assignment, richer list and detail). New table `supplier_review_assignments` (run `portal_migration` once on each database). Invitation email in mock mode (`SUPPLIER_EMAIL_MODE` unset and `STOCK_EMAIL_MODE=mock`) writes a file to the Stock Monitor outbox and sends nothing. Details: [context/supplier-workspaces.md](context/supplier-workspaces.md). Tests: `tests/test_supplier_workspace_flow.py`.
 
@@ -140,4 +142,9 @@ Product records take optional size, unit, board build, flute, ply, GSM and categ
 
 The `supplier_portal` service exposes applications, accounts, the manual document checklist, and Admin review. `portal_checklist.py` declares the required and optional PDFs and binds submission and approval to current revisions. `portal.py` applies that state to review, eligible inventory, and meeting scheduling. Suppliers see the meeting time and link in Communications. See the [supplier onboarding architecture](../../../docs/architecture/supplier-onboarding.md).
 
-Supplier product and stock edits and catalog replacements use the existing revision records. The `buyer_listings.py` routes are served by `supplier_portal`. They let an Admin choose current approved stock for buyer visibility and return a restricted read-only public projection at `/api/v1/supplier-portal/public/buyer-listings`. Apply the portal migration to add the publication table when upgrading an existing database.
+Supplier product and stock edits and catalog replacements use the existing revision records. The `buyer_listings.py` routes are served by `supplier_portal`. Historical listing records and staff-only listing rules are retained. Under D-028, the old public route returns 410 and buyer-facing stock browsing is retired. Staff select stock through internal verified inventory and matching.
+
+
+## Private supplier onboarding (2026-12-06)
+
+The public sales site removed its supplier application and sell enquiry. Staff onboard suppliers through Manage supplier access. Authorized staff can still record an application in the supplier onboarding API and review previous applications. Suppliers activate their accounts with a private invitation.

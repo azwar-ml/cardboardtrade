@@ -123,6 +123,4 @@ def visible_cards(conn, reference=None):
 
 @router.get('/public/buyer-listings')
 def public_listings():
-    with connection() as conn:
-        conn.execute('BEGIN')
-        return {'items': visible_cards(conn)}
+    raise HTTPException(410, 'Request a quote with your packaging requirements')
