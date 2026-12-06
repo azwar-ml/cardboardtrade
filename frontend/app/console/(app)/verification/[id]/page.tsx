@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { PageHead, Panel, Td, Th, fmtDateTime } from "@/components/console/ui";
 import { Breadcrumbs, ErrorState, StatusBadge } from "@/components/console/workspace";
 import { Fact, Flash, Section, fieldClass, kindLabel, smallBtn } from "@/components/console/supplier-ui";
-import { BuyerListingControls } from "@/components/console/BuyerListingControls";
 import { requireUser } from "@/lib/trade/auth";
 import { portal } from "@/lib/trade/supplier-portal";
 import { attempt, cleanMessage, finish, portalGet } from "@/lib/trade/supplier-workspace";
@@ -74,7 +73,6 @@ export default async function VerificationItem({ params, searchParams }: { param
       {r.kind === "stock" && <StatusBadge status={d.verified ? "verified" : "unverified"} title="Whether this lot currently counts as verified virtual inventory" />}
     </PageHead>
     <Flash ok={f.ok ? cleanMessage(f.ok) : undefined} err={f.err ? cleanMessage(f.err) : undefined} />
-    {r.kind === "stock" && <BuyerListingControls id={id} returnTo={here(id)} />}
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         <Section title="Submitted evidence" note="The latest version from the supplier. Earlier versions are listed below.">

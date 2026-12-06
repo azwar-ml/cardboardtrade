@@ -3,7 +3,6 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { db, FILES_DIR } from "@/lib/trade/db";
-import { linkSellerSubmission } from "@/lib/trade/discovery";
 import { enquiryRetryAfter, MAX_ENQUIRY_FILES, MAX_ENQUIRY_FILE_BYTES, readEnquiryForm } from "@/lib/trade/enquiry-request";
 
 export const runtime = "nodejs";
@@ -38,6 +37,11 @@ export async function POST(req: Request) {
   const fd = parsed.form;
   if (s(fd.get("website"))) return NextResponse.json({ ok: true, id: "CP-000000" }); // honeypot
 
+  const subject = s(fd.get("subject"), 60);
+  if (subject && subject !== "Buying request") {
+    return NextResponse.json({ error: "This form accepts packaging quote requests." }, { status: 400 });
+  }
+
   const email = s(fd.get("email"), 200);
   const required = ["firstName", "lastName", "company", "country", "message"].map((k) => s(fd.get(k)));
   if (required.some((v) => !v) || !/^\S+@\S+\.\S+$/.test(email)) {
@@ -63,7 +67,7 @@ export async function POST(req: Request) {
   const record = {
     id,
     receivedAt: new Date().toISOString(),
-    subject: s(fd.get("subject"), 60),
+    subject: "Buying request",
     firstName: required[0], lastName: required[1], email, phone: "",
     company: required[2], country: required[3], city: s(fd.get("city"), 100),
     product: s(fd.get("product"), 120), quantity: s(fd.get("quantity"), 120),
@@ -91,7 +95,6 @@ export async function POST(req: Request) {
         product: record.product || null, quantity: record.quantity || null, message: record.message,
         callback: record.callback ? 1 : 0, attachments: JSON.stringify(record.attachments),
       });
-      linkSellerSubmission(d, record);
     })();
   } catch {
     if (directoryCreated) {

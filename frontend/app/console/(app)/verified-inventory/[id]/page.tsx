@@ -4,7 +4,6 @@ import { PageHead, Panel, Td, Th, fmtDateTime } from "@/components/console/ui";
 import { Breadcrumbs, ErrorState, StatusBadge } from "@/components/console/workspace";
 import { Fact, Section } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
-import { BuyerListingControls } from "@/components/console/BuyerListingControls";
 import { cleanMessage, portalGet } from "@/lib/trade/supplier-workspace";
 
 export const metadata = { title: "Verified lot" };
@@ -44,7 +43,6 @@ export default async function VerifiedLot({ params, searchParams }: {
     {!d.verified && <p role="status" className="mb-4 rounded-[8px] border border-[#f3cfb2] bg-[#fdf1e7] px-4 py-3 text-sm text-[#9a4a12]">This lot is not currently verified inventory. See the checks below for the reason.</p>}
     {query.ok && <p role="status" className="mb-4 text-sm">{cleanMessage(query.ok)}</p>}
     {query.err && <p role="alert" className="mb-4 text-sm text-red-800">{cleanMessage(query.err)}</p>}
-    <BuyerListingControls id={id} returnTo={`/console/verified-inventory/${id}`} />
     <div className="grid gap-4 lg:grid-cols-2">
       <Section title="Lot details">
         <dl>

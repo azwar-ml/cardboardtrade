@@ -1,6 +1,6 @@
 ﻿# Cardboard Package / Cardboard Trade — Project Context
 
-Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-05 (decisions through D-027) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
+Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-06 (decisions through D-030) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
 
 ## Current decisions and status (2026-11-29)
 
@@ -47,9 +47,9 @@ The next candidate is `b8948ec`. A December 5 read-only preflight found that the
 
 **Implemented:** New portal registrations require a current company profile, six document categories and an explicit submission. The console Admin reviews each required PDF and then approves the company. Three optional categories are labeled in the portal. Replacing required evidence reopens review and invalidates eligibility from that approval. After approval the Admin can share an HTTPS meeting link in portal Communications and use the supplier's submitted email or phone. Existing accounts retain their previous review path until they submit the checklist. See [supplier onboarding](docs/architecture/supplier-onboarding.md) and D-015. Supplier Managers can review onboarding evidence and stock through the Verification Center (D-017).
 
-## Supplier catalog, inventory and buyer visibility (2026-12-03)
+## Supplier catalog and inventory (2026-12-03)
 
-**Implemented:** Suppliers can replace a catalog file, see import progress and version history, edit products and stock by reference, and mark a lot out of stock. Staff use Verified Virtual Inventory to choose which current ready-stock lots appear in the public `/catalog`. Publication is a separate Admin action bound to an exact approved revision. Buyer cards display an Admin-written name and selected specifications. An enquiry includes the public reference and uses the existing intake workflow. See [supplier catalog and stock](docs/architecture/supplier-onboarding.md#catalog-stock-and-buyer-visibility) and D-016.
+**Implemented:** Suppliers can replace a catalog file, see import progress and version history, edit products and stock by reference, and mark a lot out of stock. Staff use Verified Virtual Inventory to review eligible lots for matching. The former public catalog described in D-016 was retired by D-028. Staff still use approved catalog and stock records for sourcing. See [supplier catalog and stock](docs/architecture/supplier-onboarding.md#catalog-stock-and-buyer-visibility) and D-016.
 
 ## Console roles and supplier costs (2026-12-03)
 
@@ -59,11 +59,21 @@ The next candidate is `b8948ec`. A December 5 read-only preflight found that the
 
 **Implemented in the working tree:** In Verification Center, Supplier Managers can create a supplier from verified Pakistani facility evidence, issue or revoke a one-time invitation for an assigned supplier, activate that supplier after its current checklist is approved, and publish or hide its eligible lots. The storefront only receives its existing buyer-safe fields. The public supplier enquiry remains a lead intake path and cannot create a portal account. See [D-023](docs/DECISIONS.md#d-023--supplier-managers-onboard-and-publish-for-assigned-suppliers).
 
-## Buyer account and quote cart (2026-12-05)
+## Buyer quote requests (2026-12-06)
 
-**Implemented in the working tree:** `/buyer` has separate buyer signup and sign-in, a saved cart with current catalog listings and custom boxes, and a scaled 3D box preview driven by the same dimension fields as the RFQ. A quote request preserves the cart snapshot, delivery address, message and preferred follow-up. It opens a staff RFQ that still needs buyer linkage and requirement review. The buyer, Super Admin and assigned Sales user or Supplier Manager can use the private conversation. Staff can confirm appointments. Super Admin can publish a current approved quotation for the matching RFQ outside supervised pilot mode. See [D-024](docs/DECISIONS.md#d-024--buyer-accounts-and-quote-carts-feed-rfq-triage) and [D-025](docs/DECISIONS.md#d-025--private-buyer-conversations-appointments-and-quote-publication).
+**Implemented in the working tree:** Buyers send a public enquiry or sign in to submit a plain quote request or a custom box specification with a 3D preview. /catalog redirects to /buyer. There is no public stock listing or buyer cart in this flow. Staff review the RFQ, assign follow-up, and select suitable stock from internal inventory. Existing accounts, requests and files are preserved. Each reviewed RFQ product line can have its own approved quotation and response outside the supervised pilot. See [D-028](docs/DECISIONS.md#d-028--buyer-quote-requests-and-internal-inventory).
 
-Each reviewed RFQ product line has its own approved quotation and buyer response. Acceptance locks that line's quotation and staff can continue quoting other lines. Existing published quotes use their linked shortlist to identify the product line.
+## Shared sign-in and supplier invitations (2026-12-06)
+
+**Implemented:** Staff, suppliers and buyers use the shared sign-in form with separate sessions. Staff land in the console area for their stored role. An assigned Supplier Manager or Super Admin can create a one-time setup link from Verification Center → Manage supplier access and share it privately. D-030 retired the earlier public sign-in link and supplier application. See [D-029](docs/DECISIONS.md#d-029--shared-sign-in-and-manual-supplier-invitations).
+
+## Sales website and private customer access (2026-12-06)
+
+**Implemented in the working tree:** The public site sells packaging and offers one quote enquiry form. Its former catalog and guest buyer pages lead to the enquiry. The public supplier application is retired, and creating a supplier application through the API requires staff permission. A Supplier Manager or Super Admin invites a customer from Buyer Conversations. They can link a guest enquiry with the same email. The customer sets their own password through a one-time link. Conversations support two-way PDF sharing and delivery updates posted by assigned staff. Records from existing accounts and earlier intake are retained. The buyer RFQ schema migration adds the four new tables. See [D-030](docs/DECISIONS.md#d-030--sales-website-and-invited-customer-access).
+
+## Local data cleanup (2026-12-06)
+
+The working SQLite database and the running local preview copy passed integrity and foreign key checks. Both had zero buyer, supplier, stock, enquiry and quotation records. The preview uses the administrator configured in the workspace. Earlier QA administrator records were removed from the working preview database. Archived backups and release snapshots are retained. The console hides empty demo and test counters, and the isolated supplier browser test now removes its temporary data after stopping both app processes.
 
 ## Supplier lead screening (2026-12-03)
 

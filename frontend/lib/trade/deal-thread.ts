@@ -1,4 +1,5 @@
 import "server-only";
+import { Buffer } from "node:buffer";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { backendBase } from "./backend-proxy";
@@ -24,6 +25,8 @@ export type Deal = {
   events: DealEvent[]; appointment: DealEvent | null;
   staff_id?: number | null; assignees?: { id: number; name: string }[]; can_publish_quote?: boolean;
   quotes?: BuyerQuote[]; quote?: BuyerQuote | null;
+  documents: { id: string; name: string; sender: "buyer" | "staff"; created_at: string }[];
+  delivery: { status: string; expected_date: string | null; tracking_reference: string; note: string; created_at: string }[];
 };
 
 export function dealQuotes(deal: Deal) {
@@ -63,6 +66,19 @@ export async function saveDeal(scope: "buyer" | "staff", id: string, path: strin
 }
 
 export const formText = (form: FormData, name: string) => String(form.get(name) ?? "");
+
+export async function shareDocument(scope: "buyer" | "staff", id: string, form: FormData) {
+  if (!validDealId(id)) throw new Error("Invalid RFQ reference");
+  if (scope === "staff") await requireUser("buyerConversation");
+  const file = form.get("document");
+  if (!(file instanceof File) || !file.size || file.size > 5 * 1024 * 1024) {
+    const root = scope === "staff" ? "/console/buyer-conversations" : "/buyer/requests";
+    redirect(`${root}/${id}?error=${encodeURIComponent("Choose a PDF no larger than 5 MB.")}`);
+  }
+  await saveDeal(scope, id, "/documents", {
+    id: formText(form, "document_id"), name: file.name, content: Buffer.from(await file.arrayBuffer()).toString("base64"),
+  });
+}
 
 export function appointmentForm(form: FormData) {
   const local = formText(form, "starts_at");

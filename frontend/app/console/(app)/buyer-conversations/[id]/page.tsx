@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import CustomerDelivery from "@/components/CustomerDelivery";
 import DealConversation from "@/components/DealConversation";
 import BuyerQuoteCard from "@/components/BuyerQuoteCard";
 import { PageHead } from "@/components/console/ui";
 import { requireUser } from "@/lib/trade/auth";
-import { appointmentForm, type Deal, dealQuotes, formText, saveDeal, staffDeal, validDealId } from "@/lib/trade/deal-thread";
+import { appointmentForm, type Deal, dealQuotes, formText, saveDeal, shareDocument, staffDeal, validDealId } from "@/lib/trade/deal-thread";
 
 export const metadata = { title: "Buyer RFQ conversation" };
 
@@ -34,6 +35,19 @@ async function publish(id: string, form: FormData) {
   await saveDeal("staff", id, "/quote", { export_id: Number(form.get("export_id")) });
 }
 
+async function share(id: string, form: FormData) {
+  "use server";
+  await shareDocument("staff", id, form);
+}
+
+async function publishDelivery(id: string, form: FormData) {
+  "use server";
+  await saveDeal("staff", id, "/delivery", {
+    status: formText(form, "status"), expected_date: formText(form, "expected_date") || null,
+    tracking_reference: formText(form, "tracking_reference"), note: formText(form, "note"),
+  });
+}
+
 export default async function StaffConversationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const user = await requireUser("buyerConversation");
   const { id } = await params;
@@ -59,6 +73,7 @@ export default async function StaffConversationPage({ params, searchParams }: { 
         <button className="btn btn-line">Publish quotation to buyer</button>
       </form>}
       {dealQuotes(deal).map((quote) => <div key={quote.reference} className="mb-4"><BuyerQuoteCard quote={quote} /></div>)}
+      <CustomerDelivery deal={deal} share={share.bind(null, id)} update={publishDelivery.bind(null, id)} />
       <DealConversation deal={deal} isStaff message={message.bind(null, id)} appointment={appointment.bind(null, id)} cancel={cancel.bind(null, id)} />
     </> : <p role="alert">Could not load this conversation. Try again.</p>}
   </>;

@@ -96,12 +96,19 @@ Related open questions: OQ-002, OQ-005, OQ-017 (#4, #7), OQ-018, in [docs/OPEN_Q
 - The RFQ screen shows a Path to matching checklist and opens a given RFQ with `?rfq=<id>`.
 ## Buyer account intake
 
-The `/buyer` storefront page uses the `/api/v1/buyer-portal` routes served with `buyer_rfq` in Trade Ops. Run the standard backend migration for the additive account, session, cart and request tables. Buyer credentials and sessions are separate from supplier and staff sessions. Self-registered accounts need staff validation before linking to a canonical buyer.
+The `/buyer` storefront page uses the `/api/v1/buyer-portal` routes served with `buyer_rfq` in Trade Ops. Run the standard backend migration for the account, session and request tables. Buyer credentials and sessions are separate from supplier and staff sessions. Self-registered accounts need staff validation before linking to a canonical buyer.
 
-The cart saves public listing references or structured custom box dimensions in millimetres. Submission checks current listing visibility, saves the exact lines with a request key, and opens one RFQ in **Needs Review**. The staff console shows the buyer's message and call or meeting preference on the RFQ. Staff still link the correct buyer, review the specification and approve the requirements before matching.
+A signed-in buyer submits a plain request or uses the 3D box creator to enter dimensions in millimetres. Submission saves the specification with an idempotent request key and opens one RFQ in **Needs Review**. The former public catalog address redirects to the request page. Internal supplier inventory is selected by staff. Existing requests and saved rows remain in SQLite. The staff console shows the buyer's message and call or meeting preference on the RFQ. Staff still link the correct buyer, review the specification and approve the requirements before matching.
 
 **Buyer conversations** in the console lets Super Admin assign a Sales user or Supplier Manager to a buyer RFQ. The owning buyer and permitted staff can reply on that request. Buyers propose a time and staff confirm, reschedule or cancel it. Appointment changes keep their history and use UTC.
 
 An approved, current Export Quotations record can be explicitly published to the owning buyer by Super Admin outside the supervised pilot. The quote must bind to a shortlist originating from this RFQ. The buyer sees a safe copy of the trade terms and selling price. Acceptance checks current eligibility and is handed to staff for follow-up.
 
 Each reviewed RFQ product line has its own current quotation and response. Publishing a revision replaces the current quotation for that line. Once the buyer accepts a line, its quotation is fixed. The thread API returns the current quotes in `quotes` and retains the newest one in `quote` for existing clients.
+
+
+## Private customer access (2026-12-06)
+
+Supplier Managers and Super Admin issue seven-day one-time access links. The invitation stores a token digest and assigns new conversations to the issuing Manager. A Manager can link an existing public packaging enquiry with the same email. The customer sets a password before accessing the request. The legacy public registration endpoint returns 410. Existing account credentials continue to work.
+
+The customer and assigned staff can share PDF documents up to 5 MB, with up to 20 per conversation. The portal downloads files as attachments after checking ownership or staff assignment. Assigned staff post delivery status, an optional estimated date, a tracking reference and a customer-facing note. The customer sees these manual updates in the request. Staff enter carrier tracking references and delivery updates manually. Apply the additive buyer RFQ schema migration before serving the updated workspace. The local database owns these records and document bytes.

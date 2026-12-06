@@ -282,7 +282,7 @@ def invite_blockers(conn, vendor_id):
     return blockers
 
 
-def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assigned_actor=None):
+def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assigned_actor=None, manual=False):
     token = secrets.token_urlsafe(32)
     url = token_url(purpose, token)
     identifier = uuid4().hex
@@ -313,8 +313,11 @@ def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assig
         expiry = expires(days=days) if purpose == 'invite' else expires(hours=1)
         conn.execute("""
           INSERT INTO supplier_access_tokens(id,vendor_id,email,purpose,digest,expires_at,created_at,status)
-          VALUES(?,?,?,?,?,?,?,'Queued')
-        """, (identifier, vendor_id, profile['email'], purpose, digest(token), expiry, now()))
+          VALUES(?,?,?,?,?,?,?,?)
+        """, (identifier, vendor_id, profile['email'], purpose, digest(token), expiry, now(), 'Link created' if manual else 'Queued'))
+        if manual:
+            audit(conn, vendor_id, actor, 'Invitation link created for manual delivery', identifier)
+            return {'id': identifier, 'status': 'Link created', 'mode': 'manual', 'invitation_url': url}
         audit(conn, vendor_id, actor, 'Access email queued', identifier)
     title = 'Activate your supplier account' if purpose == 'invite' else 'Reset your supplier password'
     payload = {'from': mail.config()['from'], 'to': [profile['email']], 'subject': title,
@@ -341,6 +344,7 @@ def send_access(vendor_id, purpose, actor, authorization, resend=False, *, assig
 class Invite(BaseModel):
     resend: bool = False
     authorization: str = Field(default='', max_length=20)
+    delivery: Literal['email', 'manual'] = 'email'
 
 
 @router.post('/admin/vendors/{vendor_id}/invite')
@@ -348,7 +352,8 @@ def invite(vendor_id: int, body: Invite, actor=Depends(supplier_reviewer)):
     with connection() as conn:
         require_supplier_assignment(conn, actor, vendor_id)
     limit('invite', str(vendor_id), 5, 3600)
-    return send_access(vendor_id, 'invite', actor['id'], body.authorization, body.resend, assigned_actor=actor)
+    return send_access(vendor_id, 'invite', actor['id'], body.authorization, body.resend,
+                       assigned_actor=actor, manual=body.delivery == 'manual')
 
 
 @router.post('/admin/vendors/{vendor_id}/invitations/{identifier}/revoke')
@@ -388,7 +393,7 @@ def consume(body, purpose):
           JOIN supplier_profiles p ON p.vendor_id=t.vendor_id AND p.email=t.email
           JOIN vendors v ON v.id=p.vendor_id AND v.status!='blocked'
           WHERE t.digest=? AND t.purpose=? AND t.consumed_at IS NULL AND t.revoked_at IS NULL
-          AND t.expires_at>? AND t.status IN ('Sent','Test accepted','Delivered','Delivery Delayed') AND p.suspended=0
+          AND t.expires_at>? AND t.status IN ('Link created','Sent','Test accepted','Delivered','Delivery Delayed') AND p.suspended=0
           AND (p.password_hash IS NOT NULL)=?
         """, (digest(body.token), purpose, now(), purpose == 'reset')).fetchone()
         if not row:
@@ -397,7 +402,7 @@ def consume(body, purpose):
         conn.execute('BEGIN IMMEDIATE')
         changed = conn.execute("""
           UPDATE supplier_access_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL
-          AND revoked_at IS NULL AND expires_at>? AND status IN ('Sent','Test accepted','Delivered','Delivery Delayed') AND EXISTS (
+          AND revoked_at IS NULL AND expires_at>? AND status IN ('Link created','Sent','Test accepted','Delivered','Delivery Delayed') AND EXISTS (
             SELECT 1 FROM supplier_profiles p JOIN vendors v ON v.id=p.vendor_id
             WHERE p.vendor_id=? AND p.suspended=0 AND p.email=? AND v.status!='blocked'
               AND (p.password_hash IS NOT NULL)=?
@@ -453,7 +458,9 @@ def login(body: Login, request: Request, response: Response):
     limit('login-origin', client_ip(request), 60, 900)
     limit('login', email, 8, 900)
     with connection() as conn:
-        profile = conn.execute('SELECT * FROM supplier_profiles WHERE email=? AND suspended=0 AND email_verified_at IS NOT NULL', (email,)).fetchone()
+        profile = conn.execute("""SELECT p.* FROM supplier_profiles p JOIN vendors v ON v.id=p.vendor_id
+            WHERE p.email=? AND p.suspended=0 AND p.email_verified_at IS NOT NULL
+            AND p.password_hash IS NOT NULL AND v.status!='blocked'""", (email,)).fetchone()
         salt, expected = (profile['password_hash'] if profile else '0' * 32 + ':' + '0' * 64).split(':')
         if not secrets.compare_digest(password_hash(body.password, salt), expected) or not profile:
             raise HTTPException(401, 'Invalid supplier credentials')

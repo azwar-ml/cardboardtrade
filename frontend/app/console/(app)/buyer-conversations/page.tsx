@@ -2,16 +2,19 @@ import Link from "next/link";
 import { PageHead, Panel, Td, Th } from "@/components/console/ui";
 import { staffDeal } from "@/lib/trade/deal-thread";
 import { requireUser } from "@/lib/trade/auth";
+import { permits } from "@/lib/trade/roles";
 
 export const metadata = { title: "Buyer conversations" };
 
 export default async function BuyerConversationsPage() {
-  await requireUser("buyerConversation");
+  const user = await requireUser("buyerConversation");
   const response = await staffDeal("").catch(() => null);
   type Row = { id: string; buyer_company: string; state: string; staff_name: string | null };
   const data = response?.ok ? await response.json() as { items: Row[] } : null;
   return <>
-    <PageHead title="Buyer conversations" sub="Reply to buyer requests and confirm calls or meetings." />
+    <PageHead title="Buyer conversations" sub="Reply to buyer requests, share documents and post delivery updates.">
+      {permits(user.role, "buyerAccess") && <Link className="btn btn-ink" href="/console/buyer-conversations/access">Invite a buyer</Link>}
+    </PageHead>
     {data ? <Panel className="overflow-x-auto">
       {data.items.length ? <table className="w-full text-left">
         <thead><tr><Th>RFQ</Th><Th>Buyer</Th><Th>Status</Th><Th>Assigned staff</Th></tr></thead>

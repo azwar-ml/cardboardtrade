@@ -75,8 +75,8 @@ def apply(client, company, email, phone='03001234567'):
 def test_application_workspace(tmp_path, monkeypatch):
     app, _ = build(tmp_path, monkeypatch)
     admin, public = TestClient(app, cookies={'cp_session': 'admin'}), TestClient(app)
-    first = apply(public, 'Workspace Alpha', 'alpha@example.test')
-    second = apply(public, 'Workspace Alpha Ltd', 'alpha@example.test', '03007654321')
+    first = apply(admin, 'Workspace Alpha', 'alpha@example.test')
+    second = apply(admin, 'Workspace Alpha Ltd', 'alpha@example.test', '03007654321')
     listing = admin.get(f'{APPS}/applications').json()
     assert listing['total'] == 2 and listing['counts'] == {'Enquiry received': 2} and listing['duplicates'] == 1
     assert admin.get(f'{APPS}/applications', params={'status': 'Approved'}).json()['items'] == []
@@ -97,13 +97,14 @@ def test_application_workspace(tmp_path, monkeypatch):
     assert admin.post(f'{APPS}/applications/{second}/review', json={'action': 'Rejected', 'reason': 'Duplicate'}).status_code == 200
     # public callers and sales sessions see nothing
     assert public.get(f'{APPS}/applications').status_code == 401
+    assert public.post(f'{APPS}/applications', json={}).status_code == 401
     assert public.post(f'{APPS}/applications/{first}/assign', json={'user_id': 1}).status_code == 401
 
 
 def test_invitation_workspace_uses_mock_outbox(tmp_path, monkeypatch):
     app, path = build(tmp_path, monkeypatch)
     admin, public = TestClient(app, cookies={'cp_session': 'admin'}), TestClient(app)
-    application = apply(public, 'Invite Me Ltd', 'invite@example.test')
+    application = apply(admin, 'Invite Me Ltd', 'invite@example.test')
     target = {'application_id': application}
     blocked = admin.post(f'{BASE}/admin/invitations/preview', json=target).json()
     assert blocked['blockers'] and blocked['mode'] == 'mock'
@@ -132,6 +133,56 @@ def test_invitation_workspace_uses_mock_outbox(tmp_path, monkeypatch):
     assert admin.get(f'{BASE}/admin/invitations', params={'state': 'revoked'}).json()['total'] == 2
     assert admin.get(f'{BASE}/admin/invitations', params={'state': 'bogus'}).status_code == 422
     assert public.get(f'{BASE}/admin/invitations').status_code == 401
+
+
+def test_manager_creates_single_use_manual_invitation(tmp_path, monkeypatch):
+    app, path = build(tmp_path, monkeypatch)
+    with closing(sqlite3.connect(path)) as conn, conn:
+        for user_id, token in ((3, 'assigned-manager'), (4, 'other-manager')):
+            conn.execute("INSERT INTO users VALUES(?,?,?,'supplier_manager',1)",
+                         (user_id, token, token + '@example.test'))
+            conn.execute("INSERT INTO sessions VALUES(?,?,'2099-01-01')", (portal.digest(token), user_id))
+    manager = TestClient(app, cookies={'cp_session': 'assigned-manager'})
+    other_manager = TestClient(app, cookies={'cp_session': 'other-manager'})
+    admin = TestClient(app, cookies={'cp_session': 'admin'})
+    supplier = TestClient(app)
+
+    def unexpected_email(*_args):
+        raise AssertionError('Manual invitations must never send an email')
+
+    monkeypatch.setattr(portal, 'deliver', unexpected_email)
+    email = 'manager-invite@example.test'
+    result = manager.post(f'{BASE}/admin/managed-suppliers', json={
+        'company': 'Manager Supplier', 'email': email, 'city': 'Lahore',
+        'address': 'Industrial Estate', 'evidence': 'Reviewed company registration',
+    })
+    assert result.status_code == 201, result.text
+    vendor = result.json()['vendor_id']
+    invite_url = f'{BASE}/admin/vendors/{vendor}/invite'
+    payload = {'delivery': 'manual'}
+    assert supplier.post(invite_url, json=payload).status_code == 401
+    assert other_manager.post(invite_url, json=payload).status_code == 403
+    result = manager.post(invite_url, json=payload)
+    assert result.status_code == 200, result.text
+    invitation = result.json()
+    link = re.fullmatch(r'http://127\.0\.0\.1:3121/supplier/register\?token=([A-Za-z0-9_-]{43})', invitation['invitation_url'])
+    assert link and invitation['mode'] == 'manual'
+    token = link[1]
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute('SELECT digest,provider_id FROM supplier_access_tokens WHERE id=?',
+                            (invitation['id'],)).fetchone() == (portal.digest(token), None)
+    pending = admin.get(f'{BASE}/admin/invitations', params={'state': 'pending'}).json()['items']
+    assert len(pending) == 1 and pending[0]['channel'] == 'manual link'
+    assert 'invitation_url' not in pending[0]
+    assert manager.post(invite_url, json=payload).status_code == 409
+    setup = {'token': token, 'password': PASSWORD}
+    assert supplier.post(f'{BASE}/register', json=setup).status_code == 200
+    assert supplier.post(f'{BASE}/register', json=setup).status_code == 400
+    credentials = {'email': email, 'password': PASSWORD}
+    assert supplier.post(f'{BASE}/login', json=credentials).status_code == 200
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("UPDATE vendors SET status='blocked' WHERE id=?", (vendor,))
+    assert supplier.post(f'{BASE}/login', json=credentials).status_code == 401
 
 
 def test_verification_inventory_and_directory(tmp_path, monkeypatch):
@@ -257,9 +308,9 @@ def test_migration_tops_up_assignment_table(tmp_path, monkeypatch):
     with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute('DROP TABLE supplier_buyer_listings')
     public = TestClient(app)
-    assert public.get(f'{BASE}/public/buyer-listings').status_code == 503
+    assert public.get(f'{BASE}/public/buyer-listings').status_code == 410
     backup = portal_migration.migrate(path)
     assert backup is not None and portal_migration.migrate(path) is None
-    assert public.get(f'{BASE}/public/buyer-listings').json() == {'items': []}
+    assert public.get(f'{BASE}/public/buyer-listings').status_code == 410
     with closing(sqlite3.connect(backup)) as snapshot, closing(sqlite3.connect(path)) as migrated:
         assert snapshot.execute('SELECT * FROM vendors').fetchall() == migrated.execute('SELECT * FROM vendors').fetchall()

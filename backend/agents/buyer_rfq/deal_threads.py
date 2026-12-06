@@ -1,11 +1,14 @@
 """Private buyer RFQ conversations and confirmed staff appointments."""
-from datetime import datetime, timezone
+from base64 import b64decode
+from binascii import Error as Base64Error
+from datetime import date, datetime, timezone
 import json
+import re
 from typing import Literal, Optional
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import AwareDatetime, Field
 
 from agents.operations import quote_pilot
@@ -17,6 +20,7 @@ from .review import event
 staff_router = APIRouter(prefix='/api/v1/buyer-rfq/deal-threads')
 STAFF_ROLES = frozenset({'admin', 'sales', 'supplier_manager'})
 ASSIGNEE_ROLES = ('sales', 'supplier_manager')
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 
 
 def staff_user(request: Request, cp_session: Optional[str] = Cookie(default=None)):
@@ -55,11 +59,16 @@ def read_thread(conn, rfq_id, row):
     from .customer_quotes import public_quotes
     quotes = public_quotes(conn, rfq_id)
     request = json.loads(row['payload'])['request']
+    documents = conn.execute("""SELECT id,name,sender,created_at FROM buyer_portal_documents
+        WHERE rfq_id=? ORDER BY created_at,id""", (rfq_id,)).fetchall()
+    delivery = conn.execute("""SELECT status,expected_date,tracking_reference,note,created_at FROM buyer_portal_delivery_updates
+        WHERE rfq_id=? ORDER BY id DESC LIMIT 30""", (rfq_id,)).fetchall()
     return {'rfq_id': rfq_id, 'company': row['buyer_company'], 'state': row['state'],
             'message': request['message'], 'contact': request['contact'],
             'events': [public_event(item) for item in reversed(history)],
             'appointment': public_event(appointment) if appointment else None,
-            'quote': quotes[0] if quotes else None, 'quotes': quotes}
+            'quote': quotes[0] if quotes else None, 'quotes': quotes,
+            'documents': [dict(item) for item in documents], 'delivery': [dict(item) for item in delivery]}
 
 
 @router.get('/requests/{rfq_id}')
@@ -215,3 +224,89 @@ def staff_appointment(rfq_id: str, body: Appointment, actor=Depends(staff_user))
 @staff_router.post('/{rfq_id}/appointments/cancel', status_code=201)
 def cancel_appointment(rfq_id: str, body: Cancellation, actor=Depends(staff_user)):
     return write_event(rfq_id, actor, 'appointment_cancelled', body, is_staff=True)
+
+
+class Document(Input):
+    id: UUID
+    name: str = Field(min_length=5, max_length=120)
+    content: str = Field(max_length=4 * ((MAX_DOCUMENT_BYTES + 2) // 3))
+
+
+def save_document(rfq_id, body, actor, *, is_staff):
+    with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        deal(conn, rfq_id, **({'staff': actor} if is_staff else {'buyer_id': actor['id']}))
+        document_id = str(body.id)
+        sender = 'staff' if is_staff else 'buyer'
+        existing = conn.execute('SELECT rfq_id,sender FROM buyer_portal_documents WHERE id=?', (document_id,)).fetchone()
+        if existing:
+            if existing['rfq_id'] == rfq_id and existing['sender'] == sender:
+                return {'id': document_id}
+            raise HTTPException(409, 'Refresh the page before uploading')
+        total = conn.execute('SELECT count(*) FROM buyer_portal_documents WHERE rfq_id=?', (rfq_id,)).fetchone()[0]
+        if total >= 20:
+            raise HTTPException(409, 'This conversation already holds 20 documents')
+        try:
+            content = b64decode(body.content, validate=True)
+        except (Base64Error, ValueError):
+            raise HTTPException(422, 'Choose a PDF file') from None
+        if not body.name.lower().endswith('.pdf') or not content.startswith(b'%PDF-') or len(content) > MAX_DOCUMENT_BYTES:
+            raise HTTPException(422, 'Choose a PDF no larger than 5 MB')
+        name = re.sub(r'[^A-Za-z0-9._ -]', '_', body.name).strip('. ') or 'document.pdf'
+        conn.execute('INSERT INTO buyer_portal_documents VALUES(?,?,?,?,?,?)',
+                     (document_id, rfq_id, name, sender, content, now()))
+        event(conn, rfq_id, 'rfq.document_shared', actor['id'] if is_staff else None, {'document_id': document_id, 'sender': sender})
+    return {'id': document_id}
+
+
+def download_document(rfq_id, document_id, actor, *, is_staff):
+    with connection() as conn:
+        deal(conn, rfq_id, **({'staff': actor} if is_staff else {'buyer_id': actor['id']}))
+        row = conn.execute('SELECT name,content FROM buyer_portal_documents WHERE rfq_id=? AND id=?',
+                           (rfq_id, str(document_id))).fetchone()
+        if not row:
+            raise HTTPException(404, 'Document not found')
+        return Response(row['content'], media_type='application/pdf', headers={
+            'Content-Disposition': f'attachment; filename="{row["name"]}"',
+            'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+        })
+
+
+@router.post('/requests/{rfq_id}/documents', status_code=201)
+def buyer_share_document(rfq_id: str, body: Document, actor=Depends(principal)):
+    return save_document(rfq_id, body, actor, is_staff=False)
+
+
+@staff_router.post('/{rfq_id}/documents', status_code=201)
+def staff_share_document(rfq_id: str, body: Document, actor=Depends(staff_user)):
+    return save_document(rfq_id, body, actor, is_staff=True)
+
+
+@router.get('/requests/{rfq_id}/documents/{document_id}')
+def buyer_get_document(rfq_id: str, document_id: UUID, actor=Depends(principal)):
+    return download_document(rfq_id, document_id, actor, is_staff=False)
+
+
+@staff_router.get('/{rfq_id}/documents/{document_id}')
+def staff_get_document(rfq_id: str, document_id: UUID, actor=Depends(staff_user)):
+    return download_document(rfq_id, document_id, actor, is_staff=True)
+
+
+class DeliveryUpdate(Input):
+    status: Literal['Preparing', 'Dispatched', 'In transit', 'Out for delivery', 'Delivered', 'Delayed']
+    expected_date: Optional[date] = None
+    tracking_reference: str = Field(default='', max_length=160)
+    note: str = Field(default='', max_length=1000)
+
+
+@staff_router.post('/{rfq_id}/delivery', status_code=201)
+def update_delivery(rfq_id: str, body: DeliveryUpdate, actor=Depends(staff_user)):
+    with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        deal(conn, rfq_id, staff=actor)
+        conn.execute("""INSERT INTO buyer_portal_delivery_updates
+            (rfq_id,staff_id,status,expected_date,tracking_reference,note,created_at) VALUES(?,?,?,?,?,?,?)""",
+            (rfq_id, actor['id'], body.status, body.expected_date.isoformat() if body.expected_date else None,
+             body.tracking_reference, body.note, now()))
+        event(conn, rfq_id, 'rfq.delivery_updated', actor['id'], {'status': body.status})
+    return {'ok': True}

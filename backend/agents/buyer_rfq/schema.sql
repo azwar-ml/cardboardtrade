@@ -72,6 +72,15 @@ CREATE TABLE IF NOT EXISTS buyer_portal_sessions (
   digest TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES buyer_portal_accounts(id) ON DELETE CASCADE,
   expires_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS buyer_portal_invitations (
+  email TEXT PRIMARY KEY COLLATE NOCASE, company TEXT NOT NULL, country TEXT NOT NULL,
+  staff_id INTEGER NOT NULL REFERENCES users(id), digest TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL,
+  enquiry_reference TEXT
+);
+CREATE TABLE IF NOT EXISTS buyer_portal_account_staff (
+  account_id INTEGER PRIMARY KEY REFERENCES buyer_portal_accounts(id) ON DELETE CASCADE,
+  staff_id INTEGER NOT NULL REFERENCES users(id)
+);
 CREATE TABLE IF NOT EXISTS buyer_portal_auth_limits (
   bucket INTEGER NOT NULL, scope TEXT NOT NULL, identity TEXT NOT NULL, attempts INTEGER NOT NULL,
   PRIMARY KEY(bucket,scope,identity)
@@ -103,6 +112,20 @@ CREATE TABLE IF NOT EXISTS buyer_portal_thread_events (
   UNIQUE(rfq_id,sender,action_key)
 );
 CREATE INDEX IF NOT EXISTS buyer_portal_thread_events_rfq ON buyer_portal_thread_events(rfq_id,id);
+
+CREATE TABLE IF NOT EXISTS buyer_portal_documents (
+  id TEXT PRIMARY KEY, rfq_id TEXT NOT NULL REFERENCES buyer_portal_requests(rfq_id),
+  name TEXT NOT NULL, sender TEXT NOT NULL CHECK(sender IN ('buyer','staff')),
+  content BLOB NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS buyer_portal_documents_rfq ON buyer_portal_documents(rfq_id,created_at);
+
+CREATE TABLE IF NOT EXISTS buyer_portal_delivery_updates (
+  id INTEGER PRIMARY KEY, rfq_id TEXT NOT NULL REFERENCES buyer_portal_requests(rfq_id),
+  staff_id INTEGER NOT NULL REFERENCES users(id), status TEXT NOT NULL,
+  expected_date TEXT, tracking_reference TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS buyer_portal_delivery_rfq ON buyer_portal_delivery_updates(rfq_id,id);
 
 CREATE TABLE IF NOT EXISTS buyer_portal_quotes (
   reference TEXT PRIMARY KEY,

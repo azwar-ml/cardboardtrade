@@ -16,7 +16,7 @@ mkdir -p -- "$state"
 status() {
   curl -fsS --max-time 3 "$api_url/readyz" || return 1
   printf '\nConsole '
-  curl -fsS --max-time 3 -o /dev/null -w '%{http_code}\n' "$web_url/console/login"
+  curl -fsSL --max-time 3 -o /dev/null -w '%{http_code}\n' "$web_url/console/login"
 }
 
 process_identity() {

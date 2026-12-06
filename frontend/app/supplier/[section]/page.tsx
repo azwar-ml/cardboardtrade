@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import type { SupplierChecklist } from "@/lib/trade/supplier-checklist";
 import { portal, supplierCookie } from "@/lib/trade/supplier-portal";
 
-export const metadata = { title: "Supplier Portal | Cardboard Package", referrer: "no-referrer" };
+export const metadata = { title: "Private workspace | Cardboard Package", referrer: "no-referrer", robots: { index: false, follow: false } };
 
 /** The backend message for a failed call, so the person sees the real reason instead of a generic line. */
 async function detailOf(response: Response | null): Promise<string> {
@@ -18,8 +18,7 @@ async function detailOf(response: Response | null): Promise<string> {
 }
 
 const authPages = {
-  login: "Supplier sign-in",
-  register: "Activate supplier account",
+  register: "Set up your account",
   "forgot-password": "Request password reset",
   "reset-password": "Set a new password",
 } as const;
@@ -44,21 +43,15 @@ async function authenticate(section: keyof typeof authPages, form: FormData) {
     if (/^[A-Za-z0-9_-]{43}$/.test(token)) query.set("token", token);
     redirect(`/supplier/${section}?${query}`);
   }
-  if (section === "login") {
-    const token = response.headers.get("set-cookie")?.match(/^cp_supplier_session=([A-Za-z0-9_-]{43});/)?.[1];
-    if (!token) redirect("/supplier/login?error=1");
-    (await cookies()).set(supplierCookie, token, { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 43200 });
-    redirect("/supplier/dashboard");
-  }
   if (section === "forgot-password") redirect("/supplier/forgot-password?sent=1");
-  redirect("/supplier/login?ready=1");
+  redirect("/login?account=supplier&ready=1");
 }
 
 async function signOut() {
   "use server";
   await portal("/logout", {}).catch(() => null);
   (await cookies()).delete(supplierCookie);
-  redirect("/supplier/login");
+  redirect("/login?account=supplier");
 }
 
 async function submit(section: string, form: FormData) {
@@ -85,7 +78,7 @@ async function submit(section: string, form: FormData) {
   const editing = form.get("record_id");
   const response = await portal(endpoint, body).catch(() => null);
   if (response?.ok) redirect(`/supplier/${section}?saved=1`);
-  if (response?.status === 401) redirect("/supplier/login");
+  if (response?.status === 401) redirect("/login?account=supplier");
   const query = new URLSearchParams({ error: "1", msg: await detailOf(response) });
   if (typeof editing === "string" && /^\d{1,12}$/.test(editing)) query.set("edit", editing);
   redirect(`/supplier/${section}?${query}`);
@@ -98,7 +91,7 @@ async function withdrawStock(form: FormData) {
   const response = await portal(`/stock/${id}/withdraw`, {
     expected_revision_id: form.get("expected_revision_id"),
   }).catch(() => null);
-  if (response?.status === 401) redirect("/supplier/login");
+  if (response?.status === 401) redirect("/login?account=supplier");
   if (response?.ok) redirect("/supplier/inventory?withdrawn=1");
   redirect(`/supplier/inventory?${new URLSearchParams({ error: "1", msg: await detailOf(response) })}`);
 }
@@ -106,7 +99,7 @@ async function withdrawStock(form: FormData) {
 async function sendChecklist() {
   "use server";
   const response = await portal("/onboarding/submit", {}).catch(() => null);
-  if (response?.status === 401) redirect("/supplier/login");
+  if (response?.status === 401) redirect("/login?account=supplier");
   if (response?.ok) redirect("/supplier/documents?submitted=1");
   redirect(`/supplier/documents?${new URLSearchParams({ error: "1", msg: await detailOf(response) })}`);
 }
@@ -126,28 +119,28 @@ export default async function SupplierPage({ params, searchParams }: {
 }) {
   const { section } = await params;
   const query = await searchParams;
+  if (section === "login") redirect(query.ready ? "/login?account=supplier&ready=1" : "/login?account=supplier");
   if (Object.hasOwn(authPages, section)) {
     const auth = section as keyof typeof authPages;
     const needsToken = auth === "register" || auth === "reset-password";
     const token = typeof query.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(query.token) ? query.token : "";
+    if (needsToken && !token) notFound();
     return <main className="wrap max-w-xl py-12">
       <Link href="/" className="underline">Cardboard Package</Link>
       <h1 className="my-6 font-display text-3xl font-semibold">{authPages[auth]}</h1>
       {query.error && <p role="alert" className="mb-4 text-red-800">{query.msg ? query.msg.slice(0, 200) : "The request could not be completed."} Check your details or ask for a new link.</p>}
       {query.sent && <p role="status" className="mb-4">If the email is registered, a reset link will be sent.</p>}
-      {query.ready && <p role="status" className="mb-4">Your password is set. Sign in to continue.</p>}
-      {needsToken && !token ? <p>Open the secure link from your supplier email.</p> :
-        <form action={authenticate.bind(null, auth)} className="grid gap-4 rounded-lg border border-line bg-paper p-6">
+      <form action={authenticate.bind(null, auth)} className="grid gap-4 rounded-lg border border-line bg-paper p-6">
           {needsToken ? <input type="hidden" name="token" value={token} /> : <label>Email<input name="email" type="email" className={input} required maxLength={254} autoComplete="username" /></label>}
           {auth !== "forgot-password" && <label>Password<input type="password" name="password" className={input} required minLength={needsToken ? 12 : undefined} maxLength={128} autoComplete={needsToken ? "new-password" : "current-password"} /></label>}
           <button className="btn btn-ink justify-self-start">Continue</button>
-        </form>}
-      <Link className="mt-4 inline-block underline" href={auth === "login" ? "/supplier/forgot-password" : "/supplier/login"}>{auth === "login" ? "Forgot password" : "Supplier sign-in"}</Link>
+      </form>
+      <Link className="mt-4 inline-block underline" href="/login?account=supplier">Sign in</Link>
     </main>;
   }
   if (!Object.hasOwn(sections, section)) notFound();
   const account = await portal("/me").catch(() => null);
-  if (account?.status === 401) redirect("/supplier/login");
+  if (account?.status === 401) redirect("/login?account=supplier");
   if (!account?.ok) return <main className="wrap py-12"><p role="alert" className="text-red-800">The Supplier Portal could not load your account. {await detailOf(account ?? null)}</p><Link className="mt-3 inline-block underline" href={`/supplier/${section}`}>Retry</Link></main>;
   const supplier = await account.json() as { name: string; email: string; verification: string; profile_completion: number; products: number; approved_products: number; changes_requested: number; onboarding: SupplierChecklist };
   const page = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "", 10) || 1));

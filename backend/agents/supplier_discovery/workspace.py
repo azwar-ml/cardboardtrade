@@ -58,7 +58,7 @@ def reviewers(conn):
 # ---------------------------------------------------------------- invitations
 
 STAGE = """CASE WHEN t.consumed_at IS NOT NULL THEN 'accepted' WHEN t.revoked_at IS NOT NULL THEN 'revoked'
-  WHEN t.expires_at<=:now THEN 'expired' WHEN t.status='Queued' THEN 'pending'
+  WHEN t.expires_at<=:now THEN 'expired' WHEN t.status IN ('Queued','Link created') THEN 'pending'
   WHEN t.status IN ('Sent','Test accepted') THEN 'sent' WHEN t.status='Delivered' THEN 'delivered'
   WHEN t.status IN ('Failed','Uncertain','Bounced','Complained','Delivery Failed') THEN 'failed'
   WHEN t.status='Delivery Delayed' THEN 'delayed' ELSE lower(t.status) END"""
@@ -85,7 +85,10 @@ def invitations(page: int = Query(1, ge=1, le=100000), q: str = Query('', max_le
     for row in rows[:25]:
         item = dict(row)
         provider = item['provider_id'] or ''
-        item['channel'] = 'mock outbox' if provider.startswith('mock-') else 'test' if provider.startswith('test-') else 'provider' if provider else 'none'
+        if item['raw_status'] == 'Link created':
+            item['channel'] = 'manual link'
+        else:
+            item['channel'] = 'mock outbox' if provider.startswith('mock-') else 'test' if provider.startswith('test-') else 'provider' if provider else 'none'
         items.append(item)
     return {'items': items, 'more': len(rows) > 25, 'page_size': 25, 'counts': counts, 'states': STAGES,
             'total': sum(counts.values()), 'mode': email_mode() or 'disabled'}

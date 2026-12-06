@@ -3,13 +3,13 @@
 
 export const site = {
   name: "Cardboard Package",
-  email: "trade@cardboardpackage.com", // CONFIRM: inbox for buy/sell requests
+  email: "trade@cardboardpackage.com",
   address: "Lahore, Pakistan", // CONFIRM: full office address
-  tagline: "Your export partner for sourcing and selling cardboard packaging.",
+  tagline: "Corrugated cartons, custom boxes and paper packaging for export.",
 };
 
 export const nav = [
-  { href: "/catalog", label: "Catalog" },
+  { href: "/#contact", label: "Request a quote" },
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#products", label: "Products" },
   { href: "/#export", label: "Export" },
@@ -18,22 +18,22 @@ export const nav = [
 
 export const hero = {
   eyebrow: "Lahore, Pakistan · Export packaging trade",
-  title: "Buy and sell cardboard effortlessly.",
-  body: "Cardboard Package sources from verified Pakistani manufacturers and prepares door-to-door offers for buyers in the Gulf, United States and European Union.",
+  title: "Cardboard packaging for your business.",
+  body: "Request a quote for corrugated cartons, custom boxes or paper packaging delivered to your business.",
 };
 
 export const promise = [
-  { value: "Pakistan", label: "verified manufacturers" },
+  { value: "Lahore", label: "our export office" },
   { value: "1", label: "trade counterparty" },
   { value: "Door to door", label: "delivery terms in your quote" },
 ];
 
 export const modern = {
   eyebrow: "Why us",
-  title: "Packaging trade needs a modern touch",
-  body: "Pakistan has hundreds of capable corrugated and paper mills, but finding the right one for an export order still runs on phone calls and guesswork. From our base in Lahore, we combine years on the factory floor with structured matching to make it simple.",
+  title: "Packaging built around your requirements",
+  body: "Send a specification or tell us how you plan to use the packaging. We’ll work through the details with you before preparing your quote.",
   points: [
-    { title: "A clear offer based on your requirements", body: "Tell us what you need once. We go to the vendors, compare price, capacity and lead time, and come back with one clear offer." },
+    { title: "A clear offer based on your requirements", body: "Share your dimensions, quantities and destination so we can prepare an offer." },
     { title: "Fits the way you already work", body: "Send the requirements and attach a spreadsheet, PDF or reference photo through the enquiry form." },
     { title: "Delivery terms agreed up front", body: "Your offer sets out final delivery, included services and payment terms." },
   ],
@@ -44,7 +44,7 @@ export const comparison = {
   without: {
     label: "The old way",
     items: [
-      "Weeks of calls, emails and sample couriers with mills you’ve never met",
+      "Repeated calls and emails to confirm specifications",
       "Prices that change after you place the order",
       "Inconsistent board quality, GSM and print between batches",
       "You arrange inspection, freight, customs and payment yourself",
@@ -55,54 +55,17 @@ export const comparison = {
     items: [
       "One enquiry with specs and supporting files",
       "A written offer after stock, specifications and freight are confirmed",
-      "Verified vendors across Pakistan through a single partner",
+      "One account manager for questions and delivery updates",
       "Delivery and any additional services specified in your offer",
     ],
   },
 };
 
-export type Side = "buyer" | "seller";
-
-export const sides: Record<Side, {
-  tab: string; title: string; body: string; cta: string;
-  benefits: { title: string; body: string }[];
-  steps: { title: string; body: string }[];
-}> = {
-  buyer: {
-    tab: "I’m buying",
-    title: "Find the packaging you need, when you need it",
-    body: "Importers, brands, distributors and manufacturers abroad use us to source export-grade cartons and paper packaging without flying to Pakistan.",
-    cta: "Request a quote",
-    benefits: [
-      { title: "Quote after review", body: "Timing depends on the specification, stock checks and a verified freight quote." },
-      { title: "Agreed payment terms", body: "Review payment terms in the written offer before placing an order." },
-      { title: "Verified vendors", body: "We review company and manufacturing evidence before approving Pakistani suppliers." },
-      { title: "Door-to-door quotes", body: "Quotes use DAP, DPU or DDP to the named delivery location, as agreed for the shipment." },
-    ],
-    steps: [
-      { title: "Share your requirement", body: "Include box type, size, ply, GSM, print and quantity. Add a reference photo if it helps explain the spec." },
-      { title: "We match it to vendor capacity", body: "Our sales team checks your specification against reviewed supplier stock and confirms any outstanding details." },
-      { title: "Review the quote", body: "Review the price, lead time, delivery terms and any inspection or handling included." },
-    ],
-  },
-  seller: {
-    tab: "I’m selling",
-    title: "Sell packaging abroad, without the legwork",
-    body: "We buy from verified corrugated box, carton and paper bag manufacturers in Pakistan.",
-    cta: "Sell now",
-    benefits: [
-      { title: "Access to export enquiries", body: "Share the products and quantities you have available for export orders." },
-      { title: "One trade counterparty", body: "Cardboard Package buys from you under the agreed purchase and payment terms." },
-      { title: "Agreed pickup and paperwork", body: "Your order specifies pickup arrangements, freight responsibilities and the documents needed." },
-      { title: "Confidential supplier information", body: "We keep your identity and supplier prices internal. We disclose factory or origin details where customs, banking or product requirements call for them." },
-    ],
-    steps: [
-      { title: "Share your inventory and capacity", body: "Share a stock list or catalog in Excel, CSV or PDF, with any relevant capacity details." },
-      { title: "We match it with export demand", body: "Our sales team reviews your availability against requirements from buyers in the Gulf, United States and European Union." },
-      { title: "Approve the order", body: "Agree the specifications, quantity, inspection, pickup and payment terms before confirming the order." },
-    ],
-  },
-};
+export const quoteSteps = [
+  { title: "Tell us what you need", body: "Send the box type, dimensions, material, printing, quantity and delivery address." },
+  { title: "Review your quote", body: "Your written quote sets out the price, lead time, payment and delivery terms." },
+  { title: "Coordinate delivery", body: "Your account manager handles questions, documents and delivery updates." },
+];
 
 export type ProductItem = { name: string; icon: string; spec: string };
 export type ProductFamily = { id: string; name: string; blurb: string; image: string; items: ProductItem[] };
@@ -163,13 +126,13 @@ export const smart = {
   points: [
     { title: "Compares packaging specifications", body: "We review box type, dimensions, ply, flute, GSM and print from your enquiry and supported files." },
     { title: "Uses current stock evidence", body: "We use verified stock and check availability and lead time before quoting." },
-    { title: "Uses verified freight", body: "Your quote reflects documented product and delivery costs and states its validity." },
+    { title: "Uses verified freight", body: "Your quote sets out the delivery terms and how long the price is valid." },
   ],
 };
 
 export const exportLanes = {
   eyebrow: "Export",
-  title: "From Pakistani mills to your warehouse",
+  title: "Export delivery to your warehouse",
   body: "We quote delivery to a named location in the Gulf, United States or European Union under DAP, DPU or DDP. The route, included services and responsibilities are confirmed in the written offer.",
   regions: [
     { name: "Gulf (GCC)", ports: "Jebel Ali · Dammam · Doha" },
@@ -179,17 +142,11 @@ export const exportLanes = {
 };
 
 export const faqs = [
-  { q: "Why was Cardboard Package created?", a: "Buyers abroad struggle to find reliable packaging mills in Pakistan, and good mills struggle to reach export buyers. We match enquiries to verified Pakistani suppliers and act as the commercial counterparty." },
-  { q: "Are there any additional fees?", a: "Your written offer states the price, included services and any costs you are responsible for under the agreed delivery term." },
-  { q: "Do I need to register?", a: "You can send an enquiry without an account. Suppliers who use the portal register after an invitation." },
-  { q: "How fast can a deal be done?", a: "Quote timing depends on the specification, stock availability and verified freight. Share your target delivery date in your enquiry." },
-  { q: "Is this a marketplace?", a: "You can browse selected stock in the catalog and request a quote from Cardboard Package. Our sales team reviews each enquiry privately." },
-  { q: "Are you an agent?", a: "Cardboard Package is your direct counterparty. Buyers buy from us and suppliers sell to us." },
-  { q: "How do you check quality?", a: "We review supplier evidence and confirm specifications when quoting. Check the written offer for the inspection scope agreed for your order." },
-  { q: "What can you supply?", a: "Corrugated cartons from 3 to 7 ply, appliance and electronics boxes, food and beverage packaging, fruit and vegetable crates, and kraft paper bags. Plain or printed, in standard or custom sizes." },
+  { q: "What packaging can I order?", a: "Corrugated cartons from 3 to 7 ply, appliance and electronics boxes, food and beverage packaging, fruit and vegetable crates, and kraft paper bags. Ask about standard or custom sizes and printing." },
+  { q: "What should I include in my enquiry?", a: "Send your dimensions, material, quantity, delivery address and target delivery date. You can attach specifications or reference photos." },
+  { q: "When will I receive my quote?", a: "Timing depends on the specifications, availability and freight. Include your target delivery date when you send your enquiry." },
+  { q: "What is included in the price?", a: "Your written offer sets out the price, included services and any costs you are responsible for under the delivery term." },
 ];
-
-export const subjects = ["Buying request", "Selling request", "General inquiry"] as const;
 
 export const countries = [
   "Pakistan", "United Arab Emirates", "Saudi Arabia", "Qatar", "Oman", "Kuwait", "Bahrain", "United Kingdom", "Germany",

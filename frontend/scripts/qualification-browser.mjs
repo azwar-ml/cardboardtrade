@@ -87,7 +87,7 @@ await check('Sales cannot read or write qualification API', async () => {
   await salesPage.getByLabel('Email').fill('sales@qa.invalid');
   await salesPage.getByLabel('Password').fill('qa-sales-pass');
   await salesPage.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await salesPage.waitForURL(/\/console$/);
+  await salesPage.waitForURL(/\/console\/buyers$/);
   assert.equal((await sales.request.get(`${base}/api/console/qualification/summary`)).status(), 403);
   assert.equal((await sales.request.post(`${base}/api/console/qualification/automation`, { data: { enabled: true } })).status(), 403);
   await sales.close();

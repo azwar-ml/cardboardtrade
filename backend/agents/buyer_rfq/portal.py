@@ -1,4 +1,4 @@
-"""Buyer-owned accounts, quote carts and RFQ submissions."""
+"""Buyer-owned accounts and RFQ submissions."""
 from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
@@ -7,15 +7,15 @@ import json
 import re
 import secrets
 from typing import Literal, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from agents.buyer_discovery.geography import buyer_market, countries, normalized
 from agents.export_quotes.api import delivery_point
-from agents.supplier_discovery.buyer_listings import visible_cards
 from agents.supplier_discovery.portal import password_hash
+from agents.supplier_discovery.api import require_console
 from buyer_foundation.contracts import Evidence, RFQLineItem
 from core.auth import trusted_client_ip
 from core.db import connection, now
@@ -36,9 +36,16 @@ class Credentials(Input):
     password: str = Field(min_length=12, max_length=128)
 
 
-class Registration(Credentials):
+class BuyerInvitation(Input):
+    email: str = Field(min_length=5, max_length=254)
     company: str = Field(min_length=2, max_length=160)
     country: str = Field(min_length=2, max_length=100)
+    enquiry_reference: Optional[str] = Field(default=None, pattern=r'^CP-[0-9]{6}-[A-F0-9]{10}$')
+
+
+class BuyerSetup(Input):
+    token: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
+    password: str = Field(min_length=12, max_length=128)
 
 
 def digest(value):
@@ -88,8 +95,23 @@ def principal(authorization: Optional[str] = Header(default=None)):
     return {**dict(account), 'session_key': key}
 
 
-@router.post('/register', status_code=201)
-def register(body: Registration, request: Request):
+@router.post('/register', include_in_schema=False)
+def retired_registration():
+    raise HTTPException(410, 'An invitation is required')
+
+
+def eligible_enquiry(conn, reference, email):
+    row = conn.execute("""SELECT e.* FROM enquiries e WHERE e.id=? AND e.subject='Buying request' AND NOT EXISTS (
+        SELECT 1 FROM buyer_rfqs r JOIN buyer_portal_requests p ON p.rfq_id=r.id WHERE r.source_id=e.id)""",
+        (reference,)).fetchone()
+    if not row or row['email'].strip().casefold() != email:
+        raise HTTPException(409, 'Use an unlinked packaging enquiry with the same email address')
+    return dict(row)
+
+
+@router.post('/staff/invitations', status_code=201)
+def invite_buyer(body: BuyerInvitation, request: Request):
+    actor = require_console(request, request.cookies.get('cp_session'), frozenset({'admin', 'supplier_manager'}))
     email = body.email.casefold()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
         raise HTTPException(422, 'Enter a valid email address')
@@ -97,16 +119,53 @@ def register(body: Registration, request: Request):
     if not allowed:
         raise HTTPException(422, reason)
     country = countries()[normalized(body.country)]['name']
-    throttle(request, 'register', email)
+    token = secrets.token_urlsafe(32)
+    expiry = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+    with connection() as conn:
+        ready(conn)
+        conn.execute('BEGIN IMMEDIATE')
+        if conn.execute('SELECT 1 FROM buyer_portal_accounts WHERE email=?', (email,)).fetchone():
+            raise HTTPException(409, 'This email already has private access')
+        if body.enquiry_reference:
+            eligible_enquiry(conn, body.enquiry_reference, email)
+        existing = conn.execute('SELECT staff_id,expires_at FROM buyer_portal_invitations WHERE email=?', (email,)).fetchone()
+        if existing and existing['expires_at'] > now() and existing['staff_id'] != actor['id'] and actor['role'] != 'admin':
+            raise HTTPException(409, 'An active invitation already exists')
+        conn.execute("""INSERT INTO buyer_portal_invitations(email,company,country,staff_id,digest,expires_at,enquiry_reference)
+            VALUES(?,?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET company=excluded.company,country=excluded.country,
+            staff_id=excluded.staff_id,digest=excluded.digest,expires_at=excluded.expires_at,
+            enquiry_reference=excluded.enquiry_reference""",
+            (email, body.company, country, actor['id'], digest(token), expiry, body.enquiry_reference))
+    return {'token': token}
+
+
+@router.post('/setup', status_code=201)
+def activate_invitation(body: BuyerSetup, request: Request):
+    key = digest(body.token)
+    throttle(request, 'setup', key)
     salt = secrets.token_hex(16)
     encoded = f'{salt}:{password_hash(body.password, salt)}'
     with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        invite = conn.execute('DELETE FROM buyer_portal_invitations WHERE digest=? AND expires_at>? RETURNING *',
+                              (key, now())).fetchone()
+        if not invite:
+            raise HTTPException(400, 'The invitation is invalid or expired')
         row = conn.execute("""INSERT INTO buyer_portal_accounts(email,company,country,password_hash,created_at)
             VALUES(?,?,?,?,?) ON CONFLICT(email) DO NOTHING RETURNING id""",
-                           (email, body.company, country, encoded, now())).fetchone()
+                           (invite['email'], invite['company'], invite['country'], encoded, now())).fetchone()
         if not row:
-            raise HTTPException(409, 'Use sign in if you already have an account')
-        return session(conn, row['id'])
+            raise HTTPException(409, 'This email already has private access')
+        conn.execute('INSERT INTO buyer_portal_account_staff VALUES(?,?)', (row['id'], invite['staff_id']))
+        if invite['enquiry_reference']:
+            enquiry = eligible_enquiry(conn, invite['enquiry_reference'], invite['email'])
+            rfq = intake_enquiry(lambda: nullcontext(conn), enquiry, invite['staff_id'])
+            payload = {'request': {'message': enquiry['message'], 'contact': 'in_app'}, 'lines': []}
+            conn.execute('INSERT INTO buyer_portal_requests VALUES(?,?,?,?)',
+                         (rfq['id'], row['id'], str(uuid4()), json.dumps(payload)))
+            conn.execute('INSERT INTO buyer_portal_request_staff VALUES(?,?)', (rfq['id'], invite['staff_id']))
+            event(conn, rfq['id'], 'rfq.customer_access_linked', invite['staff_id'], {})
+    return {'ok': True}
 
 
 @router.post('/login')
@@ -151,20 +210,15 @@ def account(actor=Depends(principal)):
 
 @router.post('/cart', status_code=201)
 def add_cart(body: CartItem, actor=Depends(principal)):
+    if body.reference:
+        raise HTTPException(410, 'Submit your packaging requirements for a quote')
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         if conn.execute('SELECT count(*) FROM buyer_portal_cart WHERE account_id=?', (actor['id'],)).fetchone()[0] >= CART_LIMIT:
             raise HTTPException(409, f'The quote cart holds up to {CART_LIMIT} items')
-        if body.reference:
-            card = next(iter(visible_cards(conn, body.reference)), None)
-            if card is None:
-                raise HTTPException(409, 'This listing is no longer available')
-            payload = {'reference': body.reference, 'product': card['title'], 'dimensions_mm': card['size_mm'],
-                       'ply': card['ply'], 'gsm': card['gsm'], 'quantity': body.quantity}
-        else:
-            if not body.product or not body.material or not body.dimensions_mm or any(not 1 <= axis <= 10000 for axis in body.dimensions_mm):
-                raise HTTPException(422, 'Enter a product, material and three dimensions between 1 and 10,000 mm')
-            payload = body.model_dump(mode='json')
+        if not body.product or not body.material or not body.dimensions_mm or any(not 1 <= axis <= 10000 for axis in body.dimensions_mm):
+            raise HTTPException(422, 'Enter a product, material and three dimensions between 1 and 10,000 mm')
+        payload = body.model_dump(mode='json')
         conn.execute('INSERT INTO buyer_portal_cart(account_id,payload) VALUES(?,?)', (actor['id'], json.dumps(payload)))
     return {'ok': True}
 
@@ -178,12 +232,20 @@ def remove_cart(item_id: int, actor=Depends(principal)):
     return {'ok': True}
 
 
+class Specification(Input):
+    product: str = Field(min_length=1, max_length=160)
+    material: str = Field(default='', max_length=100)
+    quantity: Optional[int] = Field(default=None, gt=0, le=100000000)
+    dimensions_mm: Optional[tuple[int, int, int]] = None
+
+
 class QuoteRequest(Input):
     request_key: UUID
     delivery_location: str = Field(min_length=4, max_length=250)
     delivery_date: Optional[date] = None
     message: str = Field(default='', max_length=3000)
     contact: Literal['in_app', 'call', 'meeting'] = 'in_app'
+    specification: Optional[Specification] = None
 
 
 @router.post('/requests', status_code=201)
@@ -200,27 +262,28 @@ def submit_request(body: QuoteRequest, actor=Depends(principal)):
             raise HTTPException(422, 'Enter the full delivery location ending in a supported market country')
         if body.delivery_date and body.delivery_date < date.today():
             raise HTTPException(422, 'Choose today or a future delivery date')
-        lines = [json.loads(row['payload']) for row in conn.execute(
-            'SELECT payload FROM buyer_portal_cart WHERE account_id=? ORDER BY id', (actor['id'],))]
-        if not lines:
-            raise HTTPException(409, 'Add an item to your quote cart first')
-        references = {line['reference'] for line in lines if line.get('reference')}
-        for reference in references:
-            if not visible_cards(conn, reference):
-                raise HTTPException(409, 'A listing is no longer available. Remove it before submitting.')
-        source = f'buyer-cart:{actor["id"]}:{key}'
-        note = '\n'.join(filter(None, (body.message, f'Contact preference: {body.contact}',
-                          'Listing references: ' + ', '.join(sorted(references)) if references else '')))
+        if body.specification:
+            dims = body.specification.dimensions_mm
+            if dims and any(not 1 <= axis <= 10000 for axis in dims):
+                raise HTTPException(422, 'Enter three dimensions between 1 and 10,000 mm')
+            lines = [body.specification.model_dump(mode='json')]
+        else:
+            lines = [json.loads(row['payload']) for row in conn.execute(
+                'SELECT payload FROM buyer_portal_cart WHERE account_id=? ORDER BY id', (actor['id'],))]
+            if not lines or any(line.get('reference') for line in lines):
+                raise HTTPException(409, 'Submit your packaging requirements using the new quote request form')
+        source = f'buyer-rfq:{actor["id"]}:{key}'
+        note = '\n'.join(filter(None, (body.message, f'Contact preference: {body.contact}')))
         rfq = intake_enquiry(lambda: nullcontext(conn), {
             'id': source, 'source_type': 'buyer_portal', 'company': actor['company'],
             'email': actor['email'], 'country': countries()[country.casefold()]['name'],
-            'subject': 'Buyer quote cart', 'message': note})
+            'subject': 'Buyer quote request', 'message': note})
         rfq_id = rfq['id']
         items = []
         for line in lines:
             dims = line.get('dimensions_mm')
             evidence = Evidence(source=source, quote=json.dumps(line, ensure_ascii=False), method='buyer-entered')
-            items.append(RFQLineItem(product_name=line['product'], material=line.get('material'), quantity=line['quantity'],
+            items.append(RFQLineItem(product_name=line['product'], material=line.get('material') or None, quantity=line['quantity'],
                          unit='pcs', gsm=line.get('gsm'), dimensions=dict(zip(('length_mm', 'width_mm', 'height_mm'), dims)) if dims else {},
                          evidence=[evidence]))
         draft = RFQExtractionDraft(buyer_name=actor['company'], delivery_location=body.delivery_location,
@@ -228,11 +291,15 @@ def submit_request(body: QuoteRequest, actor=Depends(principal)):
                                    line_items=items, parser='buyer_portal')
         stamp = now()
         conn.execute("""INSERT INTO buyer_rfq_extractions(rfq_id,attachment_name,attachment_hash,parser,draft_json,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,?)""", (rfq_id, 'Buyer quote cart', digest(source), draft.parser, draft.model_dump_json(), stamp, stamp))
+            VALUES(?,?,?,?,?,?,?)""", (rfq_id, 'Buyer quote request', digest(source), draft.parser, draft.model_dump_json(), stamp, stamp))
         conn.execute("UPDATE buyer_rfqs SET status='Needs Review',extraction_status='Completed' WHERE id=?", (rfq_id,))
         conn.execute("INSERT INTO buyer_rfq_workflow(rfq_id,state) VALUES(?,'Needs Review')", (rfq_id,))
         conn.execute('INSERT INTO buyer_portal_requests VALUES(?,?,?,?)',
                      (rfq_id, actor['id'], key, json.dumps({'request': body.model_dump(mode='json'), 'lines': lines})))
-        conn.execute('DELETE FROM buyer_portal_cart WHERE account_id=?', (actor['id'],))
+        conn.execute("""INSERT INTO buyer_portal_request_staff(rfq_id,user_id)
+            SELECT ?,u.id FROM buyer_portal_account_staff a JOIN users u ON u.id=a.staff_id
+            WHERE a.account_id=? AND u.active=1 AND u.role IN ('admin','supplier_manager')""", (rfq_id, actor['id']))
+        if not body.specification:
+            conn.execute('DELETE FROM buyer_portal_cart WHERE account_id=?', (actor['id'],))
         event(conn, rfq_id, 'rfq.buyer_portal_submitted', None, {'contact': body.contact, 'line_count': len(lines)})
     return {'rfq_id': rfq_id}

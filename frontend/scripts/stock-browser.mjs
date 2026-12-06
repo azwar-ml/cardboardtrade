@@ -14,7 +14,7 @@ async function check(name,fn){try{await fn();report.checks.push({name,status:'PA
 let rid,mid,proposal;
 await check('Anonymous and Sales monitoring access denied',async()=>{
  assert.equal((await context.request.get(base+'/api/console/stock/summary')).status(),401);
- const sales=await browser.newContext();const p=await sales.newPage();await p.goto(base+'/console/login');await p.getByLabel('Email').fill('sales@qa.invalid');await p.getByLabel('Password').fill('qa-sales-pass');await p.getByRole('button',{name:'Sign in',exact:true}).click();await p.waitForURL(/\/console$/);assert.equal((await sales.request.get(base+'/api/console/stock/summary')).status(),403);await sales.close();
+ const sales=await browser.newContext();const p=await sales.newPage();await p.goto(base+'/console/login');await p.getByLabel('Email').fill('sales@qa.invalid');await p.getByLabel('Password').fill('qa-sales-pass');await p.getByRole('button',{name:'Sign in',exact:true}).click();await p.waitForURL(/\/console\/buyers$/);assert.equal((await sales.request.get(base+'/api/console/stock/summary')).status(),403);await sales.close();
 });
 await check('Implemented Agent #4 card and eight database-driven sections',async()=>{
  await page.goto(base+'/console/login');await page.getByLabel('Email').fill('admin@qa.invalid');await page.getByLabel('Password').fill('qa-admin-pass');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL(/\/console$/);await page.goto(base+'/console/admin/agents');await page.locator('[data-agent-id="supplier-stock"]').getByText('Local email mode',{exact:true}).waitFor();await page.locator('[data-agent-id="supplier-stock"]').click();await page.getByRole('heading',{name:'Supplier Stock Monitor',exact:true}).waitFor();

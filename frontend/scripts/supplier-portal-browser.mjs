@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,9 +18,9 @@ const apiPort = process.env.SUPPLIER_QA_API_PORT || "8431";
 const web = `http://127.0.0.1:${webPort}`;
 const api = `http://127.0.0.1:${apiPort}`;
 const env = {
-  ...process.env, TRADE_DATA_DIR: data, AGENTS_API_URL: api, STOCK_QA_DIST_DIR: process.env.STOCK_QA_DIST_DIR ?? ".next-stock-qa",
+  ...process.env, TRADE_DATA_DIR: data, AGENTS_API_URL: api, BACKEND_URL: api, STOCK_QA_DIST_DIR: process.env.STOCK_QA_DIST_DIR ?? ".next-stock-qa",
   SUPPLIER_EMAIL_MODE: "test", SUPPLIER_PUBLIC_URL: web, CARDBOARD_RECOVERY_MODE: "1",
-  CARDBOARD_SERVICES: "supplier_portal,catalog,operations", CARDBOARD_WORKERS: "none",
+  CARDBOARD_SERVICES: "supplier_portal,catalog,operations,buyer_rfq", CARDBOARD_WORKERS: "none",
   CARDBOARD_DISABLE_PROVIDERS: "1", RESEND_API_KEY: "", SERPAPI_API_KEY: "", STOCK_EMAIL_MODE: "mock", PYTHONDONTWRITEBYTECODE: "1",
 };
 
@@ -28,6 +29,12 @@ function start(command, args, cwd) {
   const child = spawn(command, args, { cwd, env, stdio: "inherit", windowsHide: true });
   child.on("error", (error) => console.error(error.message));
   children.push(child);
+}
+async function stop(child) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = once(child, "exit");
+  child.kill();
+  await exited;
 }
 function run(command, args, cwd) {
   const result = spawnSync(command, args, { cwd, env, stdio: "inherit", windowsHide: true });
@@ -62,14 +69,7 @@ try {
   const user = await browser.newContext();
   const form = await user.newPage();
   form.setDefaultTimeout(12000);
-  await form.goto(web + "/become-a-supplier");
-  for (const [name, value] of Object.entries({
-    company: "Browser Test Packaging", representative: "Browser Test", email: "supplier@qa.invalid",
-    phone: "03001234567", address: "Industry Road", city: "Lahore", business_type: "Manufacturer",
-    categories: "Shipping cartons",
-  })) await form.locator(`[name="${name}"]`).fill(value);
-  await form.getByRole("button", { name: "Submit application" }).click();
-  await form.getByRole("status").getByText("Your supplier application has been received for review.").waitFor();
+  assert.equal((await form.goto(web + "/become-a-supplier")).status(), 404);
 
   const staff = await browser.newPage();
   staff.setDefaultTimeout(12000);
@@ -78,33 +78,47 @@ try {
   await staff.getByLabel("Password").fill("qa-admin-pass");
   await staff.getByRole("button", { name: "Sign in" }).click();
   await staff.waitForURL(web + "/console");
+  for (const label of ["Demo buyers", "Demo stock lots", "Controlled test records"]) {
+    assert.equal(await staff.getByText(label, { exact: true }).count(), 0);
+  }
+  const fixture = new Database(path.join(data, "trade.db"));
+  try {
+    fixture.prepare("INSERT INTO buyers(name,country,is_demo) VALUES(?,?,1)").run("Synthetic archive buyer", "United States");
+  } finally {
+    fixture.close();
+  }
+  await staff.goto(web + "/console/buyers");
+  await staff.getByRole("heading", { name: "No buyers yet" }).waitFor();
+  assert.equal(await staff.getByText("Synthetic archive buyer", { exact: true }).count(), 0);
+  assert.equal(await staff.locator('select[name="elig"] option[value="demo"]').count(), 0);
   await staff.goto(web + "/console/admin/users");
-  async function addRole(name, email, role) {
+  async function addRole(name, email, role, password) {
     const addUser = staff.getByRole("button", { name: "Add user" }).locator("..");
     await addUser.getByPlaceholder("Full name").fill(name);
     await addUser.getByPlaceholder("Email", { exact: true }).fill(email);
     await addUser.locator('select[name="role"]').selectOption(role);
-    await addUser.getByPlaceholder("Password (8+ chars)").fill("qa-role-pass");
+    await addUser.getByPlaceholder("Password (8+ chars)").fill(password);
     await addUser.getByRole("button", { name: "Add user" }).click();
     await staff.getByText(name, { exact: true }).waitFor();
   }
-  await addRole("QA Supplier Manager", "manager@qa.invalid", "supplier_manager");
-  await addRole("QA Finance", "finance@qa.invalid", "finance");
+  const financePassword = "qa-finance-" + randomBytes(96).toString("hex");
+  await addRole("QA Supplier Manager", "manager@qa.invalid", "supplier_manager", "qa-role-pass");
+  await addRole("QA Finance", "finance@qa.invalid", "finance", financePassword);
 
-  async function consoleUser(email, password) {
+  async function consoleUser(email, password, destination) {
     const page = await browser.newPage();
     page.setDefaultTimeout(12000);
     await page.goto(web + "/console/login");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL(web + "/console");
+    await page.waitForURL(web + destination);
     return page;
   }
   const [manager, finance, sales] = await Promise.all([
-    consoleUser("manager@qa.invalid", "qa-role-pass"),
-    consoleUser("finance@qa.invalid", "qa-role-pass"),
-    consoleUser("sales@qa.invalid", "qa-sales-pass"),
+    consoleUser("manager@qa.invalid", "qa-role-pass", "/console/verification/suppliers"),
+    consoleUser("finance@qa.invalid", financePassword, "/console/inventory"),
+    consoleUser("sales@qa.invalid", "qa-sales-pass", "/console/buyers"),
   ]);
   for (const page of [manager, sales]) {
     assert.equal((await page.request.get(web + "/api/console/inventory/export")).status(), 403);
@@ -117,6 +131,15 @@ try {
   await finance.goto(web + "/console/admin/users");
   await finance.waitForURL(/denied=1/);
 
+  const staffSession = (await staff.context().cookies()).find(cookie => cookie.name === "cp_session").value;
+  const application = {
+    company: "Browser Test Packaging", representative: "Browser Test", email: "supplier@qa.invalid",
+    phone: "03001234567", address: "Industry Road", city: "Lahore", business_type: "Manufacturer",
+    categories: "Shipping cartons", country: "Pakistan",
+  };
+  const applicationUrl = api + "/api/v1/supplier-onboarding/applications";
+  assert.equal((await form.request.post(applicationUrl, { data: application })).status(), 401);
+  assert.equal((await staff.request.post(applicationUrl, { data: application, headers: { Cookie: "cp_session=" + staffSession } })).status(), 201);
   await staff.goto(web + "/console/supplier-enquiries");
   await staff.getByRole("link", { name: "Browser Test Packaging" }).click();
   await staff.getByRole("button", { name: "Approve", exact: true }).click();
@@ -140,10 +163,10 @@ try {
   const password = "browser-" + randomUUID();
   await form.getByLabel("Password").fill(password);
   await form.getByRole("button", { name: "Continue" }).click();
-  await form.waitForURL(/\/supplier\/login\?ready=1/);
+  await form.waitForURL(web + "/login?account=supplier&ready=1");
   await form.getByLabel("Email").fill("supplier@qa.invalid");
   await form.getByLabel("Password").fill(password);
-  await form.getByRole("button", { name: "Continue" }).click();
+  await form.getByRole("button", { name: "Sign in" }).click();
   await form.waitForURL(web + "/supplier/dashboard");
   await form.getByText("Profile incomplete", { exact: true }).waitFor();
   await form.getByRole("link", { name: "Company profile", exact: true }).first().click();
@@ -263,7 +286,7 @@ try {
   await staff.waitForURL((url) => url.searchParams.get("saved") === "1");
   await staff.goto(web + "/console/verified-inventory");
   await staff.getByRole("link", { name: "Browser Test Carton", exact: true }).click();
-  await staff.getByRole("heading", { name: "Buyer catalog", exact: true }).waitFor();
+  await staff.getByRole("heading", { name: "Lot details", exact: true }).waitFor();
   const lotPath = new URL(staff.url()).pathname;
   await manager.goto(web + lotPath);
   await manager.waitForURL(/denied=1/);
@@ -277,18 +300,23 @@ try {
 
   const buyer = await browser.newPage();
   buyer.setDefaultTimeout(12000);
+  await buyer.goto(web);
+  const publicText = await buyer.locator("body").innerText();
+  assert.doesNotMatch(publicText, /supplier|vendors?|factories|mills|two sides|buy and sell|something else/i);
+  assert.equal(await buyer.locator('a[href="/buyer"], a[href^="/login"], a[href^="/supplier"]').count(), 0);
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await mobile.goto(web);
+  await mobile.getByRole("button", { name: "Open menu" }).click();
+  const mobileNav = mobile.getByRole("navigation", { name: "Mobile" });
+  await mobileNav.waitFor();
+  assert.equal(await mobileNav.locator('a[href^="/supplier"], a[href="/become-a-supplier"], a[href^="/login"]').count(), 0);
+  await mobile.close();
   await buyer.goto(web + "/catalog");
-  await buyer.getByText(/There are no listings right now/).waitFor();
-  await staff.getByLabel("Product name for buyers").fill("Shipping carton");
-  await staff.getByRole("button", { name: "Publish to buyer catalog" }).click();
-  await staff.getByText("Published to the buyer catalog.", { exact: true }).waitFor();
-  await buyer.reload();
-  await buyer.getByRole("heading", { name: "Shipping carton" }).waitFor();
-  await buyer.getByText("100 × 200 × 300 mm").waitFor();
-  assert.doesNotMatch(await buyer.locator("main").innerText(), /Browser Test Packaging|Browser Test Carton|3.50|Warehouse count|Lahore/);
-  await buyer.getByRole("link", { name: "Request a quote" }).click();
-  await buyer.getByText(/^Quote request for CP-/).waitFor();
-  const quoteRef = new URL(buyer.url()).searchParams.get("offer");
+  await buyer.waitForURL(web + "/#contact");
+  await buyer.getByRole("heading", { name: "Request a packaging quote" }).waitFor();
+  assert.equal((await fetch(api + "/api/v1/supplier-portal/public/buyer-listings")).status, 410);
+  assert.equal((await fetch(api + "/api/v1/buyer-portal/register", { method: "POST" })).status, 410);
+  assert.doesNotMatch(await buyer.locator("main").innerText(), /Browser Test Packaging|Browser Test Carton|3.50|Browse catalog/);
   for (const [label, value] of Object.entries({
     "First name": "Offline", "Last name": "Buyer", "Work email": "buyer@qa.invalid", Company: "Fixture Buyer",
   })) await buyer.getByLabel(label, { exact: true }).fill(value);
@@ -296,19 +324,85 @@ try {
   await buyer.locator('textarea[name="message"]').fill("Please quote this shipping carton.");
   await buyer.locator('button[type="submit"]').filter({ hasText: /Send request/ }).click();
   await buyer.getByText("Request received.", { exact: true }).waitFor();
+
+  const reference = (await buyer.getByRole("status").innerText()).match(/CP-[0-9]{6}-[A-F0-9]{10}/)[0];
+  await buyer.goto(web + "/buyer");
+  await buyer.waitForURL(web + "/#contact");
+  await sales.goto(web + "/console/buyer-conversations/access");
+  await sales.waitForURL(/denied=1/);
+  await manager.goto(web + "/console/buyer-conversations/access");
+  const invite = manager.getByRole("button", { name: "Create invitation link" });
+  await manager.getByLabel("Company name").fill("Buyer Quote Fixture");
+  await manager.getByLabel("Delivery country").fill("US");
+  await manager.getByLabel("Business email").fill("buyer@qa.invalid");
+  await manager.getByLabel("Quote request reference (optional)").fill(reference);
+  await invite.click();
+  const access = manager.getByLabel("Buyer invitation link");
+  await access.waitFor();
+  await buyer.goto(await access.inputValue());
+  await buyer.getByLabel("Password", { exact: true }).fill("buyer-test-password");
+  await buyer.getByLabel("Confirm password").fill("buyer-test-password");
+  await buyer.getByRole("button", { name: "Set password" }).click();
+  await buyer.waitForURL(web + "/login?account=buyer&ready=1");
+  await buyer.getByLabel("Email").fill("buyer@qa.invalid");
+  await buyer.getByLabel("Password").fill("buyer-test-password");
+  await buyer.getByRole("button", { name: "Sign in" }).click();
+  await buyer.waitForURL(web + "/buyer");
+  const enquiryThread = buyer.getByRole("link", { name: /^RFQ-/ });
+  await enquiryThread.waitFor();
+  const threadPath = await enquiryThread.getAttribute("href");
+  await enquiryThread.click();
+  await buyer.getByLabel("PDF document, up to 5 MB").setInputFiles({ name: "specification.pdf", mimeType: "application/pdf", buffer: evidencePdf });
+  await buyer.getByRole("button", { name: "Share document" }).click();
+  const document = buyer.getByRole("link", { name: "specification.pdf" });
+  await document.waitFor();
+  const download = await document.getAttribute("href");
+  assert.equal((await buyer.request.get(web + download)).status(), 200);
+  assert.equal((await form.request.get(web + download)).status(), 401);
+  await manager.goto(web + "/console/buyer-conversations/" + threadPath.split("/").at(-1));
+  await manager.getByRole("link", { name: "specification.pdf" }).waitFor();
+  await manager.getByLabel("Delivery status").selectOption("In transit");
+  await manager.getByLabel("Tracking reference").fill("TEST-SHIP-1");
+  await manager.getByRole("button", { name: "Post delivery update" }).click();
+  await manager.getByText("Tracking reference TEST-SHIP-1", { exact: true }).waitFor();
+  await buyer.reload();
+  await buyer.getByText("Tracking reference TEST-SHIP-1", { exact: true }).waitFor();
+  await buyer.goto(web + "/buyer");
+  const textRequest = buyer.getByRole("heading", { name: "Describe what you need" }).locator("..");
+  await textRequest.getByLabel("Packaging type").fill("Shipping box");
+  await textRequest.getByLabel("Full delivery address including country").fill("1 Trade Lane, New York, US");
+  await textRequest.getByLabel("Requirements or questions").fill("Please advise the best material.");
+  await textRequest.getByRole("button", { name: "Submit quote request" }).click();
+  await buyer.getByRole("status").getByText(/Quote request RFQ-.* received/).waitFor();
+
+  const boxRequest = buyer.getByRole("heading", { name: "Design a box in 3D" }).locator("..");
+  await boxRequest.getByLabel("Packaging type").fill("Custom carton");
+  await boxRequest.getByLabel("Material, if known").fill("Kraft");
+  await boxRequest.getByLabel("Length", { exact: true }).fill("420");
+  await boxRequest.getByLabel("Quantity (pieces)").fill("100");
+  await boxRequest.getByLabel("Full delivery address including country").fill("1 Trade Lane, New York, US");
+  await boxRequest.getByRole("button", { name: "Submit quote request" }).click();
+  await buyer.getByRole("status").getByText(/Quote request RFQ-.* received/).waitFor();
+  const requests = buyer.getByRole("main").getByRole("link", { name: /^RFQ-/ });
+  await requests.nth(2).waitFor();
+  assert.equal(await requests.count(), 3);
+  const queue = await staff.request.get(web + "/api/console/buyer-rfq/rfqs");
+  assert.equal(queue.status(), 200);
+  const incoming = (await queue.json()).items.filter(item => item.buyer_company === "Buyer Quote Fixture");
+  assert.equal(incoming.length, 2);
+  assert(incoming.every(item => item.lifecycle === "Needs Review"));
   const enquiries = new Database(path.join(data, "trade.db"), { readonly: true });
   try {
     const saved = enquiries.prepare("SELECT message FROM enquiries WHERE email=?").get("buyer@qa.invalid");
-    assert.equal(saved.message.replaceAll("\r\n", "\n"), `Catalog reference ${quoteRef}\nPlease quote this shipping carton.`);
+    assert.equal(saved.message, "Please quote this shipping carton.");
+    const drafts = enquiries.prepare("SELECT draft_json FROM buyer_rfq_extractions WHERE parser='buyer_portal'").all()
+      .map(row => JSON.parse(row.draft_json).line_items[0]);
+    assert.deepEqual(drafts.find(item => item.product_name === "Custom carton").dimensions,
+      { length_mm: 420, width_mm: 200, height_mm: 150 });
+    assert.deepEqual(drafts.find(item => item.product_name === "Shipping box").dimensions, {});
   } finally {
     enquiries.close();
   }
-  await staff.getByRole("button", { name: "Hide from buyers" }).click();
-  await staff.getByText("Listing hidden from buyers.", { exact: true }).waitFor();
-  await buyer.goto(web + "/catalog");
-  await buyer.getByText(/There are no listings right now/).waitFor();
-  await staff.getByRole("button", { name: "Publish to buyer catalog" }).click();
-  await staff.getByText("Published to the buyer catalog.", { exact: true }).waitFor();
 
   await form.getByRole("link", { name: "Edit", exact: true }).click();
   await form.getByRole("heading", { name: "Edit Browser Test Lot" }).waitFor();
@@ -318,14 +412,52 @@ try {
   await form.getByRole("status").getByText("Submission saved.").waitFor();
   await staff.goto(web + "/console/verified-inventory");
   await staff.getByText("No verified stock yet").waitFor();
-  await buyer.reload();
-  await buyer.getByText(/There are no listings right now/).waitFor();
   await form.getByRole("button", { name: "Mark out of stock" }).click();
   await form.getByText("Stock withdrawn from availability.").waitFor();
   await form.getByRole("button", { name: "Sign out" }).click();
-  await form.waitForURL(web + "/supplier/login");
-  console.log("Supplier browser workflow passed: application, invitation, registration, catalog replacement, product and stock edits, approval, buyer publication and enquiry, withdrawal, and logout.");
+  await form.waitForURL(web + "/login?account=supplier");
+
+  await manager.goto(web + "/console/verification/suppliers");
+  for (const [label, value] of Object.entries({
+    "Company name": "Manager Invited Supplier",
+    "Business email": "manager-invited@qa.invalid",
+    "City in Pakistan": "Lahore",
+    "Facility address": "25 Example Industrial Estate",
+    "How you verified this facility": "Reviewed the facility registration.",
+  })) await manager.getByLabel(label, { exact: true }).fill(value);
+  await manager.getByRole("button", { name: "Create supplier" }).click();
+  await manager.getByText("Supplier created. Issue the account invitation below.").waitFor();
+  const inviteRow = manager.getByRole("listitem").filter({ hasText: "Manager Invited Supplier" });
+  await inviteRow.getByRole("button", { name: "Create invitation link" }).click();
+  const invitation = inviteRow.getByLabel("Supplier invitation link");
+  await invitation.waitFor();
+  const setupUrl = new URL(await invitation.inputValue());
+  assert.equal(setupUrl.origin, web);
+  assert.equal(setupUrl.pathname, "/supplier/register");
+  await form.goto(setupUrl.toString());
+  await form.getByLabel("Password").fill(password);
+  await form.getByRole("button", { name: "Continue" }).click();
+  await form.waitForURL(web + "/login?account=supplier&ready=1");
+  await form.getByLabel("Email").fill("manager-invited@qa.invalid");
+  await form.getByLabel("Password").fill(password);
+  await form.getByRole("button", { name: "Sign in" }).click();
+  await form.waitForURL(web + "/supplier/dashboard");
+  assert.equal((await form.request.get(web + "/api/console/inventory/export")).status(), 401);
+  console.log("Manager issued a private invitation and the supplier used the shared login without gaining console access.");
+
+  await buyer.getByRole("button", { name: "Sign out" }).click();
+  await buyer.waitForURL(web + "/login?account=buyer");
+  await buyer.getByLabel("Email").fill("buyer@qa.invalid");
+  await buyer.getByLabel("Password").fill("buyer-test-password");
+  await buyer.getByRole("button", { name: "Sign in" }).click();
+  await buyer.waitForURL(web + "/buyer");
+  await buyer.getByRole("link", { name: /^RFQ-/ }).nth(1).waitFor();
+  console.log("Supplier browser workflow passed: application, invitation, registration, catalog replacement, product and stock edits, approval, sales-only enquiry, private buyer setup, PDF sharing, delivery updates, buyer RFQs, withdrawal, and logout.");
 } finally {
-  await browser?.close();
-  for (const child of children) child.kill();
+  try {
+    await browser?.close();
+  } finally {
+    await Promise.all(children.map(stop));
+    fs.rmSync(data, { recursive: true, force: true });
+  }
 }
