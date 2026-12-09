@@ -3,12 +3,14 @@ import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Check, Loader2, Paperclip } from "lucide-react";
 import SectionHead from "./SectionHead";
+import BoxDimensions from "./BoxDimensions";
 import { countries, productFamilies, site } from "@/lib/content";
 
 type State = { kind: "idle" } | { kind: "sending" } | { kind: "done"; id: string } | { kind: "error"; msg: string };
 
 export default function ContactForm() {
   const [files, setFiles] = useState<File[]>([]);
+  const [designBox, setDesignBox] = useState(false);
   const [state, setState] = useState<State>({ kind: "idle" });
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -25,6 +27,7 @@ export default function ContactForm() {
       setState({ kind: "done", id: j.id });
       formRef.current?.reset();
       setFiles([]);
+      setDesignBox(false);
     } catch (err) {
       setState({ kind: "error", msg: err instanceof Error ? err.message : "Something went wrong." });
     }
@@ -76,6 +79,13 @@ export default function ContactForm() {
                     </select>
                   </div>
                   <div><label htmlFor="qty" className="field-label">Quantity</label><input id="qty" name="quantity" placeholder="e.g. 20,000 pcs" className="field" /></div>
+                  <div className="grid gap-3 sm:col-span-2">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={designBox} onChange={(event) => setDesignBox(event.target.checked)} />
+                      Add a 3D box design
+                    </label>
+                    {designBox && <BoxDimensions />}
+                  </div>
                   <div className="sm:col-span-2">
                     <label htmlFor="msg" className="field-label">What do you need?</label>
                     <textarea id="msg" name="message" rows={4} required placeholder="Size, ply, GSM, print, delivery address, target date…" className="field resize-y" />

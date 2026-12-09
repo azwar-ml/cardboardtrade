@@ -12,13 +12,14 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import AwareDatetime, Field
 
 from agents.operations import quote_pilot
-from agents.supplier_discovery.api import require_console
+from core.auth import require_console
 from core.db import connection, now
 from .portal import Input, principal, ready, router
 from .review import event
 
 staff_router = APIRouter(prefix='/api/v1/buyer-rfq/deal-threads')
 STAFF_ROLES = frozenset({'admin', 'sales', 'supplier_manager'})
+DOCUMENT_REVIEW_ROLES = frozenset({'admin', 'supplier_manager'})
 ASSIGNEE_ROLES = ('sales', 'supplier_manager')
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 
@@ -53,16 +54,28 @@ def latest_appointment(conn, rfq_id):
 
 
 def read_thread(conn, rfq_id, row):
+    if conn.execute("""SELECT count(*) FROM sqlite_master WHERE type='table'
+        AND name IN ('buyer_portal_document_reviews','buyer_portal_delivery_proofs',
+                     'buyer_shipment_bookings','buyer_shipment_milestones')""").fetchone()[0] != 4:
+        raise HTTPException(503, 'Run the buyer RFQ migration to enable customer documents and shipments')
     history = conn.execute("""SELECT id,sender,kind,payload,created_at FROM buyer_portal_thread_events
                              WHERE rfq_id=? ORDER BY id DESC LIMIT 100""", (rfq_id,)).fetchall()
     appointment = latest_appointment(conn, rfq_id)
     from .customer_quotes import public_quotes
     quotes = public_quotes(conn, rfq_id)
     request = json.loads(row['payload'])['request']
-    documents = conn.execute("""SELECT id,name,sender,created_at FROM buyer_portal_documents
-        WHERE rfq_id=? ORDER BY created_at,id""", (rfq_id,)).fetchall()
-    delivery = conn.execute("""SELECT status,expected_date,tracking_reference,note,created_at FROM buyer_portal_delivery_updates
-        WHERE rfq_id=? ORDER BY id DESC LIMIT 30""", (rfq_id,)).fetchall()
+    documents = conn.execute("""SELECT d.id,d.name,d.sender,d.created_at,r.id review_id,
+            r.decision,r.note review_note,r.created_at reviewed_at
+        FROM buyer_portal_documents d LEFT JOIN buyer_portal_document_reviews r ON r.id=(
+            SELECT id FROM buyer_portal_document_reviews WHERE document_id=d.id ORDER BY id DESC LIMIT 1
+        ) WHERE d.rfq_id=? ORDER BY d.created_at,d.id""", (rfq_id,)).fetchall()
+    delivery = conn.execute("""SELECT u.status,u.expected_date,u.tracking_reference,u.note,u.created_at,
+            d.id proof_document_id,d.name proof_document_name,m.quote_reference shipment_reference
+        FROM buyer_portal_delivery_updates u
+        LEFT JOIN buyer_portal_delivery_proofs p ON p.delivery_update_id=u.id
+        LEFT JOIN buyer_portal_documents d ON d.id=p.document_id AND d.rfq_id=u.rfq_id AND d.sender='staff'
+        LEFT JOIN buyer_shipment_milestones m ON m.delivery_update_id=u.id
+        WHERE u.rfq_id=? ORDER BY u.id DESC LIMIT 30""", (rfq_id,)).fetchall()
     return {'rfq_id': rfq_id, 'company': row['buyer_company'], 'state': row['state'],
             'message': request['message'], 'contact': request['contact'],
             'events': [public_event(item) for item in reversed(history)],
@@ -95,10 +108,14 @@ def staff_inbox(actor=Depends(staff_user)):
 
 @staff_router.get('/{rfq_id}')
 def staff_thread(rfq_id: str, actor=Depends(staff_user)):
+    from .shipments import staff_bookings
+
     with connection() as conn:
+        conn.execute('BEGIN')
         row = deal(conn, rfq_id, staff=actor)
         result = read_thread(conn, rfq_id, row)
         result['staff_id'] = row['staff_id']
+        result['shipments'] = staff_bookings(conn, rfq_id)
         if actor['role'] == 'admin':
             result['can_publish_quote'] = not quote_pilot.enabled()
             result['assignees'] = [dict(item) for item in conn.execute(
@@ -292,21 +309,85 @@ def staff_get_document(rfq_id: str, document_id: UUID, actor=Depends(staff_user)
     return download_document(rfq_id, document_id, actor, is_staff=True)
 
 
+class DocumentReview(Input):
+    decision: Literal['approved', 'changes_requested']
+    expected_review_id: Optional[int] = Field(default=None, gt=0)
+    note: str = Field(default='', max_length=1000)
+
+
+@staff_router.post('/{rfq_id}/documents/{document_id}/review', status_code=201)
+def review_document(rfq_id: str, document_id: UUID, body: DocumentReview, actor=Depends(staff_user)):
+    if actor['role'] not in DOCUMENT_REVIEW_ROLES:
+        raise HTTPException(403, 'A Supplier Manager or Super Admin must review customer documents')
+    with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        deal(conn, rfq_id, staff=actor)
+        document_key = str(document_id)
+        document = conn.execute('SELECT sender FROM buyer_portal_documents WHERE rfq_id=? AND id=?',
+                                (rfq_id, document_key)).fetchone()
+        if not document:
+            raise HTTPException(404, 'Document not found')
+        if document['sender'] != 'buyer':
+            raise HTTPException(422, 'Only customer documents can be reviewed')
+        if body.decision == 'changes_requested' and not body.note:
+            raise HTTPException(422, 'Explain what the customer needs to change')
+        latest = conn.execute('SELECT id FROM buyer_portal_document_reviews WHERE document_id=? ORDER BY id DESC LIMIT 1',
+                              (document_key,)).fetchone()
+        if body.expected_review_id != (latest['id'] if latest else None):
+            raise HTTPException(409, 'The review changed. Refresh before reviewing again.')
+        review_id = conn.execute("""INSERT INTO buyer_portal_document_reviews
+            (document_id,staff_id,decision,note,created_at) VALUES(?,?,?,?,?) RETURNING id""",
+            (document_key, actor['id'], body.decision, body.note, now())).fetchone()['id']
+        event(conn, rfq_id, 'rfq.document_reviewed', actor['id'],
+              {'document_id': document_key, 'review_id': review_id, 'decision': body.decision})
+    return {'id': review_id}
+
+
 class DeliveryUpdate(Input):
-    status: Literal['Preparing', 'Dispatched', 'In transit', 'Out for delivery', 'Delivered', 'Delayed']
+    status: Literal['Preparing', 'Dispatched', 'Picked up', 'Export cleared', 'In transit',
+                    'Arrived at destination', 'Released at destination', 'Out for delivery', 'Delivered', 'Delayed']
     expected_date: Optional[date] = None
     tracking_reference: str = Field(default='', max_length=160)
     note: str = Field(default='', max_length=1000)
+    proof_document_id: Optional[UUID] = None
+    shipment_reference: Optional[str] = Field(default=None, pattern=r'^QUOTE-[A-F0-9]{16}$')
+    handoff_reference: str = Field(default='', max_length=240)
+    carrier_release_reference: str = Field(default='', max_length=240)
 
 
 @staff_router.post('/{rfq_id}/delivery', status_code=201)
 def update_delivery(rfq_id: str, body: DeliveryUpdate, actor=Depends(staff_user)):
+    from .shipments import validate_handoff
+
     with connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         deal(conn, rfq_id, staff=actor)
-        conn.execute("""INSERT INTO buyer_portal_delivery_updates
-            (rfq_id,staff_id,status,expected_date,tracking_reference,note,created_at) VALUES(?,?,?,?,?,?,?)""",
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='buyer_shipment_milestones'").fetchone():
+            raise HTTPException(503, 'Run the buyer RFQ migration to enable shipment milestones')
+        validate_handoff(conn, rfq_id, body)
+        proof_document_id = str(body.proof_document_id) if body.proof_document_id else None
+        if body.status == 'Delivered':
+            proof = conn.execute("""SELECT id FROM buyer_portal_documents
+                WHERE id=? AND rfq_id=? AND sender='staff'""", (proof_document_id, rfq_id)).fetchone()
+            if not proof:
+                raise HTTPException(422, 'Select a proof of delivery PDF shared by staff on this request')
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='buyer_portal_delivery_proofs'").fetchone():
+                raise HTTPException(503, 'Run the buyer RFQ migration to enable delivery proof')
+        elif proof_document_id:
+            raise HTTPException(422, 'Select proof of delivery only when marking the shipment Delivered')
+        update_id = conn.execute("""INSERT INTO buyer_portal_delivery_updates
+            (rfq_id,staff_id,status,expected_date,tracking_reference,note,created_at) VALUES(?,?,?,?,?,?,?) RETURNING id""",
             (rfq_id, actor['id'], body.status, body.expected_date.isoformat() if body.expected_date else None,
-             body.tracking_reference, body.note, now()))
-        event(conn, rfq_id, 'rfq.delivery_updated', actor['id'], {'status': body.status})
+             body.tracking_reference, body.note, now())).fetchone()['id']
+        audit = {'status': body.status}
+        if proof_document_id:
+            conn.execute('INSERT INTO buyer_portal_delivery_proofs (delivery_update_id,document_id) VALUES(?,?)',
+                         (update_id, proof_document_id))
+            audit['proof_document_id'] = proof_document_id
+        if body.shipment_reference:
+            conn.execute("""INSERT INTO buyer_shipment_milestones
+                (delivery_update_id,quote_reference,evidence_reference,carrier_release_reference) VALUES(?,?,?,?)""",
+                (update_id, body.shipment_reference, body.handoff_reference, body.carrier_release_reference))
+            audit['shipment_reference'] = body.shipment_reference
+        event(conn, rfq_id, 'rfq.delivery_updated', actor['id'], audit)
     return {'ok': True}

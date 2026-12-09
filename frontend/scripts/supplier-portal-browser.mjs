@@ -57,6 +57,7 @@ try {
   start(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", webPort], frontend);
   await wait(web + "/console/login");
   run(python, ["-m", "agents.supplier_discovery.portal_migration", "--database", path.join(data, "trade.db")], backend);
+  run(python, ["-m", "agents.export_quotes.migration", "--database", path.join(data, "trade.db")], backend);
   start(python, ["-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", apiPort], backend);
   await wait(api + "/health");
   assert.equal((await fetch(api + "/api/v1/discovery/summary")).status, 404);
@@ -78,6 +79,8 @@ try {
   await staff.getByLabel("Password").fill("qa-admin-pass");
   await staff.getByRole("button", { name: "Sign in" }).click();
   await staff.waitForURL(web + "/console");
+  assert.equal((await staff.request.post(web + "/api/console/operations/csrf-probe", { data: {} })).status(), 403,
+    "same-origin console proxy must reject mutations with no Origin header");
   for (const label of ["Demo buyers", "Demo stock lots", "Controlled test records"]) {
     assert.equal(await staff.getByText(label, { exact: true }).count(), 0);
   }
@@ -123,6 +126,7 @@ try {
   for (const page of [manager, sales]) {
     assert.equal((await page.request.get(web + "/api/console/inventory/export")).status(), 403);
   }
+  assert.equal((await staff.request.get(web + "/api/console/inventory/export")).status(), 200);
   assert.equal((await finance.request.get(web + "/api/console/inventory/export")).status(), 200);
   await manager.goto(web + "/console/verification");
   await manager.getByRole("heading", { name: "Verification Center" }).waitFor();
@@ -246,6 +250,17 @@ try {
   }
   await submitStock(200);
   await staff.reload();
+  const registration = staff.getByRole("heading", { name: "registration.pdf", level: 3 });
+  const registrationId = (await registration.getAttribute("id")).replace("submission-", "");
+  await manager.goto(web + "/console/verification/" + registrationId);
+  await manager.getByText("This page could not be found.", { exact: true }).waitFor();
+  assert.equal(await manager.locator('iframe[title="Document preview"]').count(), 0);
+  await staff.goto(web + "/console/vendors/" + vendorId);
+  await staff.locator('input[name="city"]').fill("Lahore");
+  await staff.locator('select[name="am"]').selectOption({ label: "QA Supplier Manager" });
+  await staff.getByRole("button", { name: "Save", exact: true }).click();
+  await staff.waitForURL((url) => url.searchParams.get("saved") === "1");
+  await staff.goto(management);
   for (const title of [...requiredDocuments.map(([, name]) => name), "Browser Test Packaging", "Browser Test Carton", "Browser Test Lot"]) {
     const heading = staff.getByRole("heading", { name: title, level: 3 });
     const recordId = (await heading.getAttribute("id")).replace("submission-", "");
@@ -356,17 +371,90 @@ try {
   await buyer.getByRole("button", { name: "Share document" }).click();
   const document = buyer.getByRole("link", { name: "specification.pdf" });
   await document.waitFor();
+  await buyer.getByText("Pending review", { exact: true }).waitFor();
   const download = await document.getAttribute("href");
   assert.equal((await buyer.request.get(web + download)).status(), 200);
   assert.equal((await form.request.get(web + download)).status(), 401);
   await manager.goto(web + "/console/buyer-conversations/" + threadPath.split("/").at(-1));
   await manager.getByRole("link", { name: "specification.pdf" }).waitFor();
+  const documentRow = manager.getByRole("listitem").filter({ hasText: "specification.pdf" });
+  await documentRow.getByLabel("Decision").selectOption("changes_requested");
+  await documentRow.getByLabel("Note for the buyer").fill("Please include final artwork.");
+  await documentRow.getByRole("button", { name: "Save document review" }).click();
+  await documentRow.locator("p").filter({ hasText: /^Changes requested$/ }).waitFor();
+  await buyer.reload();
+  await buyer.getByText("Please include final artwork.", { exact: true }).waitFor();
+  await buyer.getByLabel("PDF document, up to 5 MB").setInputFiles({ name: "final-artwork.pdf", mimeType: "application/pdf", buffer: evidencePdf });
+  await buyer.getByRole("button", { name: "Share document" }).click();
+  const revisedBuyerDocument = buyer.getByRole("listitem").filter({ hasText: "final-artwork.pdf" });
+  await revisedBuyerDocument.getByText("Pending review", { exact: true }).waitFor();
+  await manager.reload();
+  const revisedStaffDocument = manager.getByRole("listitem").filter({ hasText: "final-artwork.pdf" });
+  await revisedStaffDocument.getByLabel("Decision").selectOption("approved");
+  await revisedStaffDocument.getByRole("button", { name: "Save document review" }).click();
+  await revisedStaffDocument.locator("p").filter({ hasText: /^Approved$/ }).waitFor();
+  await buyer.reload();
+  await revisedBuyerDocument.getByText("Approved", { exact: true }).waitFor();
+  await buyer.getByLabel("PDF document, up to 5 MB").setInputFiles({ name: "existing-supplier-quote.pdf", mimeType: "application/pdf", buffer: evidencePdf });
+  await buyer.getByRole("button", { name: "Share document" }).click();
+  const buyerPriceDocument = buyer.getByRole("listitem").filter({ hasText: "existing-supplier-quote.pdf" });
+  await buyerPriceDocument.getByText("Pending review", { exact: true }).waitFor();
+  await manager.reload();
+  const staffPriceDocument = manager.getByRole("listitem").filter({ hasText: "existing-supplier-quote.pdf" });
+  await staffPriceDocument.getByLabel("Decision").selectOption("approved");
+  await staffPriceDocument.getByRole("button", { name: "Save document review" }).click();
+  await staffPriceDocument.locator("p").filter({ hasText: /^Approved$/ }).waitFor();
+  const conversationUrl = web + "/console/buyer-conversations/" + threadPath.split("/").at(-1);
+  await manager.goto(conversationUrl);
+  assert.equal(await manager.getByRole("heading", { name: "Buyer price evidence" }).count(), 0);
+  await staff.goto(conversationUrl);
+  await staff.getByRole("heading", { name: "Buyer price evidence" }).waitFor();
+  await staff.getByLabel("Buyer document (must be approved)").selectOption({ label: "existing-supplier-quote.pdf" });
+  await staff.getByLabel("Source title or reference").fill("Buyer supplied existing supplier quote");
+  await staff.getByLabel("Product description").fill("Corrugated shipping carton");
+  await staff.getByLabel("Product specification").fill("5 ply, 400 x 300 x 250 mm");
+  await staff.getByLabel("Order quantity").fill("1000");
+  await staff.getByLabel("Quantity unit").fill("pieces");
+  await staff.getByLabel("Total price").fill("850.00");
+  await staff.getByLabel("Currency").fill("GBP");
+  await staff.getByLabel("Delivery basis").selectOption("DDP");
+  await staff.getByLabel("Price observed on").fill(new Date().toISOString().slice(0, 10));
+  await staff.getByRole("button", { name: "Record price evidence" }).click();
+  const priceCard = staff.locator("article").filter({ hasText: "Buyer supplied existing supplier quote" });
+  await priceCard.getByText("pending review", { exact: true }).waitFor();
+  await staff.getByLabel("Assigned staff").selectOption({ label: "QA Sales" });
+  await staff.getByRole("button", { name: "Save assignment" }).click();
+  await sales.goto(conversationUrl);
+  await sales.getByRole("heading", { name: "Buyer price evidence" }).waitFor();
+  const salesPriceCard = sales.locator("article").filter({ hasText: "Buyer supplied existing supplier quote" });
+  await salesPriceCard.getByLabel("Review note").fill("Checked the buyer-provided document.");
+  await salesPriceCard.getByRole("button", { name: "Approve evidence" }).click();
+  await sales.getByText("approved", { exact: true }).waitFor();
+  await staff.goto(conversationUrl);
+  await staff.getByLabel("Assigned staff").selectOption({ label: "QA Supplier Manager" });
+  await staff.getByRole("button", { name: "Save assignment" }).click();
+  console.log("Buyer price evidence stayed staff-only, linked an approved buyer PDF, and required a second staff reviewer.");
+  await buyer.getByRole("listitem").filter({ hasText: "specification.pdf" }).getByText("Changes requested", { exact: true }).waitFor();
   await manager.getByLabel("Delivery status").selectOption("In transit");
   await manager.getByLabel("Tracking reference").fill("TEST-SHIP-1");
   await manager.getByRole("button", { name: "Post delivery update" }).click();
   await manager.getByText("Tracking reference TEST-SHIP-1", { exact: true }).waitFor();
   await buyer.reload();
   await buyer.getByText("Tracking reference TEST-SHIP-1", { exact: true }).waitFor();
+  await manager.getByLabel("PDF document, up to 5 MB").setInputFiles({ name: "proof-of-delivery.pdf", mimeType: "application/pdf", buffer: evidencePdf });
+  await manager.getByRole("button", { name: "Share document" }).click();
+  await manager.getByRole("link", { name: "proof-of-delivery.pdf" }).waitFor();
+  await manager.getByLabel("Delivery status").selectOption("Delivered");
+  await manager.getByLabel("Proof of delivery", { exact: true }).selectOption({ label: "proof-of-delivery.pdf" });
+  await manager.getByRole("button", { name: "Post delivery update" }).click();
+  const deliveryTimeline = buyer.locator("section").filter({ has: buyer.getByRole("heading", { name: "Delivery updates" }) });
+  await manager.locator("strong").filter({ hasText: /^Delivered$/ }).waitFor();
+  await buyer.reload();
+  const proof = deliveryTimeline.getByRole("link", { name: "proof-of-delivery.pdf" });
+  await proof.waitFor();
+  const proofDownload = web + await proof.getAttribute("href");
+  assert.deepEqual(await (await buyer.request.get(proofDownload)).body(), evidencePdf);
+  assert.equal((await form.request.get(proofDownload)).status(), 401);
   await buyer.goto(web + "/buyer");
   const textRequest = buyer.getByRole("heading", { name: "Describe what you need" }).locator("..");
   await textRequest.getByLabel("Packaging type").fill("Shipping box");
@@ -452,6 +540,97 @@ try {
   await buyer.getByRole("button", { name: "Sign in" }).click();
   await buyer.waitForURL(web + "/buyer");
   await buyer.getByRole("link", { name: /^RFQ-/ }).nth(1).waitFor();
+  await finance.goto(web + "/console/finance");
+  await finance.getByText("No accepted quotations on this page.").waitFor();
+  const quoteReference = "QUOTE-" + randomBytes(8).toString("hex").toUpperCase();
+  const quoteFixture = new Database(path.join(data, "trade.db"));
+  const rfq = threadPath.split("/").at(-1);
+  const confirmedOn = new Date().toISOString().slice(0, 10);
+  try {
+    const now = new Date().toISOString();
+    const actor = quoteFixture.prepare("SELECT id FROM users WHERE role='admin'").get().id;
+    const exportRecord = quoteFixture.prepare("INSERT INTO export_records(kind,payload,fingerprint,status,actor_id,created_at) VALUES(?,?,?,?,?,?)");
+    const product = "Fixture carton";
+    const terms = { product, quantity: 100, unit: "pcs", currency: "USD", total: "112.00",
+      incoterm: "DAP", delivery_location: "1 Test Trade Lane, New York, US", ship_date: "2099-01-10", valid_until: "2099-01-31" };
+    const providerId = exportRecord.run("provider", JSON.stringify({ legal_name: "Private test forwarder" }),
+      "provider-" + quoteReference, "Approved", actor, now).lastInsertRowid;
+    const freightId = exportRecord.run("freight", JSON.stringify({
+      provider_id: providerId, shipment: { ...terms, mode: "sea_lcl" }, quoted_at: "2025-01-01",
+      valid_until: terms.valid_until, charges: [{ category: "delivery", payer: "seller" }],
+    }), "freight-" + quoteReference, "Verified", actor, now).lastInsertRowid;
+    const buyerId = quoteFixture.prepare("INSERT INTO buyers(name,country) VALUES('Fixture buyer','US')").run().lastInsertRowid;
+    const requirementId = quoteFixture.prepare(`INSERT INTO buyer_match_requirements
+      (buyer_id,source_type,source_id,source_key,source_version,payload,normalized,status,created_by,created_at)
+      VALUES(?,'rfq',?,'fixture:0','1',?,'{}','Ready',?,?)`).run(buyerId, rfq, JSON.stringify({ product }), actor, now).lastInsertRowid;
+    const jobId = quoteFixture.prepare(`INSERT INTO buyer_match_jobs
+      (requirement_id,fingerprint,snapshot,inventory_version,policy,status,actor_id,created_at)
+      VALUES(?,?,'{}','fixture','{}','Completed',?,?)`).run(requirementId, quoteReference, actor, now).lastInsertRowid;
+    const shortlistId = quoteFixture.prepare(`INSERT INTO buyer_match_shortlists
+      (job_id,payload,status,created_by,created_at,fingerprint)
+      VALUES(?,'{}','Approved',?,?,?)`).run(jobId, actor, now, quoteReference).lastInsertRowid;
+    const sold = exportRecord.run("sales", JSON.stringify({ draft: { freight_id: freightId, shortlist_id: shortlistId } }),
+      quoteReference, "Approved", actor, now);
+    quoteFixture.prepare(`INSERT INTO buyer_portal_quotes
+      (reference,rfq_id,export_id,published_by,payload,published_at,response,responded_at)
+      VALUES(?,?,?,?,?,?,'accepted',?)`).run(quoteReference, rfq, sold.lastInsertRowid, actor,
+        JSON.stringify(terms), now, now);
+    quoteFixture.prepare(`INSERT OR IGNORE INTO buyer_portal_request_staff(rfq_id,user_id)
+      SELECT ?,id FROM users WHERE role='supplier_manager' LIMIT 1`).run(rfq);
+  } finally {
+    quoteFixture.close();
+  }
+  const ledgerPath = web + "/console/finance/" + quoteReference;
+  await sales.goto(ledgerPath);
+  await sales.waitForURL(/denied=1/);
+  await manager.goto(ledgerPath);
+  await manager.waitForURL(/denied=1/);
+  await finance.reload();
+  await finance.getByRole("link", { name: quoteReference }).click();
+  await finance.getByLabel("Invoice number").fill("INV-BROWSER-001");
+  await finance.getByLabel("Issue date").fill("2025-01-01");
+  await finance.getByLabel("Due date").fill("2025-02-01");
+  await finance.getByRole("button", { name: "Record invoice" }).click();
+  await finance.getByRole("heading", { name: "Invoice INV-BROWSER-001" }).waitFor();
+  await finance.getByLabel("Receipt reference").fill("BANK-BROWSER-001");
+  await finance.getByLabel("Amount received (USD)").fill("45.10");
+  await finance.getByLabel("Receipt date").fill("2025-01-02");
+  await finance.getByRole("button", { name: "Record payment" }).click();
+  await finance.getByText("USD 66.90", { exact: true }).waitFor();
+  await staff.goto(ledgerPath);
+  await staff.getByText("BANK-BROWSER-001 · USD 45.10", { exact: true }).waitFor();
+  await staff.getByText("Correct this payment entry", { exact: true }).click();
+  await staff.getByLabel("Reason for correction").fill("Receipt was recorded on the wrong invoice.");
+  await staff.getByRole("button", { name: "Reverse entry" }).click();
+  await staff.getByText("Entry reversed. Receipt was recorded on the wrong invoice.", { exact: true }).waitFor();
+  await finance.reload();
+  await finance.getByText("USD 0.00", { exact: true }).waitFor();
+  console.log("Finance and Super Admin recorded and corrected invoice payments. Sales and Supplier Manager were denied.");
+  await manager.goto(web + "/console/buyer-conversations/" + rfq);
+  await manager.getByLabel("Carrier booking number").fill("PRIVATE-BOOKING-100");
+  await manager.getByLabel("Karachi export hub").selectOption("Port Qasim");
+  await manager.getByLabel("Confirmed on").fill(confirmedOn);
+  await manager.getByLabel("Internal booking evidence reference").fill("Private carrier confirmation");
+  await manager.getByRole("button", { name: "Record booking" }).click();
+  await manager.getByRole("heading", { name: quoteReference + " · Booked" }).waitFor();
+  for (const stage of ["Picked up", "Export cleared", "In transit", "Arrived at destination", "Released at destination", "Out for delivery"]) {
+    const release = stage === "Released at destination";
+    await manager.getByLabel(release ? "Customs clearance reference" : "Internal handoff evidence reference").fill("Private handoff");
+    if (release) await manager.getByLabel("Carrier release reference").fill("Private carrier release");
+    await manager.getByRole("button", { name: "Post shipment milestone" }).click();
+    await manager.getByRole("heading", { name: quoteReference + " · " + stage }).waitFor();
+  }
+  await manager.getByLabel("Shipment proof of delivery", { exact: true }).selectOption({ label: "proof-of-delivery.pdf" });
+  await manager.getByRole("button", { name: "Post shipment milestone" }).click();
+  await manager.getByRole("heading", { name: quoteReference + " · Delivered" }).waitFor();
+  await buyer.goto(web + threadPath);
+  await buyer.getByText("Shipment for " + quoteReference, { exact: true }).first().waitFor();
+  const buyerTimeline = buyer.locator("section").filter({ has: buyer.getByRole("heading", { name: "Delivery updates" }) });
+  const deliveredBooking = buyerTimeline.getByRole("listitem").filter({ hasText: "Shipment for " + quoteReference })
+    .filter({ hasText: "proof-of-delivery.pdf" });
+  await deliveredBooking.getByText("Delivered", { exact: true }).waitFor();
+  assert.doesNotMatch(await buyer.locator("main").innerText(), /Private (test forwarder|handoff|carrier)|PRIVATE-BOOKING-100/);
+  console.log("Karachi booking and all shipment handoffs passed with the private references hidden from the buyer.");
   console.log("Supplier browser workflow passed: application, invitation, registration, catalog replacement, product and stock edits, approval, sales-only enquiry, private buyer setup, PDF sharing, delivery updates, buyer RFQs, withdrawal, and logout.");
 } finally {
   try {

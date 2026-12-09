@@ -13,7 +13,7 @@ from agents.buyer_matching import inventory
 from agents.buyer_matching.api import candidates, shortlist_data
 from agents.buyer_matching.normalization import quantity
 from agents.buyer_matching.storage import digest, dump, settings
-from agents.supplier_discovery.api import admin
+from core.auth import admin
 from agents.supplier_discovery.storage import connection, now
 
 from . import pricing, quote_pilot

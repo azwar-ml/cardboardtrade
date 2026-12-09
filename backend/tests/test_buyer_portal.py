@@ -44,16 +44,25 @@ def test_direct_requests_create_owned_reviewable_rfqs(tmp_path, monkeypatch):
 
     buyer = register('buyer@example.test')
     other = register('other@example.test')
+    with connection() as conn:
+        account_id = conn.execute('SELECT id FROM buyer_portal_accounts WHERE email=?',
+                                  ('buyer@example.test',)).fetchone()[0]
+        conn.execute('INSERT INTO buyer_portal_cart(account_id,payload) VALUES(?,?)',
+                     (account_id, json.dumps({'product': 'Archived item', 'quantity': 5})))
     assert client.get(base + '/account').status_code == 401
     assert client.post(base + '/login', json={'email': 'buyer@example.test', 'password': password}).status_code == 200
-    assert client.post(base + '/cart', headers=buyer, json={
-        'reference': 'CP-FFFFFFFFFFFF', 'quantity': 4,
-    }).status_code == 410
+    retired_cart = {'product': 'Custom carton', 'material': 'Kraft',
+                    'dimensions_mm': [400, 300, 200], 'quantity': 20}
+    assert client.post(base + '/cart', headers=buyer, json=retired_cart).status_code == 410
+    assert client.delete(base + '/cart/1', headers=buyer).status_code == 410
     request = {'request_key': '550e8400-e29b-41d4-a716-446655440000',
                'delivery_location': '12 Wharf Road, New York, US', 'message': 'Call after 2 pm', 'contact': 'call',
                'specification': {'product': 'Custom carton', 'material': 'Kraft',
                                  'dimensions_mm': [400, 300, 200], 'quantity': 20}}
     assert client.post(base + '/requests', json=request).status_code == 401
+    assert client.post(base + '/requests', headers=buyer, json={
+        **request, 'request_key': '550e8400-e29b-41d4-a716-446655440009', 'specification': None,
+    }).status_code == 422
     invalid = {**request, 'specification': {**request['specification'], 'dimensions_mm': [0, 300, 200]}}
     assert client.post(base + '/requests', headers=buyer, json=invalid).status_code == 422
     submitted = client.post(base + '/requests', headers=buyer, json=request)
@@ -67,10 +76,11 @@ def test_direct_requests_create_owned_reviewable_rfqs(tmp_path, monkeypatch):
     assert basic.status_code == 201, basic.text
     assert client.get(base + '/account', headers=other).json()['requests'] == []
     view = client.get(base + '/account', headers=buyer).json()
-    assert not view['cart']
+    assert 'cart' not in view
     assert {entry['id'] for entry in view['requests']} == {ident, basic.json()['rfq_id']}
     with connection() as conn:
         assert conn.execute('SELECT count(*) FROM buyer_rfqs').fetchone()[0] == 2
+        assert conn.execute('SELECT count(*) FROM buyer_portal_cart WHERE account_id=?', (account_id,)).fetchone()[0] == 1
         assert conn.execute('SELECT user_id FROM buyer_portal_request_staff WHERE rfq_id=?', (ident,)).fetchone()[0] == 1
         assert 'Call after 2 pm' in conn.execute('SELECT raw_message FROM buyer_rfqs WHERE id=?', (ident,)).fetchone()[0]
         draft, status = conn.execute('SELECT draft_json,status FROM buyer_rfq_extractions WHERE rfq_id=?', (ident,)).fetchone()

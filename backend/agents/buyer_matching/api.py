@@ -4,8 +4,8 @@ from typing import Literal,Optional
 from uuid import uuid4
 from fastapi import APIRouter,Depends,BackgroundTasks,Cookie,HTTPException,Query,Request
 from pydantic import Field
-from agents.buyer_intent.api import admin
-from agents.supplier_discovery.api import require_console
+from core.auth import admin
+from core.auth import require_console
 from core.roles import BUYER_MATCH_ROLES
 from .models import Strict,Requirement,Run,Reason,Decision,Selection,Settings
 from .storage import connection,settings as config,now,digest,dump,audit

@@ -105,6 +105,8 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
         for identity, role in ((3, 'supplier_manager'), (4, 'finance')):
             conn.execute('INSERT INTO users VALUES(?,?,?,1,?)', (identity, role + '@example.test', role, role))
             conn.execute("INSERT INTO sessions VALUES(?,?,'2099-01-01')", (portal.digest(role), identity))
+        conn.execute("INSERT INTO users VALUES(5,'other-manager@example.test','supplier_manager',1,'Other Manager')")
+        conn.execute("INSERT INTO sessions VALUES(?,5,'2099-01-01')", (portal.digest('other-manager'),))
     backup = portal_migration.migrate(path)
     assert portal_migration.migrate(path) is None
     with closing(sqlite3.connect(backup)) as snapshot:
@@ -224,7 +226,33 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
     assert first.get(f'{base}/files/{doc["revision_id"]}').status_code == 200
     assert second.get(f'{base}/files/{doc["revision_id"]}').status_code == 404
     assert operator.get(base + '/admin/inventory').json()['total'] == 0
-    assert manager.get(f'{base}/admin/files/{doc["revision_id"]}?inline=true').status_code == 200
+    record_url = f'{base}/admin/records/{doc["id"]}'
+    file_url = f'{base}/admin/files/{doc["revision_id"]}?inline=true'
+    review_url = base + '/admin/vendors/1/review'
+    decision = {'revision_id': doc['revision_id'], 'decision': 'Approved', 'reason': 'Reviewed'}
+    assert manager.get(base + '/admin/verification', params={'status': 'all'}).json()['total'] == 0
+    assert manager.get(file_url).status_code == 404
+    assert manager.get(record_url).status_code == 404
+    assert manager.get(record_url + '/history').status_code == 404
+    assert manager.post(review_url, json=decision).status_code == 404
+    assert operator.post(record_url + '/assign', json={'user_id': 3}).status_code == 200
+    assert manager.get(file_url).status_code == 200
+    delegated = manager.get(record_url).json()
+    assert delegated['related']['company'] is None and delegated['related']['parent'] is None
+    assert {item['id'] for item in delegated['related']['documents']} <= {doc['id']}
+    assert manager.get(record_url + '/history').status_code == 200
+    assert manager.get(f'{base}/admin/records/{lot["id"]}').status_code == 404
+    assert [item['id'] for item in manager.get(base + '/admin/verification', params={'status': 'all'}).json()['items']] == [doc['id']]
+    assert manager.post(review_url, json=decision).status_code == 200
+    assert operator.post(record_url + '/assign', json={'user_id': None}).status_code == 200
+    assert manager.get(file_url).status_code == 404
+    with portal.connection() as conn:
+        conn.execute('UPDATE vendors SET am_user_id=3 WHERE id=1')
+    other_manager = TestClient(app, cookies={'cp_session': 'other-manager'})
+    assert other_manager.get(record_url).status_code == 404
+    assert other_manager.get(file_url).status_code == 404
+    assert other_manager.post(review_url, json=decision).status_code == 404
+    assert manager.get(file_url).status_code == 200
     assert finance.get(f'{base}/admin/files/{doc["revision_id"]}').status_code == 403
     for item in (*documents, company, product, lot):
         assert manager.post(base + '/admin/vendors/1/review', json={'revision_id': item['revision_id'], 'decision': 'Approved', 'reason': 'Reviewed'}).status_code == 200
@@ -254,7 +282,7 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
                'expected_revision_id': visibility['revision_id'], 'expected_approval_id': visibility['approval_id']}
     assert first.post(listing_url, json=publish).status_code == 401
     assert sales.post(listing_url, json=publish).status_code == 403
-    assert manager.post(listing_url, json=publish).status_code == 403
+    assert other_manager.post(listing_url, json=publish).status_code == 403
     assert finance.post(listing_url, json=publish).status_code == 403
     assert operator.post(listing_url, json={**publish, 'expected_approval_id': 999}).status_code == 409
     with portal.connection() as conn:
@@ -418,6 +446,8 @@ def test_supplier_workflow_without_discovery(tmp_path, monkeypatch, trade_ops_ap
     assert active_cards() == []
     assert operator.get(base + '/admin/inventory').json()['total'] == 0
     assert operator.post(review_url, json={**review, 'revision_id': doc['revision_id']}).status_code == 409
+    assert manager.post(review_url, json=decision).status_code == 409
+    assert other_manager.post(review_url, json=decision).status_code == 404
     assert first.post(base + '/records/stock', json={**stock, 'quantity': 180}).json()['revision_id'] != lot['revision_id']
     assert operator.get(base + '/admin/inventory').json()['total'] == 0
     with portal.connection() as conn:

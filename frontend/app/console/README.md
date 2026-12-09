@@ -20,7 +20,7 @@ This is the staff console. Staff sign in, manage stock lists, buyers and email s
 | `/console/uploads/[id]` | One upload: files, issues, publish | any user |
 | `/console/vendors` | Vendor list | any user (some actions admin) |
 | `/console/vendors/[id]` | One vendor | any user (some actions admin) |
-| `/console/buyers` | Buyer list, add buyer. Eligibility shows "Eligible (Gulf, USA, EU)" or "Outside target markets" (D-008) | any user (add is admin) |
+| `/console/buyers` | Buyer list, add buyer. Eligibility shows "Eligible (Gulf, UK, USA, EU)" or "Outside target markets" (D-008) | any user (add is admin) |
 | `/console/buyers/[id]` | One buyer: contacts, history | any user (some actions admin) |
 | `/console/enquiries` | Website enquiries to follow up. Each country shows "Target market" or "Outside target" (D-008). Attachment links show for admins only; sales users see "(admin only)" | any user |
 | `/console/sendouts` | Sendout tracking | any user |
@@ -61,9 +61,9 @@ Other components:
 ## API routes under `app/api/console/`
 Every proxy route is a thin file that calls `proxyToBackend` in `lib/trade/backend-proxy.ts`. The helper does the work:
 - Sign-in check (401 JSON, not a redirect), then the admin check where listed. The backend checks the same `cp_session` cookie again.
-- For POST, PATCH and so on: if an `Origin` header is sent it must match the host. Bodies over 22 MB get 413.
+- For POST, PATCH and other mutations: an `Origin` header is required and must match the request host. Missing or untrusted origins are rejected before forwarding. Bodies over 22 MB get 413.
 - Every path piece must match the allowed characters, and `.` or `..` is refused (400). Pieces are URL-encoded before they are sent on.
-- Only these headers go to the backend: `cookie`, `accept`, `content-type`, `x-forwarded-for` (and `origin` for operations).
+- Only these headers go to the backend: `cookie`, `accept`, `content-type`, `x-forwarded-for` (and `origin` for operations and export quotes).
 - Backend address: `BACKEND_URL_<SERVICE>` (for example `BACKEND_URL_STOCK`), then the old per-service name in the table, then `BACKEND_URL`, then `http://127.0.0.1:8000`.
 - If the backend cannot be reached the route returns JSON with status 502 (503 with a code for stock, catalog, discovery and qualification, as before).
 - "Database check" compares the backend header `X-Trade-Database` with `expectedDatabaseIdentity()`: the SHA-256 of `TRADE_DEPLOYMENT_ID` if it is set, otherwise of the local database path.
@@ -89,7 +89,7 @@ Outside this folder: `app/api/request/route.ts` takes the public enquiry form.
 
 ## Operations workspace at /console (2026-12-02)
 - `page.tsx` calls `loadDashboard()` in `lib/trade/dashboard.ts`; the panels live in `components/console/dashboard/` (`KpiGrid`, `Funnel`, `Sections`). Every number is a read-only SQL count on the shared database or an existing backend summary. A failed read shows an error, never 0. Each zero card says why it is zero and links to the next action. Every card, funnel stage and queue links to its records page.
-- Demo data (`buyers.is_demo`, legacy `items` with `price_source='demo-model'`) and controlled test records (names starting `[TEST]`) are counted on their own and never added to genuine totals. Buyer markets use `buyerMarket()` (Gulf, USA, EU).
+- Demo data (`buyers.is_demo`, legacy `items` with `price_source='demo-model'`) and controlled test records (names starting `[TEST]`) are counted on their own and never added to genuine totals. Buyer markets use `buyerMarket()` (Gulf, UK, USA, EU).
 - Sales users do not see review queues, quotations, verification, email or provider data.
 - Each number has a `data-metric`, `data-stage`, `data-task`, `data-exec` or similar attribute so a QA script can compare the page with an independent query.
 - Known limit: counts that come from the backend supplier portal summary (verified suppliers, registered, invitations, lots) cannot hide `[TEST]` records; the backend would need the same rule.

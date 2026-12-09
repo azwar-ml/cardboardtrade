@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from urllib.parse import quote
 from pydantic import Field, field_validator
 
-from agents.supplier_discovery.api import admin
+from core.auth import admin
 from .mail import config, ResendOutbound, failure_reason
 from .models import Strict
 from .storage import connection, now

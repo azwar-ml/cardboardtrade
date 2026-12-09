@@ -9,14 +9,12 @@ from .candidates import from_evidence
 from .management import Settings
 from agents.supplier_discovery.providers import configuration as provider_configuration, usage_status as provider_usage
 
-from core.auth import session_user
+from core.auth import require_console
 from core.roles import BUYER_WORK_ROLES
 def admin(request:Request, cp_session:Optional[str]=Cookie(default=None)):
-    if not cp_session: raise HTTPException(401,'Sign in required')
-    with connection() as c: u=session_user(c,cp_session,('id','email','role'))
-    if not u: raise HTTPException(401,'Session expired')
-    if u['role'] not in BUYER_WORK_ROLES or (request.method!='GET' and u['role']!='admin'): raise HTTPException(403,'Admin access required')
-    return dict(u)
+    u=require_console(request,cp_session,BUYER_WORK_ROLES)
+    if request.method!='GET' and u['role']!='admin': raise HTTPException(403,'Admin access required')
+    return u
 router=APIRouter(prefix='/api/v1/buyer-discovery',dependencies=[Depends(admin)])
 class Research(Settings):
     seed_urls:list[str]=Field(default_factory=list,max_length=20)

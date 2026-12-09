@@ -68,7 +68,9 @@ export default async function VerificationItem({ params, searchParams }: { param
   const isPdf = r.payload.file_kind === "pdf";
   return <>
     {crumbs}
-    <PageHead title={r.title} sub={<>{kindLabel[r.kind] ?? r.kind} from <Link className="underline" href={`/console/vendors/${d.vendor.id}`}>{d.vendor.name}</Link> · submitted {fmtDateTime(r.created_at)}</>}>
+    <PageHead title={r.title} sub={<>{kindLabel[r.kind] ?? r.kind} from {user.role === "admin"
+      ? <Link className="underline" href={`/console/vendors/${d.vendor.id}`}>{d.vendor.name}</Link>
+      : d.vendor.name} · submitted {fmtDateTime(r.created_at)}</>}>
       <StatusBadge status={r.status === "pending" ? "pending review" : r.status} />
       {r.kind === "stock" && <StatusBadge status={d.verified ? "verified" : "unverified"} title="Whether this lot currently counts as verified virtual inventory" />}
     </PageHead>

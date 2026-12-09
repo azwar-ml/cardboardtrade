@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from starlette.datastructures import UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, ConfigDict
-from agents.supplier_discovery.api import admin
+from core.auth import admin
 from .storage import connection, now, dump, decode, files_dir, audit, refresh_status, demo_allowed
 from .normalization import Product, taxonomy, header_mapping, validate, identity
 from . import parsers, workflow, ai

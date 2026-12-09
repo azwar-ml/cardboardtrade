@@ -5,8 +5,13 @@ so a copy of the database cannot be used to sign in. Old rows that still hold a
 raw token never match, so those users simply sign in again. Nothing is deleted.
 """
 import hashlib
+import os
+from typing import Optional
 
-from .db import now
+from fastapi import Cookie, HTTPException, Request
+
+from .db import connection, now
+from .roles import SUPPLIER_COST_ROLES, SUPPLIER_REVIEW_ROLES
 
 _FIELDS = {'id', 'name', 'email', 'role'}
 
@@ -31,6 +36,40 @@ def session_user(conn, token, fields=('id', 'role')):
         f'SELECT {columns} FROM sessions s JOIN users u ON u.id=s.user_id '
         'WHERE s.token=? AND s.expires_at>? AND u.active=1',
         (session_hash(token), now())).fetchone()
+
+
+def require_console(request: Request, cp_session: Optional[str], allowed_roles,
+                    fields=('id', 'email', 'role')):
+    """Authenticate one shared console session and enforce an explicit role set."""
+    if not cp_session:
+        raise HTTPException(401, 'Sign in required')
+    with connection() as conn:
+        user = session_user(conn, cp_session, fields)
+    if not user:
+        raise HTTPException(401, 'Session expired')
+    if user['role'] not in allowed_roles:
+        raise HTTPException(403, 'Your console role does not allow this action')
+    if request.method != 'GET':
+        origin = request.headers.get('origin')
+        allowed = {request.url.scheme + '://' + request.url.netloc}
+        configured = os.getenv('DISCOVERY_ADMIN_ORIGINS',
+                               'http://localhost:3000,http://127.0.0.1:3000')
+        allowed.update(value.strip() for value in configured.split(',') if value.strip())
+        if origin and origin not in allowed:
+            raise HTTPException(403, 'Untrusted origin')
+    return dict(user)
+
+
+def admin(request: Request, cp_session: Optional[str] = Cookie(default=None)):
+    return require_console(request, cp_session, {'admin'})
+
+
+def supplier_reviewer(request: Request, cp_session: Optional[str] = Cookie(default=None)):
+    return require_console(request, cp_session, SUPPLIER_REVIEW_ROLES)
+
+
+def supplier_cost_reader(request: Request, cp_session: Optional[str] = Cookie(default=None)):
+    return require_console(request, cp_session, SUPPLIER_COST_ROLES)
 
 
 CLIENT_IP_HEADER = 'x-cardboard-client-ip'

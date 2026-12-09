@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from agents.buyer_intent.api import admin
+from core.auth import admin
 from agents.buyer_rfq.extraction import MAX_FILE_BYTES, validate_attachment
 from core.db import database_path
 from agents.buyer_matching.api import shortlist_data, candidates
@@ -21,7 +21,7 @@ from agents.buyer_matching.service import shared_inventory
 from agents.buyer_matching.storage import connection, digest, now
 from agents.operations.api import enforce_action, policy
 from agents.operations import product_margins, quote_pilot
-from agents.supplier_discovery.api import admin as pilot_admin
+from core.auth import admin as pilot_admin
 from agents.buyer_discovery.geography import buyer_market, destination_block
 from core import profit_policy
 from .pricing import (

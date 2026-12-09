@@ -28,7 +28,7 @@ def transition(c,rfq,target,version,actor,*,continuation=False):
     if target=='Ready for Matching' and not c.execute("SELECT 1 FROM buyer_rfq_extractions WHERE rfq_id=? AND status='Approved'",(rfq,)).fetchone():raise HTTPException(409,'Approve validated requirements first')
     if target=='Ready for Matching' and c.execute("SELECT 1 FROM buyer_rfq_extractions WHERE rfq_id=? AND status IN ('Review Required','Failed')",(rfq,)).fetchone():raise HTTPException(409,'Review every extraction before matching readiness')
     if target=='Ready for Matching':
-        # A buyer must be linked, and it must pass the same target-market check (Gulf, USA, EU) used when linking.
+        # A buyer must be linked, and it must pass the same target-market check (Gulf, UK, USA, EU) used when linking.
         if not current.get('buyer_id'):raise HTTPException(422,'Link an eligible buyer before matching')
         from agents.buyer_discovery.geography import buyer_row_block
         blocked=buyer_row_block(c,current['buyer_id'])

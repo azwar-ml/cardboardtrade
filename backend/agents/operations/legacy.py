@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import Field, SecretStr, model_validator
 
 from agents.buyer_discovery.geography import countries, normalized
-from agents.supplier_discovery.api import admin
+from core.auth import admin
 from agents.supplier_discovery.storage import connection, database_fingerprint, key, now
 from core import profit_policy
 from core.roles import ConsoleRole

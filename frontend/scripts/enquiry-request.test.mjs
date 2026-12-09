@@ -95,6 +95,7 @@ test("public enquiry limits and failed attachment cleanup on an isolated databas
 
     assert.equal((await post(withAttachment(enquiry({ subject: "Selling request", country: "Pakistan" })))).status, 400);
     assert.equal((await post(withAttachment(enquiry({ subject: "General inquiry" })))).status, 400);
+    assert.equal((await post(enquiry({ length: "410", width: "200" }))).status, 400);
     copy.exec(`CREATE TRIGGER reject_enquiry_fixture BEFORE INSERT ON enquiries
       BEGIN SELECT RAISE(ABORT, 'QA source insert failure'); END`);
     assert.equal((await post(withAttachment())).status, 500);
@@ -103,10 +104,11 @@ test("public enquiry limits and failed attachment cleanup on an isolated databas
     assert.equal(count(), baseline);
     assert.equal(copy.prepare("SELECT count(*) AS n FROM discovery_leads WHERE email=?").get("enquiry-fixture@example.test").n, 0);
 
-    const saved = await post(withAttachment());
+    const saved = await post(withAttachment(enquiry({ length: "410", width: "200", height: "175" })));
     assert.equal(saved.status, 200);
     const { id } = await saved.json();
-    const row = copy.prepare("SELECT attachments FROM enquiries WHERE id=?").get(id);
+    const row = copy.prepare("SELECT attachments,message FROM enquiries WHERE id=?").get(id);
+    assert.equal(row.message, "Box design (L × W × H): 410 × 200 × 175 mm\n\nCarton specification");
     const [attachment] = JSON.parse(row.attachments);
     assert.match(attachment, /-cartons\.csv$/);
     assert.equal(await fs.readFile(path.join(data, "files", attachment), "utf8"), "Product,Quantity\nCarton,10\n");

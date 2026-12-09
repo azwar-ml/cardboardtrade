@@ -80,7 +80,8 @@ export async function proxyToBackend(req: Request, params: Promise<{ path: strin
   if (gate.error) return gate.error;
 
   const origin = req.headers.get("origin");
-  if (req.method !== "GET" && req.method !== "HEAD" && origin) {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    if (!origin) return json({ detail: "Origin required for console changes" }, 403);
     try {
       const source = new URL(origin);
       if (source.host !== req.headers.get("host") || !["http:", "https:"].includes(source.protocol)) return json({ detail: "Untrusted origin" }, 403);

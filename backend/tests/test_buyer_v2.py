@@ -21,6 +21,12 @@ def setup(tmp_path,monkeypatch):
 def evidence(text='Acme Foods manufactures food in Lahore. Cartons.'):
     return Evidence(id='page-1',kind='independent',url='https://acme.invalid/',observed_at=storage.now(),text=text,fields={'company':'Acme Foods','website':'https://acme.invalid/','city':'Lahore','country':'United States','products':['cartons'],'email':'sales@acme.invalid'})
 
+def test_buyer_market_includes_uk_and_preserves_outside_market_blocks():
+    assert geography.buyer_market('United Kingdom') == (True, '', 'GB')
+    assert geography.buyer_market('GB')[0] is True
+    assert geography.buyer_market('Pakistan')[0] is False
+    assert geography.buyer_market('Canada')[0] is False
+
 @pytest.mark.parametrize(('text','expected'),[
     ('Our startup sources custom cartons in bulk for our product line.', 'Startup bulk buyer'),
     ('Our shops procure cardboard boxes monthly for distribution.', 'Retail bulk buyer'),
@@ -47,10 +53,10 @@ def test_scope_preview_and_invalid_settings(setup,monkeypatch):
     with storage.connection() as c:assert c.execute('SELECT count(*) FROM buyer_discovery_jobs').fetchone()[0]==0
 
 @pytest.mark.parametrize(('country','allowed'),[
-    # D-008 (2026-12-02): Gulf (GCC), USA and the EU only.
+    # D-008/D-038: Gulf (GCC), UK, USA and the EU.
     ('United States',True),('UAE',True),('Saudi Arabia',True),('Qatar',True),('Kuwait',True),('Bahrain',True),('Oman',True),
     ('Germany',True),('Cyprus',True),('Netherlands',True),
-    ('UK',False),('Brazil',False),('Nigeria',False),('Australia',False),('Pakistan',False),('Turkey',False),
+    ('UK',True),('United Kingdom',True),('Brazil',False),('Nigeria',False),('Australia',False),('Pakistan',False),('Turkey',False),
     ('Iran',False),('India',False),('Narnia',False),('',False),
 ])
 def test_buyer_market_geography(country,allowed):

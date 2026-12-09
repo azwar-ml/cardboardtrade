@@ -20,13 +20,25 @@ export type BuyerQuote = {
     ship_date: string; currency: string; total: string; valid_until: string };
 };
 
+export type ShipmentBooking = {
+  quote_reference: string; provider_name: string; booking_number: string;
+  origin_hub: string; confirmed_on: string; destination: string; evidence_reference: string;
+  stage: string; next_stage: string | null;
+  handoffs: { status: string; created_at: string; evidence_reference: string; carrier_release_reference: string }[];
+};
+
 export type Deal = {
   rfq_id: string; company: string; state: string; message: string; contact: string;
   events: DealEvent[]; appointment: DealEvent | null;
   staff_id?: number | null; assignees?: { id: number; name: string }[]; can_publish_quote?: boolean;
   quotes?: BuyerQuote[]; quote?: BuyerQuote | null;
-  documents: { id: string; name: string; sender: "buyer" | "staff"; created_at: string }[];
-  delivery: { status: string; expected_date: string | null; tracking_reference: string; note: string; created_at: string }[];
+  shipments?: ShipmentBooking[];
+  documents: { id: string; name: string; sender: "buyer" | "staff"; created_at: string;
+    review_id: number | null; decision: "approved" | "changes_requested" | null;
+    review_note: string | null; reviewed_at: string | null }[];
+  delivery: { status: string; expected_date: string | null; tracking_reference: string; note: string;
+    created_at: string; proof_document_id: string | null; proof_document_name: string | null;
+    shipment_reference: string | null }[];
 };
 
 export function dealQuotes(deal: Deal) {
@@ -35,12 +47,12 @@ export function dealQuotes(deal: Deal) {
 
 export const validDealId = (id: string) => /^RFQ-[A-F0-9]{16}$/.test(id);
 
-export async function staffDeal(path: string, body?: object) {
+export async function staffDeal(path: string, body?: object, extraHeaders: Record<string, string> = {}) {
   await requireUser("buyerConversation");
   const token = (await cookies()).get("cp_session")?.value ?? "";
   return fetch(backendBase("buyer-rfq") + "/api/v1/buyer-rfq/deal-threads" + path, {
     method: body === undefined ? "GET" : "POST",
-    headers: { Cookie: `cp_session=${encodeURIComponent(token)}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: { Cookie: `cp_session=${encodeURIComponent(token)}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...extraHeaders },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
     signal: AbortSignal.timeout(10000),

@@ -1,4 +1,4 @@
-"""Versioned UN M49 country lookup and the buyer target-market rule (Gulf, USA, EU; D-008)."""
+"""Versioned UN M49 country lookup and the buyer target-market rule (Gulf, UK, USA, EU; D-008/D-038)."""
 import json
 import re
 import unicodedata
@@ -33,13 +33,14 @@ def countries():
 GULF = frozenset({'AE', 'BH', 'KW', 'OM', 'QA', 'SA'})
 EU = frozenset({'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU',
                 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK'})
+UK = frozenset({'GB'})
 USA = frozenset({'US'})
-TARGET_MARKETS = GULF | EU | USA
+TARGET_MARKETS = GULF | UK | EU | USA
 
 
 def market_group(iso2):
-    """'Gulf', 'EU', 'USA' or '' for a country outside the target markets."""
-    return 'Gulf' if iso2 in GULF else 'EU' if iso2 in EU else 'USA' if iso2 in USA else ''
+    """'Gulf', 'UK', 'EU', 'USA' or '' for a country outside the target markets."""
+    return 'Gulf' if iso2 in GULF else 'UK' if iso2 in UK else 'EU' if iso2 in EU else 'USA' if iso2 in USA else ''
 
 
 def buyer_market(value):
@@ -48,7 +49,7 @@ def buyer_market(value):
     if not row:
         return False, 'Buyer country is unknown; use a recognized country or ISO code', None
     if row['alpha2'] not in TARGET_MARKETS:
-        return False, 'Buyer country is outside the target markets (Gulf countries, USA and the European Union)', row['alpha2']
+        return False, 'Buyer country is outside the target markets (Gulf countries, UK, USA and the European Union)', row['alpha2']
     return True, '', row['alpha2']
 
 # Generic-use country-code domains that say nothing about where a company is.

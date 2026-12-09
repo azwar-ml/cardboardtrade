@@ -55,7 +55,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         {admin && <Funnel id="supplier" title="Supplier onboarding" intro="How far suppliers have got. Each line counts its own kind of record, so read it as a checklist, not a conversion rate." stages={dash.supplierFunnel} />}
-        <Funnel id="buyer" title="Buyer acquisition" intro="Genuine records in the Gulf, USA and EU only. Demo buyers are not counted. Read it as a checklist, not a conversion rate." stages={dash.buyerFunnel} />
+        <Funnel id="buyer" title="Buyer acquisition" intro="Genuine records in the Gulf, UK, USA and EU only. Demo buyers are not counted. Read it as a checklist, not a conversion rate." stages={dash.buyerFunnel} />
       </div>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">

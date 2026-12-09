@@ -146,7 +146,7 @@ def test_international_page_extracts_evidence_without_confirming_intent():
     candidate = from_evidence(Evidence(id='page-1', url=url, kind='independent',
                                       observed_at='2025-01-01', fields=fields, text=source['text_excerpt']),
                               international=True)
-    assert buyer_market(candidate['country'])[2] == buyer_market('UK')[2] == 'GB'  # UK is outside the target markets since D-008
+    assert buyer_market(candidate['country']) == (True, '', 'GB')  # UK added by owner decision D-038
     assert fields['contact_url'] == 'https://buyer.example/contact'
     assert candidate['buyer_type'] == 'Packaging importer'
     assert 'unverified' in candidate['relevance']
@@ -409,13 +409,20 @@ def test_sales_approval_rechecks_shortlist_price_for_saved_draft(bound_sales, mo
     assert api.review('sales', replacement['id'], decision, actor)['status'] == 'Approved'
 
 
-@pytest.mark.parametrize('country', ['Pakistan', 'India', 'Narnia', 'United Kingdom'])  # D-008: Gulf is now allowed
+@pytest.mark.parametrize('country', ['Pakistan', 'India', 'Narnia'])  # D-008/D-038: Gulf and UK are allowed
 def test_sales_quote_to_asian_or_unknown_destination_is_blocked(tmp_path, monkeypatch, country):
     actor, provider, _ = sales_env(tmp_path, monkeypatch)
     quote = api.add_freight(freight(provider_id=provider['id'], shipment={'destination_country': country}), actor)
     with pytest.raises(api.HTTPException) as error:
         api.add_sales(draft(freight_id=quote['id']), actor)
     assert error.value.status_code == 422 and error.value.detail.startswith('Destination:')
+
+
+def test_uk_buyer_destination_can_enter_sales_quote_flow(tmp_path, monkeypatch):
+    actor, provider, _ = sales_env(tmp_path, monkeypatch)
+    quote = api.add_freight(freight(provider_id=provider['id'], shipment={'destination_country': 'United Kingdom'}), actor)
+    sales = api.add_sales(draft(freight_id=quote['id']), actor)
+    assert sales['kind'] == 'sales'
 
 
 def test_existing_sales_record_with_asian_destination_is_flagged_not_changed(tmp_path, monkeypatch):
