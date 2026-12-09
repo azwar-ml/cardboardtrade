@@ -42,7 +42,7 @@ Blockers that can appear:
 - Incoterm cost lines are missing. CIF and CIP need at least one charge with category `insurance`. DDP needs at least one charge with category `duties_taxes`. The line can be in the freight quote charges or in the sales draft additional charges. The categories are a fixed list, so no keyword matching is needed. Creating the draft is still allowed without these lines. Only approval is blocked.
 - Door-to-door (D-010, `door_to_door_blockers`): the term must be DAP, DPU or DDP. The verified freight quote must have a seller-paid `delivery` charge. DDP also needs `import_clearance` and `duties_taxes` on that verified quote. A line typed only into the sales draft does not count, and the blocker says so.
 - The shortlist changed since the quote was built, or is no longer approved, current and complete.
-- The destination country is outside the target markets (Gulf, USA, EU; D-008) or unknown ("Destination: ..."). The same check stops `POST /sales` with a 422.
+- The destination country is outside the target markets (Gulf, UK, USA, EU; D-008) or unknown ("Destination: ..."). The same check stops `POST /sales` with a 422.
 
 Other rules:
 - The shipment quantity must equal the shortlist quantity, and the unit must be pieces (`pcs`).

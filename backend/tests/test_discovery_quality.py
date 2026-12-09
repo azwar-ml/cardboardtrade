@@ -67,7 +67,8 @@ def test_accented_name_survives_when_bytes_are_decoded_with_the_declared_charset
     'https://www.listcompany.org/Carton_Box.html', 'https://sialkotmade.com/products', 'https://ebizpk.com/x',
     'https://qatarfactories.qa/listings/acme', 'https://deutsche-exportdatenbank.de/', 'https://fmcguae.com/category/food/',
     'https://revenuebase.ai/company/x', 'https://app.ensun.io/search', 'https://acme.pk/directory/lahore',
-    'https://acme.pk/search?q=boxes'])
+    'https://acme.pk/search?q=boxes', 'https://www.google.com/maps/place/example',
+    'https://maps.app.goo.gl/example', 'https://www.yelp.com/biz/example'])
 def test_url_exclusion(url):
     assert url_exclusion(url)
 
@@ -136,6 +137,16 @@ def test_buyer_search_results_on_aggregators_are_rejected_in_report(monkeypatch,
     monkeypatch.setattr(buyer_providers, 'usage_status', lambda: {'used': 0, 'limit': 20})
     _, _, metrics = asyncio.run(buyer_providers.research_buyer({'max_queries': 1, 'source_policy': 'public', 'country': 'Germany'}, search_enabled=True))
     assert 'Directory or listing page' in metrics['sources_rejected'][0]['reason']
+
+
+def test_restricted_listing_seeds_are_rejected_before_crawling():
+    _, errors, metrics = asyncio.run(buyer_providers.research_buyer(
+        {'source_policy': 'public', 'country': 'USA', 'max_pages': 3},
+        seed_urls=['https://www.google.com/maps/place/example', 'https://www.yelp.com/biz/example']))
+    assert not errors
+    assert metrics['pages_attempted'] == 0
+    assert len(metrics['sources_rejected']) == 2
+    assert all('Directory or listing page' in item['reason'] for item in metrics['sources_rejected'])
 
 
 # ---- 3. Supplier city ----

@@ -104,7 +104,7 @@ To run this module's tests: `cd backend; .venv\Scripts\python -m pytest tests/te
 Related open questions: OQ-001, OQ-002, OQ-010, OQ-017 (#10), OQ-022, in [docs/OPEN_QUESTIONS.md](../../../docs/OPEN_QUESTIONS.md).
 - `DISCOVERY_SEARCH_PROVIDER` appears in `.env.example` and in some test servers, but the code never reads it. Search is always DuckDuckGo via SerpApi.
 - Only `admin` exists here; there is no `user` check in this module. Buyer Discovery, Buyer RFQ and Buyer Intent each have their own login check with slightly different rules (see the shared-db-and-auth context file).
-- The Origin check on admin writes allows a request with no `Origin` header; it only blocks a wrong origin.
+- The backend Origin check on admin writes allows a request with no `Origin` header for server-to-server compatibility. Browser mutations through the Next.js console proxy require a same-origin `Origin` and reject a missing one before forwarding. Keep the backend private to the application host; direct backend route coverage and the internal-call trust boundary remain part of OQ-002.
 - The "duplicate" review action does not merge data; it only marks the lead and links the target.
 - `POST /provider/check` requires a request body (`Research`) that it does not use.
 
@@ -148,3 +148,7 @@ Supplier product and stock edits and catalog replacements use the existing revis
 ## Private supplier onboarding (2026-12-06)
 
 The public sales site removed its supplier application and sell enquiry. Staff onboard suppliers through Manage supplier access. Authorized staff can still record an application in the supplier onboarding API and review previous applications. Suppliers activate their accounts with a private invitation.
+
+## Supplier verification by assignment (2026-12-07)
+
+The Verification Center scopes Supplier Managers to their suppliers and individual records assigned to them by Super Admin. The API uses the same assignment checks for the queue, detail, history, related evidence, document downloads and decisions. A record assignment grants access to that record alone. Invitation issuance, supplier activation and stock publication still require the supplier account assignment. Super Admin has full access.

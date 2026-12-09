@@ -1,13 +1,13 @@
-﻿# Cardboard Package / Cardboard Trade — Project Context
+# Cardboard Package / Cardboard Trade — Project Context
 
-Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-06 (decisions through D-030) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
+Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-09 (decisions through D-040) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
 
 ## Current decisions and status (2026-11-29)
 
 | Topic | Status | Shared understanding |
 |---|---|---|
 | Deployment | **Implemented:** Next.js + FastAPI share a local SQLite file. Per-process roles (`CARDBOARD_SERVICES`, `CARDBOARD_WORKERS`, `CARDBOARD_RUN_MIGRATIONS`, `CARDBOARD_RUN_RECOVERY`), guarded job claims, `/livez` and `/readyz`, and `TRADE_DEPLOYMENT_ID` exist since 2026-11-29. With no vars set, one process runs everything as before. Container files in `deploy/` have **not been run** with Docker. **Proposed:** three deployment roles | Today's code can run several processes on **one** machine. A second machine needs PostgreSQL (the decided target, D-011: finish the product locally first, then host on the three-server plan), job leases, shared file storage, and the frontend's direct DB writes moved behind APIs. See [microservices readiness](docs/architecture/MICROSERVICES_READINESS.md) (stages and issue register) and the [2026-12-01 acceptance report](docs/architecture/ACCEPTANCE_REPORT_2026-12-01.md) (what was exercised, benchmarks, owner decisions). `CARDBOARD_DISABLE_PROVIDERS=1` switches off every provider key for QA. Console sessions are stored hashed since 2026-12-01, so restart the frontend and backend together and the [growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md). Rust, distributed deployment, and WhatsApp are not implemented. |
-| Market eligibility | **Decided 2026-12-02 (D-008)** | We source only from verified Pakistani suppliers: an admin approves the company and its documents (D-006), and only admin-approved Pakistani suppliers can be invited to the portal (D-007). Target buyers are bulk commercial purchasers in the six Gulf (GCC) countries, the USA and the EU-27. Pakistan, the UK and every other country are outside, and unknown countries are never eligible. One rule (`buyer_market` / `buyerMarket`) is enforced at discovery, RFQ buyer linking, Ready for Matching, matching delivery places, export sales records and frontend sendouts. Existing saved buyer schedules may still contain old scopes and need a versioned migration. See the [discovery gap review](docs/architecture/DISCOVERY_CODE_GAP_REVIEW.md). |
+| Market eligibility | **Decided 2026-12-02 (D-008), expanded 2026-12-08 (D-038)** | We source only from verified Pakistani suppliers. Target buyers are bulk commercial purchasers in the six Gulf (GCC) countries, the USA, UK and EU-27. Pakistan and other out-of-scope countries remain excluded; unknown countries are never eligible. Backend/frontend geography gates accept GB/UK. UK-specific research sources and authorization remain pending. Existing saved buyer schedules may need a versioned scope migration. See the [discovery gap review](docs/architecture/DISCOVERY_CODE_GAP_REVIEW.md). |
 | Automated discovery | **Partly implemented, not proven live** | Python buyer and supplier search/crawl workflows exist. Buyer live and recurring runs have separate gates; local saved schedules were disabled when inspected. The supplier workflow uses bounded searches. Maps, social, and directory bulk connectors are not implemented. Provider activation and live yield require separate verification. |
 | Scrape history | **Partial** | Discovery jobs, candidate/lead evidence, and some cache or cooldown state are persisted. There is no complete, versioned archive of every fetched page and crawl decision. The proposed Rust service adds source snapshots, hashes, skip reasons, and retention rules. |
 | Demo and fallback | **Implemented, must be labeled** | Normal startup provisions only a configured first Super Admin. Synthetic buyers and stock are reserved for isolated QA, and the agent registry contains static metadata without sample metrics. Deterministic extraction can replace optional AI; mock email produces local artifacts, not delivered messages. Do not count any of these as verified live leads, stock, or outreach. |
@@ -21,9 +21,9 @@ The Linux workspace now has a clean local SQLite baseline at `frontend/data/trad
 
 The Linux rollback build is pinned to `a3c4b04931df` on `codex/rollback-safe`. It uses the archived service layout and the current clean-login and cost-export rules. See the [rollback runbook](deploy/RESTART_PROCEDURE.md#linux-rollback-release).
 
-## Store-first release (2026-12-04)
+## Enquiry-first release (current buyer flow; decision history from 2026-12-04 onward)
 
-The store profile serves the storefront, supplier portal and manual catalogue-to-quote workflow. Supplier discovery, buyer discovery, supplier qualification and buyer intent have a separate opt-in profile (D-019). Buyer creation accepts country directly with an optional freight lane. The storefront describes delivered quotes and the confidentiality of supplier pricing.
+The public website collects buyer enquiries and offers a guest 3D box request; it does not provide a buyer storefront, public catalog or cart. Staff review requests and invite buyers to the private portal for follow-up, documents and delivery tracking (D-028 through D-039). Supplier portal and staff-led catalogue-to-quote work remain available. Supplier discovery, buyer discovery, supplier qualification and buyer intent have a separate opt-in profile (D-019). Public launch remains on hold.
 
 The enquiry route now checks shared and trusted-visitor quotas before reading the form, bounds request size, validates every attachment before writing files, and cleans up files on a failed save. The code was exercised on disposable SQLite. Public launch remains on hold. See [D-026](docs/DECISIONS.md#d-026--bound-public-enquiry-intake-on-the-same-host).
 
@@ -57,11 +57,15 @@ The next candidate is `b8948ec`. A December 5 read-only preflight found that the
 
 ## Manager-controlled supplier access (2026-12-05)
 
-**Implemented in the working tree:** In Verification Center, Supplier Managers can create a supplier from verified Pakistani facility evidence, issue or revoke a one-time invitation for an assigned supplier, activate that supplier after its current checklist is approved, and publish or hide its eligible lots. The storefront only receives its existing buyer-safe fields. The public supplier enquiry remains a lead intake path and cannot create a portal account. See [D-023](docs/DECISIONS.md#d-023--supplier-managers-onboard-and-publish-for-assigned-suppliers).
+**Implemented in the working tree:** In Verification Center, Supplier Managers can create a supplier from verified Pakistani facility evidence, issue or revoke a one-time invitation for an assigned supplier, activate that supplier after its current checklist is approved, and review its eligible lots. Public inventory browsing was retired by D-028; the old buyer-listings API returns HTTP 410. Supplier and stock records remain internal. The public supplier enquiry cannot create a portal account. See [D-023](docs/DECISIONS.md#d-023--supplier-managers-onboard-and-publish-for-assigned-suppliers) and [D-028](docs/DECISIONS.md#d-028--buyer-quote-requests-and-internal-inventory).
 
 ## Buyer quote requests (2026-12-06)
 
 **Implemented in the working tree:** Buyers send a public enquiry or sign in to submit a plain quote request or a custom box specification with a 3D preview. /catalog redirects to /buyer. There is no public stock listing or buyer cart in this flow. Staff review the RFQ, assign follow-up, and select suitable stock from internal inventory. Existing accounts, requests and files are preserved. Each reviewed RFQ product line can have its own approved quotation and response outside the supervised pilot. See [D-028](docs/DECISIONS.md#d-028--buyer-quote-requests-and-internal-inventory).
+
+## Buyer portal excludes cart ordering (2026-12-09)
+
+**Implemented in the working tree:** Public buyers use the enquiry form or 3D box form. Invited buyers use the private portal to submit one specified quote request and follow its documents, messages and delivery. The old private cart endpoints return 410 and new requests must include a product specification. Historical cart rows remain stored but are not exposed or used. Targeted buyer portal and conversation tests passed. See [D-039](docs/DECISIONS.md#d-039--retire-buyer-cart-ordering).
 
 ## Shared sign-in and supplier invitations (2026-12-06)
 
@@ -70,6 +74,44 @@ The next candidate is `b8948ec`. A December 5 read-only preflight found that the
 ## Sales website and private customer access (2026-12-06)
 
 **Implemented in the working tree:** The public site sells packaging and offers one quote enquiry form. Its former catalog and guest buyer pages lead to the enquiry. The public supplier application is retired, and creating a supplier application through the API requires staff permission. A Supplier Manager or Super Admin invites a customer from Buyer Conversations. They can link a guest enquiry with the same email. The customer sets their own password through a one-time link. Conversations support two-way PDF sharing and delivery updates posted by assigned staff. Records from existing accounts and earlier intake are retained. The buyer RFQ schema migration adds the four new tables. See [D-030](docs/DECISIONS.md#d-030--sales-website-and-invited-customer-access).
+
+## Guest 3D box design (2026-12-07)
+
+The public quote form offers an optional rotatable 3D box preview. Guests can submit dimensions in millimetres with their message. The server validates all three axes and includes the exact dimensions in the enquiry that staff review. This uses the existing quote intake and keeps account creation invite-only. See [D-031](docs/DECISIONS.md#d-031--guest-box-design-on-the-quote-form).
+
+## Buyer document review (2026-12-07)
+
+The assigned Supplier Manager and Super Admin can approve a customer PDF or request changes in Buyer Conversations. Customers see the latest decision and note in their private request. The system keeps prior decisions with the staff audit and checks for newer reviews before saving. Existing PDFs start pending. Apply the additive buyer RFQ migration before serving this version. See [D-032](docs/DECISIONS.md#d-032--manual-buyer-document-review).
+
+## Supplier review scope (2026-12-07)
+
+Supplier Managers can review records for suppliers they manage and individual records delegated by Super Admin. The same scope applies to the Verification Center queue and counts, record details, related evidence, history, PDF downloads and decisions. A record delegation grants access to that record alone. Super Admin can review any supplier. See [D-033](docs/DECISIONS.md#d-033--supplier-verification-by-assignment).
+
+## Manual proof of delivery (2026-12-07)
+
+Posting a Delivered update requires a staff-shared PDF from the same request. The buyer can download that proof from the private delivery timeline. Earlier updates remain available, including Delivered entries that predate proof uploads. Staff enter tracking updates and upload carrier evidence manually. Apply the additive buyer RFQ migration before serving this version. See [D-034](docs/DECISIONS.md#d-034--manual-proof-of-delivery).
+
+## Private invoices and payment records (2026-12-07)
+
+Finance and Super Admin can record an externally issued invoice against an accepted buyer quotation. The invoice uses the accepted total and currency. They can record confirmed receipts, see the running balance, and reverse a mistaken entry with a reason and retained history. This screens out drafts and unaccepted quotations and keeps financial records in the private Finance workspace. The supervised quote pilot still approves quotes internally. Apply the additive buyer RFQ migration before serving this version. See [D-035](docs/DECISIONS.md#d-035--private-buyer-invoice-and-payment-records).
+
+## Current remaining work (2026-12-09)
+
+The local private preview includes the invited-buyer request, 3D box enquiry, assigned staff conversation, PDF review, proof-of-delivery requirement, manual Finance invoice and payment ledger, staff-only shipment booking/handoff, buyer price evidence and the no-cart buyer portal flow. Browser and targeted backend verification details are in dated logs; those are disposable-copy results, not a current production acceptance. Real carrier booking, customs clearance, destination agent/broker and last-mile execution remain manual and must be confirmed for each named delivery address. Provider names in the delivery plan are candidates, not booked services.
+
+Remaining priorities: (1) complete route-by-route RBAC, missing-Origin/CSRF and export-quote approval checks; (2) add only permitted and authorized buyer-research sources, then benchmark precision, duplicates and evidence quality; (3) configure and verify real email authentication, webhooks and suppression before any pilot send; (4) verify a real door-to-door shipment scope and written prices for a named destination; (5) decide and implement the needed Finance accounting closeout; (6) later, prepare multi-host deployment with PostgreSQL, private Cloudinary storage, API-owned writes, durable job leases, and latency/recovery rehearsals. Google Maps and Yelp pages remain blocked from generic persistent lead evidence. D-038 adds the UK to buyer scope and geography gates; permitted UK source connectors and authorization are still pending. The UR.io proxy proposal remains unverified and inactive. Proxy capacity does not authorize bypassing source rules or disguising automated requests.
+
+## RBAC status (2026-12-09)
+
+The staff roles are Super Admin (`admin`), Supplier Manager, Sales and Finance. The shared frontend/backend role sets agree for supplier review, buyer invitation/document review, buyer work/conversations and supplier-cost access. Supplier Manager onboarding/review, stock/catalog review, invited buyer work and Finance invoice/payment records exist. On 2026-12-09 the provider-off disposable browser workflow passed supplier onboarding, catalog replacement, product/stock edits, buyer invitation and document review, cost-export allow/deny checks, Finance invoice/payment correction, and shipment milestones through proof of delivery. It used synthetic fixtures and mock email, not business records. Ten focused backend suites passed 183 tests with one dependency warning. The Next.js console proxy now rejects browser mutations with a missing or cross-origin Origin header; its current-code browser regression check is running. Direct backend mutations still allow missing Origin for server-to-server compatibility, so network isolation and internal-call trust remain part of the audit. The complete route matrix and full live-to-draft export quote approval route still need verification. RBAC is **partly implemented, not fully audited**. Finance is manual operational recordkeeping, not a complete accounting system.
+
+## Buyer source restrictions (2026-12-08)
+
+The shared generic crawler rejects Google Maps and Yelp listing URLs, including short Google Maps links. These sites are not persisted as buyer-lead evidence through ordinary web crawling. A dedicated provider requires terms that permit the intended lead-generation use and data retention; API access alone does not grant that permission. See [Google Places policies](https://developers.google.com/maps/documentation/places/web-service/policies) and the [Yelp Places FAQ](https://docs.developer.yelp.com/docs/places-faq). No proxy or IP rotation is configured for scraping.
+
+## Buyer price evidence (2026-12-09)
+
+**Implemented in the working tree:** Assigned Super Admin and Sales can record buyer-provided price evidence against an RFQ after its buyer document is approved. Public references require staff confirmation of permitted commercial use and retention; restricted Google Maps and Yelp URLs are rejected. A second assigned staff member must approve or reject the immutable record. It is private staff comparison context and does not set or change quote pricing; no source is fetched. Targeted backend tests and the local browser flow passed. A live market price feed and truth verification remain unimplemented.
 
 ## Local data cleanup (2026-12-06)
 

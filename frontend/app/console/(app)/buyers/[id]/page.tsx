@@ -74,7 +74,7 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
           <Pill tone={elig.allowed ? "good" : elig.kind === "demo" ? "muted" : "bad"}>{elig.label}</Pill>
           <p className="text-sm">{elig.reason}</p>
         </div>
-        <p className="mt-2 text-[12.5px] text-stone">Rule: target buyers are in Gulf countries, the USA and the European Union. Country on file: <strong className="text-ink">{b.country || "not set"}</strong>.{!elig.allowed && elig.kind !== "demo" && elig.kind !== "blocked" ? " This buyer cannot be linked to an RFQ, matched or quoted unless the country on file is corrected." : ""}</p>
+        <p className="mt-2 text-[12.5px] text-stone">Rule: target buyers are in Gulf countries, the UK, the USA and the European Union. Country on file: <strong className="text-ink">{b.country || "not set"}</strong>.{!elig.allowed && elig.kind !== "demo" && elig.kind !== "blocked" ? " This buyer cannot be linked to an RFQ, matched or quoted unless the country on file is corrected." : ""}</p>
       </Panel>
       {profile.restricted && <p className="mb-3 text-sm text-stone">RFQ, matching, quotation and sourcing details are shown only to admins and to this buyer&apos;s account manager.</p>}
       <SummaryStrip items={[

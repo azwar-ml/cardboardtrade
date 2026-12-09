@@ -4,7 +4,7 @@ import sqlite3
 from typing import Annotated, Optional, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import Field
-from agents.supplier_discovery.api import admin
+from core.auth import admin
 from agents.supplier_discovery.storage import connection, now, sync_submissions
 from .models import StrictModel, CompareRequest, PriceReference, Evidence
 from .storage import decoded

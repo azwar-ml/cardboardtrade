@@ -5,7 +5,7 @@ from sqlite3 import OperationalError
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field
 
-from agents.supplier_discovery.api import supplier_reviewer
+from core.auth import supplier_reviewer
 from core.db import connection, now
 from core.profit_policy import DEFAULT_BAND
 from .pricing import StrictModel

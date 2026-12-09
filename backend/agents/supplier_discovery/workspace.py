@@ -17,8 +17,8 @@ from pydantic import BaseModel, Field
 
 from .api import admin, supplier_cost_reader, supplier_reviewer
 from .onboarding import identity
-from .portal import (LinkSupplier, RECORDS, invite_blockers, audit, decoded, eligible_stock, email_mode, history, limit, link_supplier,
-                     onboarding_verified, ready, reviewer_record, REVIEW_KINDS, router, send_access)
+from .portal import (LinkSupplier, RECORDS, invite_blockers, audit, decoded, eligible_stock, email_mode, history_rows, limit, link_supplier,
+                     onboarding_verified, ready, reviewer_record, REVIEW_KINDS, router, send_access, supplier_review_scope)
 from .storage import connection, now
 
 KINDS = ('company', 'document', 'product', 'catalog', 'stock')
@@ -264,9 +264,10 @@ def verification(kind: Optional[Literal['company', 'document', 'product', 'stock
                  page: int = Query(1, ge=1, le=100000), actor=Depends(supplier_reviewer)):
     with connection() as conn:
         ready(conn)
-        rows = conn.execute("WITH records AS (" + RECORDS + """)
-          SELECT records.*,vendors.name supplier FROM records JOIN vendors ON vendors.id=records.vendor_id
-          WHERE kind!='message' ORDER BY revision_id DESC""").fetchall()
+        scope, args = supplier_review_scope(conn, actor)
+        rows = conn.execute("WITH records AS (" + RECORDS + f""")
+          SELECT r.*,vendors.name supplier FROM records r JOIN vendors ON vendors.id=r.vendor_id
+          WHERE r.kind!='message' AND {scope} ORDER BY revision_id DESC""", args).fetchall()
         assigned_map = assignments(conn)
         people = reviewers(conn)
     needle = q.strip().casefold()
@@ -367,7 +368,8 @@ def record_detail(record_id: int, actor=Depends(supplier_reviewer)):
     from .portal import RECORDS as base
     with connection() as conn:
         ready(conn)
-        row = conn.execute(base + ' WHERE r.id=?', (record_id,)).fetchone()
+        scope, args = supplier_review_scope(conn, actor)
+        row = conn.execute(base + f' WHERE r.id=? AND {scope}', (record_id, *args)).fetchone()
         if not row:
             raise HTTPException(404, 'Record not found')
         raw = decoded(row)
@@ -379,8 +381,8 @@ def record_detail(record_id: int, actor=Depends(supplier_reviewer)):
           WHERE v.record_id=? ORDER BY r.id DESC
         """, (record_id,)).fetchall()
         mine = (assignments(conn) or {}).get(record_id)
-        company = conn.execute(base + " WHERE r.vendor_id=? AND r.kind='company'", (row['vendor_id'],)).fetchone()
-        parent = conn.execute(base + ' WHERE r.id=?', (row['parent_id'],)).fetchone() if row['parent_id'] else None
+        company = conn.execute(base + f" WHERE r.vendor_id=? AND r.kind='company' AND {scope}", (row['vendor_id'], *args)).fetchone()
+        parent = conn.execute(base + f' WHERE r.id=? AND {scope}', (row['parent_id'], *args)).fetchone() if row['parent_id'] else None
         checks = stock_checks(conn, row, raw['payload']) if row['kind'] == 'stock' else None
         verified = bool(checks) and any(lot['id'] == record_id for lot in eligible_stock(conn))
         events = conn.execute("""
@@ -397,13 +399,15 @@ def record_detail(record_id: int, actor=Depends(supplier_reviewer)):
             if content:
                 text = content['content'][:20000].decode('utf-8', 'replace')
                 preview = [line[:12] for line in list(csv.reader(io.StringIO(text)))[:12]]
-        docs = [decoded(d) for d in conn.execute(base + " WHERE r.vendor_id=? AND r.kind='document' ORDER BY r.id DESC", (row['vendor_id'],))]
+        docs = [decoded(d) for d in conn.execute(
+            base + f" WHERE r.vendor_id=? AND r.kind='document' AND {scope} ORDER BY r.id DESC",
+            (row['vendor_id'], *args))]
         def titled(item):
             item = reviewer_record(item, item['kind'], actor)
             return {**item, 'title': label(item), 'status': DECISION_STATUS.get(item['decision'], 'pending')}
         related = {'company': titled(decoded(company)) if company and company['id'] != record_id else None,
                    'parent': titled(decoded(parent)) if parent else None, 'documents': [titled(d) for d in docs]}
-    revisions = [reviewer_record(item, row['kind'], actor) for item in history(record_id)['items']]
+        revisions = [reviewer_record(item, row['kind'], actor) for item in history_rows(conn, record_id)]
     return {'record': {**record, 'status': DECISION_STATUS.get(row['decision'], 'pending'), 'title': label(record)},
             'vendor': dict(vendor), 'reviews': [dict(r) for r in reviews], 'revisions': revisions,
             'assignment': mine, 'reviewers': reviewers_list(), 'related': related, 'checks': [{'label': a, 'ok': b} for a, b in checks] if checks else None,

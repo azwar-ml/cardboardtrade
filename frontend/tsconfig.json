@@ -39,7 +39,9 @@
     ".next-stock-qa/types/**/*.ts",
     ".next-stock-qa/dev/types/**/*.ts",
     ".next-https/types/**/*.ts",
-    ".next-https/dev/types/**/*.ts"
+    ".next-https/dev/types/**/*.ts",
+    ".next-rbac-qa/types/**/*.ts",
+    ".next-rbac-qa/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

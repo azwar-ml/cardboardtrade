@@ -682,13 +682,17 @@ def history(record_id, vendor_id=None):
                               (record_id, vendor_id, vendor_id)).fetchone()
         if not record:
             raise HTTPException(404, 'Record not found')
-        rows = conn.execute("""
-          SELECT id,payload,created_at,
-             (SELECT decision FROM supplier_portal_reviews WHERE revision_id=v.id ORDER BY id DESC LIMIT 1) decision,
-             (SELECT reason FROM supplier_portal_reviews WHERE revision_id=v.id ORDER BY id DESC LIMIT 1) reason
-          FROM supplier_portal_revisions v WHERE record_id=? ORDER BY id DESC LIMIT 100
-        """, (record_id,)).fetchall()
-    return {'items': [decoded(row) for row in rows]}
+        return {'items': history_rows(conn, record_id)}
+
+
+def history_rows(conn, record_id):
+    rows = conn.execute("""
+      SELECT id,payload,created_at,
+         (SELECT decision FROM supplier_portal_reviews WHERE revision_id=v.id ORDER BY id DESC LIMIT 1) decision,
+         (SELECT reason FROM supplier_portal_reviews WHERE revision_id=v.id ORDER BY id DESC LIMIT 1) reason
+      FROM supplier_portal_revisions v WHERE record_id=? ORDER BY id DESC LIMIT 100
+    """, (record_id,)).fetchall()
+    return [decoded(row) for row in rows]
 
 
 @router.get('/records/{record_id}/history')
@@ -707,6 +711,16 @@ REVIEW_FIELDS = {
               'length_mm', 'width_mm', 'height_mm', 'warehouse', 'weight_kg', 'weight_basis', 'cbm_per_1000'},
 }
 
+def supplier_review_scope(conn, actor):
+    """Scope records using SQL alias r. A record assignment delegates only that record."""
+    if actor['role'] == 'admin':
+        return '1=1', ()
+    owner = 'EXISTS (SELECT 1 FROM vendors owner WHERE owner.id=r.vendor_id AND owner.am_user_id=?)'
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='supplier_review_assignments'").fetchone():
+        return owner, (actor['id'],)
+    delegated = 'EXISTS (SELECT 1 FROM supplier_review_assignments a WHERE a.record_id=r.id AND a.user_id=?)'
+    return f'({owner} OR {delegated})', (actor['id'], actor['id'])
+
 
 def reviewer_record(item, kind, actor):
     if actor['role'] == 'admin':
@@ -719,10 +733,13 @@ def reviewer_record(item, kind, actor):
 @router.get('/admin/records/{record_id}/history')
 def record_history_admin(record_id: int, actor=Depends(supplier_reviewer)):
     with connection() as conn:
-        row = conn.execute('SELECT kind FROM supplier_portal_records WHERE id=?', (record_id,)).fetchone()
+        ready(conn)
+        scope, args = supplier_review_scope(conn, actor)
+        row = conn.execute(f'SELECT kind FROM supplier_portal_records r WHERE r.id=? AND {scope}',
+                           (record_id, *args)).fetchone()
         if not row:
             raise HTTPException(404, 'Record not found')
-    return {'items': [reviewer_record(item, row['kind'], actor) for item in history(record_id)['items']]}
+        return {'items': [reviewer_record(item, row['kind'], actor) for item in history_rows(conn, record_id)]}
 
 
 @router.post('/records/{kind}')
@@ -920,16 +937,18 @@ def submit_onboarding(actor=Depends(supplier)):
         return {'ok': True}
 
 
-def file_response(revision_id, vendor_id=None, inline=False, document_only=False):
+def file_response(revision_id, vendor_id=None, inline=False, reviewer=None):
     with connection() as conn:
         ready(conn)
-        row = conn.execute("""
+        scope, args = supplier_review_scope(conn, reviewer) if reviewer else ('1=1', ())
+        document_only = reviewer is not None and reviewer['role'] != 'admin'
+        row = conn.execute(f"""
           SELECT f.content,json_extract(v.payload,'$.title') name,json_extract(v.payload,'$.file_kind') file_kind
           FROM supplier_portal_revisions v JOIN supplier_portal_records r ON r.id=v.record_id
           JOIN supplier_portal_files f ON f.digest=json_extract(v.payload,'$.sha256')
           WHERE v.id=? AND r.kind IN ('catalog','document') AND (? IS NULL OR r.vendor_id=?)
-            AND (NOT ? OR r.kind='document')
-        """, (revision_id, vendor_id, vendor_id, document_only)).fetchone()
+            AND (NOT ? OR r.kind='document') AND {scope}
+        """, (revision_id, vendor_id, vendor_id, document_only, *args)).fetchone()
     if not row:
         raise HTTPException(404, 'File not found')
     if inline and row['file_kind'] == 'pdf':
@@ -950,7 +969,7 @@ def download(revision_id: int, actor=Depends(supplier)):
 
 @router.get('/admin/files/{revision_id}')
 def download_admin(revision_id: int, inline: bool = False, actor=Depends(supplier_reviewer)):
-    return file_response(revision_id, inline=inline, document_only=actor['role'] != 'admin')
+    return file_response(revision_id, inline=inline, reviewer=actor)
 
 
 def copy_company_location(conn, vendor_id, payload, actor_id):
@@ -983,8 +1002,15 @@ def review(vendor_id: int, body: Review, actor=Depends(supplier_reviewer)):
     with connection() as conn:
         ready(conn)
         conn.execute('BEGIN IMMEDIATE')
-        row = conn.execute(RECORDS + ' WHERE r.vendor_id=? AND v.id=?', (vendor_id, body.revision_id)).fetchone()
+        scope, args = supplier_review_scope(conn, actor)
+        row = conn.execute(RECORDS + f' WHERE r.vendor_id=? AND v.id=? AND {scope}',
+                           (vendor_id, body.revision_id, *args)).fetchone()
         if not row:
+            if actor['role'] != 'admin' and not conn.execute(f"""
+                SELECT 1 FROM supplier_portal_revisions v JOIN supplier_portal_records r ON r.id=v.record_id
+                WHERE r.vendor_id=? AND v.id=? AND {scope}
+            """, (vendor_id, body.revision_id, *args)).fetchone():
+                raise HTTPException(404, 'Record not found')
             raise HTTPException(409, 'Review the latest supplier revision')
         from core.roles import SUPPLIER_REVIEW_ROLES
         principal = conn.execute('SELECT role FROM users WHERE id=? AND active=1', (actor['id'],)).fetchone()

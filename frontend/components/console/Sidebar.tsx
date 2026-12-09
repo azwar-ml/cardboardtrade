@@ -36,6 +36,7 @@ const groups = (admin: boolean) => [
       { href: "/console/admin/pricing", label: "Pricing & Freight", icon: Settings2 },
       { href: "/console/product-margins", label: "Product margins", icon: Settings2 },
       { href: "/console/admin/agents/buyer-discovery?tab=Export%20Quotations", label: "Export Quotations", icon: LineChart },
+      { href: "/console/finance", label: "Invoices & Payments", icon: FileSpreadsheet },
     ] : []),
   ] },
   ...(admin ? [{ title: "Administration", items: [
@@ -55,7 +56,8 @@ export default function Sidebar({ user }: { user: User }) {
       { href: "/console/buyer-conversations", label: "Buyer conversations", icon: Mail }] }]
     : user.role === "finance"
       ? [{ title: "Finance", items: [{ href: "/console/verified-inventory", label: "Verified Virtual Inventory", icon: Boxes },
-        { href: "/console/inventory", label: "Inventory and Cost Export", icon: Boxes }] }]
+        { href: "/console/inventory", label: "Inventory and Cost Export", icon: Boxes },
+        { href: "/console/finance", label: "Invoices & Payments", icon: FileSpreadsheet }] }]
       : groups(user.role === "admin").map((group) => user.role === "sales" ? {
         ...group, items: group.items.filter((item) => item.href !== "/console/uploads"),
       } : group);

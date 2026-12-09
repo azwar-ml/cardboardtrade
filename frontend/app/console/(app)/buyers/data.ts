@@ -10,7 +10,7 @@ import { buyerMarket, marketGroup } from "@/lib/trade/geography";
 
 export type Eligibility = { allowed: boolean; kind: "eligible" | "outside" | "unknown" | "demo" | "blocked"; label: string; reason: string };
 
-export const OUTSIDE_TARGET = "Not eligible: outside the target markets (Gulf, USA, EU)";
+export const OUTSIDE_TARGET = "Not eligible: outside the target markets (Gulf, UK, USA, EU)";
 
 export function eligibilityOf(country: string | null, isDemo = 0, status = "active"): Eligibility {
   const m = buyerMarket(country);
@@ -20,7 +20,7 @@ export function eligibilityOf(country: string | null, isDemo = 0, status = "acti
   }
   if (isDemo) return { allowed: false, kind: "demo", label: "Demo buyer: not used for matching", reason: "Demo buyers are fictional and are never matched or quoted." };
   if (status === "blocked") return { allowed: false, kind: "blocked", label: "Blocked buyer", reason: "This buyer is blocked." };
-  return { allowed: true, kind: "eligible", label: `Eligible (${marketGroup(m.iso2)})`, reason: "Country is in the target markets: Gulf countries, USA and the European Union." };
+  return { allowed: true, kind: "eligible", label: `Eligible (${marketGroup(m.iso2)})`, reason: "Country is in the target markets: Gulf countries, UK, USA and the European Union." };
 }
 
 function has(table: string): boolean {

@@ -158,6 +158,10 @@ async def research_buyer(filters,seed_urls=None,search_enabled=False):
     allowed=None if filters.get('source_policy',config['source_policy'])=='public' else set(filters.get('allowed_domains',config['allowed_domains']))
     unique=[];hosts=set()
     for url in urls:
+        exclusion=url_exclusion(url)
+        if exclusion:
+            metrics['sources_rejected'].append({'url':url,'reason':'Directory or listing page: '+exclusion})
+            continue
         host=domain(url)
         if not host or host in hosts:continue
         hosts.add(host)

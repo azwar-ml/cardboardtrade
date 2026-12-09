@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from agents.buyer_discovery.geography import buyer_market, countries, normalized
 from agents.export_quotes.api import delivery_point
 from agents.supplier_discovery.portal import password_hash
-from agents.supplier_discovery.api import require_console
+from core.auth import require_console
 from buyer_foundation.contracts import Evidence, RFQLineItem
 from core.auth import trusted_client_ip
 from core.db import connection, now
@@ -24,7 +24,6 @@ from .review import event
 from .storage import intake_enquiry
 
 router = APIRouter(prefix='/api/v1/buyer-portal')
-CART_LIMIT = 20
 
 
 class Input(BaseModel):
@@ -187,49 +186,25 @@ def logout(actor=Depends(principal)):
     return {'ok': True}
 
 
-class CartItem(Input):
-    reference: Optional[str] = Field(default=None, pattern=r'^CP-[A-F0-9]{12}$')
-    product: str = Field(default='', max_length=160)
-    material: str = Field(default='', max_length=100)
-    dimensions_mm: Optional[tuple[int, int, int]] = None
-    quantity: int = Field(gt=0, le=100000000)
-
-
 @router.get('/account')
 def account(actor=Depends(principal)):
     with connection() as conn:
-        cart = [{'id': row['id'], **json.loads(row['payload'])} for row in conn.execute(
-            'SELECT id,payload FROM buyer_portal_cart WHERE account_id=? ORDER BY id', (actor['id'],))]
         requests = [dict(row) for row in conn.execute("""SELECT r.id,r.created_at,
             COALESCE(w.state,'Received') state FROM buyer_portal_requests p JOIN buyer_rfqs r ON r.id=p.rfq_id
             LEFT JOIN buyer_rfq_workflow w ON w.rfq_id=r.id WHERE p.account_id=? ORDER BY r.created_at DESC LIMIT 100""",
             (actor['id'],))]
     return {'email': actor['email'], 'company': actor['company'], 'country': actor['country'],
-            'cart': cart, 'requests': requests}
+            'requests': requests}
 
 
 @router.post('/cart', status_code=201)
-def add_cart(body: CartItem, actor=Depends(principal)):
-    if body.reference:
-        raise HTTPException(410, 'Submit your packaging requirements for a quote')
-    with connection() as conn:
-        conn.execute('BEGIN IMMEDIATE')
-        if conn.execute('SELECT count(*) FROM buyer_portal_cart WHERE account_id=?', (actor['id'],)).fetchone()[0] >= CART_LIMIT:
-            raise HTTPException(409, f'The quote cart holds up to {CART_LIMIT} items')
-        if not body.product or not body.material or not body.dimensions_mm or any(not 1 <= axis <= 10000 for axis in body.dimensions_mm):
-            raise HTTPException(422, 'Enter a product, material and three dimensions between 1 and 10,000 mm')
-        payload = body.model_dump(mode='json')
-        conn.execute('INSERT INTO buyer_portal_cart(account_id,payload) VALUES(?,?)', (actor['id'], json.dumps(payload)))
-    return {'ok': True}
+def retired_cart_add(actor=Depends(principal)):
+    raise HTTPException(410, 'Cart ordering is retired. Submit one packaging specification with a quote request.')
 
 
 @router.delete('/cart/{item_id}')
-def remove_cart(item_id: int, actor=Depends(principal)):
-    with connection() as conn:
-        changed = conn.execute('DELETE FROM buyer_portal_cart WHERE id=? AND account_id=?', (item_id, actor['id'])).rowcount
-        if not changed:
-            raise HTTPException(404, 'Cart item not found')
-    return {'ok': True}
+def retired_cart_remove(item_id: int, actor=Depends(principal)):
+    raise HTTPException(410, 'Cart ordering is retired. Submit one packaging specification with a quote request.')
 
 
 class Specification(Input):
@@ -245,7 +220,7 @@ class QuoteRequest(Input):
     delivery_date: Optional[date] = None
     message: str = Field(default='', max_length=3000)
     contact: Literal['in_app', 'call', 'meeting'] = 'in_app'
-    specification: Optional[Specification] = None
+    specification: Specification
 
 
 @router.post('/requests', status_code=201)
@@ -262,16 +237,10 @@ def submit_request(body: QuoteRequest, actor=Depends(principal)):
             raise HTTPException(422, 'Enter the full delivery location ending in a supported market country')
         if body.delivery_date and body.delivery_date < date.today():
             raise HTTPException(422, 'Choose today or a future delivery date')
-        if body.specification:
-            dims = body.specification.dimensions_mm
-            if dims and any(not 1 <= axis <= 10000 for axis in dims):
-                raise HTTPException(422, 'Enter three dimensions between 1 and 10,000 mm')
-            lines = [body.specification.model_dump(mode='json')]
-        else:
-            lines = [json.loads(row['payload']) for row in conn.execute(
-                'SELECT payload FROM buyer_portal_cart WHERE account_id=? ORDER BY id', (actor['id'],))]
-            if not lines or any(line.get('reference') for line in lines):
-                raise HTTPException(409, 'Submit your packaging requirements using the new quote request form')
+        dims = body.specification.dimensions_mm
+        if dims and any(not 1 <= axis <= 10000 for axis in dims):
+            raise HTTPException(422, 'Enter three dimensions between 1 and 10,000 mm')
+        lines = [body.specification.model_dump(mode='json')]
         source = f'buyer-rfq:{actor["id"]}:{key}'
         note = '\n'.join(filter(None, (body.message, f'Contact preference: {body.contact}')))
         rfq = intake_enquiry(lambda: nullcontext(conn), {
@@ -299,7 +268,5 @@ def submit_request(body: QuoteRequest, actor=Depends(principal)):
         conn.execute("""INSERT INTO buyer_portal_request_staff(rfq_id,user_id)
             SELECT ?,u.id FROM buyer_portal_account_staff a JOIN users u ON u.id=a.staff_id
             WHERE a.account_id=? AND u.active=1 AND u.role IN ('admin','supplier_manager')""", (rfq_id, actor['id']))
-        if not body.specification:
-            conn.execute('DELETE FROM buyer_portal_cart WHERE account_id=?', (actor['id'],))
         event(conn, rfq_id, 'rfq.buyer_portal_submitted', None, {'contact': body.contact, 'line_count': len(lines)})
     return {'rfq_id': rfq_id}

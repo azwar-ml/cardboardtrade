@@ -7,7 +7,7 @@ from email.message import EmailMessage
 from fastapi import APIRouter,Cookie,Depends,File,HTTPException,Query,Request,UploadFile,Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field,ConfigDict
-from core.auth import session_user
+from core.auth import require_console
 from core.roles import BUYER_WORK_ROLES
 from agents.supplier_discovery.storage import connection,database_path,now
 from agents.supplier_stock_monitor.mail import safe_header
@@ -16,11 +16,9 @@ from .storage import auto_extract_enquiry,extract_and_persist,intake_enquiry
 from .review import workflow,transition,event,effective,validate_approval,TRANSITIONS
 
 def admin(request:Request,cp_session:Optional[str]=Cookie(default=None)):
-    with connection() as c:
-        row=session_user(c,cp_session,('id','role'))
-    if not row:raise HTTPException(401,'Sign in required')
-    if row['role'] not in BUYER_WORK_ROLES or (request.method!='GET' and row['role']!='admin'):raise HTTPException(403,'Admin access required')
-    return dict(row)
+    row=require_console(request,cp_session,BUYER_WORK_ROLES,fields=('id','role'))
+    if request.method!='GET' and row['role']!='admin':raise HTTPException(403,'Admin access required')
+    return row
 
 router=APIRouter(prefix='/api/v1/buyer-rfq',dependencies=[Depends(admin)])
 class Create(BaseModel):

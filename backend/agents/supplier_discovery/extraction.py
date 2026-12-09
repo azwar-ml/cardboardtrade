@@ -68,6 +68,10 @@ AGGREGATOR_DOMAINS = frozenset({
     'wlw.de', 'gelbeseiten.de', 'goudengids.nl', 'paginegialle.it', 'pagesjaunes.fr', 'bizapedia.com', 'volza.com',
     'importyeti.com', 'panjiva.com', 'zauba.com', 'tradeatlas.com', 'exportgenius.in', 'dubaiyellowpages.com',
     'wikipedia.org', 'wikidata.org', 'glassdoor.com', 'indeed.com', 'trustpilot.com',
+    # Platform directories are search surfaces, not reusable first-party lead evidence.
+    # Keep these out of the generic page crawler; provider-specific API terms govern any
+    # separate, non-persisted lookups.
+    'google.com', 'goo.gl', 'yelp.com',
 })
 # URL path pieces that mean "a list of companies", not one company.
 LISTING_PATH = re.compile(r'(?:^|/)(?:listings?|category|categories|directory|directories|search|companies|company-list|'

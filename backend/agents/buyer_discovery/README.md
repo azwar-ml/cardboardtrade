@@ -1,7 +1,7 @@
 # Buyer Discovery
 
 > Finds possible new buyers on the public web and puts them in a list for an admin to approve or reject.
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-09
 
 ## What it does
 An admin sets a search scope (country, city, industry, product). The module then searches the web, reads the company pages it is allowed to open, and saves each company it can prove exists as a "lead". Every lead waits in "Pending Review" until a person approves, rejects, or marks it as a duplicate. This module does not email buyers or place orders. Live web use is switched off by default.
@@ -59,7 +59,7 @@ Schema is in `schema.sql`, applied by `storage.py:migrate` (called from `main.py
 Settings borrowed from supplier discovery: `SERPAPI_API_KEY`, `DISCOVERY_SOURCE_POLICY`, `DISCOVERY_ALLOWED_DOMAINS`, `DISCOVERY_SEED_URLS`. No values are written here.
 
 ## Connections
-- **Uses:** `agents/supplier_discovery` (search provider, usage ledger, safe page fetch, HTML extraction), `agents/supplier_qualification` (Gemini client, evidence model), `buyer_foundation` (AI prompt), `agents/operations` (approval check on settings changes).
+- **Uses:** `agents/supplier_discovery` (DuckDuckGo via SerpApi or configured SearXNG, shared usage ledger, safe page fetch and HTML extraction), `agents/supplier_qualification` (Gemini client, evidence model), `buyer_foundation` (AI prompt), `agents/operations` (approval check on settings changes).
 - **Used by:** `main.py`. `buyer_intent/sources.py` reads approved leads that are linked to a buyer.
 
 ## Console UI
@@ -95,9 +95,10 @@ Related open questions: OQ-002, OQ-007, OQ-009, OQ-017 (#2, #3, #5), in [docs/OP
 - Only the SearXNG address is listed in `backend/.env.example`. The other three buyer switches are not.
 - GET routes allow any signed-in user, not only admins.
 - Country comes from the page data first, then from the website's country-code domain, then from the page text (only if the text names exactly one country). If it is still unknown, the page is excluded with the reason "Unknown geography" and is never treated as eligible. The lead table has no review state for that case (its status list is fixed), so these pages are not saved. See OQ-029.
+- Google Maps and Yelp listing URLs are blocked by the shared generic crawler. Google Places restricts copying and storing Places content outside Google services; Yelp Places content has a 24-hour cache limit and Yelp says commercial analysis is not permitted for Places integrations. Use a source only if its terms cover the intended lead research, retention and business use.
 - Country lookup (`geography.py`) reads `countries_m49.json` (UN M49 plus Taiwan; the region column is used for names, not for eligibility) and `country_aliases.json` (common names like Holland, Ivory Coast, UK, Turkiye, and ISO alpha-3 codes). Accents are ignored. `frontend/lib/trade/geography.ts` holds a copy of both tables, and `test_buyer_v2.py` fails if the two drift apart. After editing either table, update the other.
 - `lead_limit` now applies in every mode, not only international.
-- Buyer market rule (D-008): a buyer is eligible only in the Gulf (Saudi Arabia, UAE, Qatar, Kuwait, Bahrain, Oman), the USA or the 27 EU countries. `geography.py` `buyer_market()` checks this, and `market_group()` returns Gulf, EU or USA. Pakistan, the UK and the rest of Asia are outside the target market. An unknown or blank country is never eligible. Gulf countries are in Western Asia, so they are allowed by name, not by region (D-008).
+- Buyer market rule (D-008/D-038): a buyer is eligible in the Gulf (Saudi Arabia, UAE, Qatar, Kuwait, Bahrain, Oman), the UK, the USA or the 27 EU countries. `geography.py` `buyer_market()` checks this, and `market_group()` returns Gulf, UK, EU or USA. Pakistan and other out-of-scope countries remain excluded. An unknown or blank country is never eligible. Gulf countries are in Western Asia, so they are allowed by name, not by region.
 - Approving a lead with a linked buyer checks that buyer's own country with the same rule. A country outside the target markets, or an unknown or blank one, gives a 422.
 - New indexes: `buyer_discovery_leads(status)` and `(linked_buyer_id)`.
 - `storage.duplicates()` now asks SQL for only the leads that share the website domain or have a name key of a similar length, and only buyers whose name is long enough, before the fuzzy 92 percent check. The answer is the same as before. See OQ-032.
@@ -108,3 +109,10 @@ Related open questions: OQ-002, OQ-007, OQ-009, OQ-017 (#2, #3, #5), in [docs/OP
 
 ## Lead quality fixes (2026-12-02)
 Buyer queries now start from buyer segments (food manufacturer, e-commerce brand, 3PL and so on) with packaging sellers excluded, and every query uses the custom keywords. The search locale follows the target country. Directory and listing pages are refused. Industry tags are chosen by the strongest evidence, and 3PL pages are no longer "packaging wholesaler". Details: [context/lead-quality.md](context/lead-quality.md).
+
+
+## Restricted directory platforms (2026-12-08)
+Google Maps, Google Maps short links and Yelp URLs are explicitly rejected from crawler evidence. See [provider source policy](context/providers-source-policy.md) and D-037.
+
+## External source status (2026-12-09)
+Only DuckDuckGo via the shared SerpApi adapter and an optional private SearXNG endpoint are connected. TED, SAM.gov public opportunities, Companies House and Census are researched candidates only; no adapter, credentials or live calls are configured. Census is for aggregate market sizing, not named lead generation. See the [source policy](context/providers-source-policy.md) and [external provider register](../../../deliverables/deployment/EXTERNAL_PROVIDERS.md).

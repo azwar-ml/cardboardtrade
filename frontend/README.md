@@ -98,3 +98,5 @@ To run the integration regression, build the frontend, then run `ENQUIRY_QA_SOUR
 ## Known gaps
 - `npm run migrate` points at `backend/migrate_sqlite.py`. This doc did not check that file.
 - Whether the QA scripts still pass is unclear. They were not run.
+
+The public quote form includes an optional rotatable 3D box preview. Once selected, enter three whole-number dimensions from 1 to 10,000 mm. The server saves them with the enquiry for staff review. The buyer can submit the form before receiving a workspace invitation.

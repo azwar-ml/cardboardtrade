@@ -38,6 +38,9 @@ from agents.buyer_rfq.storage import migrate as migrate_buyer_rfq
 from agents.buyer_rfq.storage import recover as recover_buyer_rfq
 from agents.buyer_rfq.api import router as buyer_rfq_router
 from agents.buyer_rfq.customer_quotes import router as buyer_portal_router, staff_router as buyer_deal_threads_router
+from agents.buyer_rfq.finance import router as buyer_finance_router
+from agents.buyer_rfq.shipments import router as buyer_shipments_router
+from agents.buyer_rfq.price_evidence import router as buyer_price_evidence_router
 from agents.buyer_intent.api import router as buyer_intent_router
 from agents.buyer_intent.storage import migrate as migrate_buyer_intent
 from agents.buyer_intent.service import recover as recover_buyer_intent,worker as buyer_intent_worker
@@ -123,7 +126,7 @@ ROUTERS = {
     'catalog': (catalog_router,),
     'stock': (stock_router, draft_router, email_workspace_router, workflow_console_router, stock_webhooks),
     'buyer_discovery': (buyer_discovery_router,),
-    'buyer_rfq': (buyer_rfq_router, buyer_portal_router, buyer_deal_threads_router),
+    'buyer_rfq': (buyer_rfq_router, buyer_portal_router, buyer_deal_threads_router, buyer_finance_router, buyer_shipments_router, buyer_price_evidence_router),
     'buyer_intent': (buyer_intent_router,),
     'buyer_matching': (buyer_matching_router,),
     'operations': (operations_router, legacy_operations_router, product_margins_router),

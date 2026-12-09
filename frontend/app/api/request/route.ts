@@ -48,6 +48,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please fill in all required fields with a valid email." }, { status: 400 });
   }
 
+  const dimensions = ["length", "width", "height"].map((axis) => fd.get(axis));
+  const hasDimensions = dimensions.some((value) => value !== null);
+  if (hasDimensions && !dimensions.every((value) => typeof value === "string" &&
+    /^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 10000)) {
+    return NextResponse.json({ error: "Enter all three box dimensions as whole millimetres between 1 and 10,000." }, { status: 400 });
+  }
+  const message = hasDimensions
+    ? `Box design (L × W × H): ${dimensions.map(Number).join(" × ")} mm\n\n${required[4]}`
+    : required[4];
+
   const id = `CP-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${randomBytes(5).toString("hex").toUpperCase()}`;
   const files = fd.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   if (files.length > MAX_ENQUIRY_FILES || files.some((file) => file.size > MAX_ENQUIRY_FILE_BYTES || !OK_EXT.test(file.name))) {
@@ -71,7 +81,7 @@ export async function POST(req: Request) {
     firstName: required[0], lastName: required[1], email, phone: "",
     company: required[2], country: required[3], city: s(fd.get("city"), 100),
     product: s(fd.get("product"), 120), quantity: s(fd.get("quantity"), 120),
-    message: required[4], callback: false,
+    message, callback: false,
     attachments: attachments.map(({ name }) => `enquiries/${id}/${name}`),
   };
 
