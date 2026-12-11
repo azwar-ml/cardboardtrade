@@ -6,19 +6,20 @@ from .storage import digest,dump,now,audit
 from agents.buyer_intent.sources import load,buyer_access
 from agents.buyer_discovery.geography import buyer_row_block
 
-def owner(c,buyer,u):
+def owner(c,buyer,u,rfq_id=None):
     b=c.execute('SELECT id,name,is_demo,status FROM buyers WHERE id=?',(buyer,)).fetchone()
     if not b or b['is_demo'] or b['status']=='blocked':raise HTTPException(422,'A genuine, unblocked existing buyer is required')
-    if not buyer_access(c,buyer,u):raise HTTPException(403,'Buyer belongs to another account')
+    if not buyer_access(c,buyer,u,rfq_id):raise HTTPException(403,'Buyer belongs to another account')
     blocked=buyer_row_block(c,buyer)
     if blocked:raise HTTPException(422,blocked)
     return dict(b)
 
 def source(c,kind,id,u):
+    if u['role']=='supplier_manager' and kind!='rfq':raise HTTPException(403,'Supplier Managers can match assigned buyer RFQs only')
     if kind in ('rfq','enquiry'):
         s=load(c,kind,id,u)
         if not s.buyer_id:raise HTTPException(409,'Link a genuine buyer through the existing source workflow first')
-        owner(c,s.buyer_id,u)
+        owner(c,s.buyer_id,u,id if kind=='rfq' else None)
         if kind=='rfq':
             if s.lifecycle!='Ready for Matching' or s.review_status!='Approved source requirements':raise HTTPException(409,'RFQ must have approved requirements and be Ready for Matching')
             out=[]
@@ -56,7 +57,7 @@ def from_fields(buyer,fields):
     return Requirement(buyer_id=buyer,product=str(values.get('product') or 'Unspecified product'),material=values.get('material'),grade=values.get('grade'),gsm=values.get('gsm'),dimensions=dims,quantity=values.get('quantity'),unit=unit or '',delivery_location=values.get('delivery_location'),delivery_date=str(values['delivery_date']).split('T')[0] if values.get('delivery_date') else None,budget=values.get('budget'),currency=values.get('currency'),evidence=evidence[:40])
 
 def save(c,req,kind,id,key,version,u,approved=False):
-    owner(c,req.buyer_id,u)
+    owner(c,req.buyer_id,u,id if kind=='rfq' else None)
     try:normalized=normalize(req)
     except ValueError as e:raise HTTPException(422,str(e))
     if not any(e.quote and e.quote.strip() for e in req.evidence):raise HTTPException(422,'Original buyer/source evidence quotation is required')
@@ -68,7 +69,7 @@ def save(c,req,kind,id,key,version,u,approved=False):
 def get(c,id,u):
     row=c.execute('SELECT * FROM buyer_match_requirements WHERE id=?',(id,)).fetchone()
     if not row:raise HTTPException(404,'Requirement not found')
-    d=dict(row);buyer=owner(c,d['buyer_id'],u);d['buyer_name']=buyer['name'];d['payload']=json.loads(d['payload']);d['normalized']=json.loads(d['normalized']);d['stale']=False
+    d=dict(row);buyer=owner(c,d['buyer_id'],u,d['source_id'] if d['source_type']=='rfq' else None);d['buyer_name']=buyer['name'];d['payload']=json.loads(d['payload']);d['normalized']=json.loads(d['normalized']);d['stale']=False
     d['review_version']=c.execute('SELECT COALESCE(max(id),0) FROM buyer_match_requirement_reviews WHERE requirement_id=?',(id,)).fetchone()[0]
     if d['source_type']!='manual':
         try:v,_=source(c,d['source_type'],d['source_id'],u);d['stale']=v!=d['source_version']

@@ -15,10 +15,10 @@ from urllib.parse import urlsplit
 from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from .api import admin
+from .api import admin, supplier_cost_reader, supplier_reviewer
 from .onboarding import identity
-from .portal import (LinkSupplier, RECORDS, invite_blockers, audit, decoded, eligible_stock, email_mode, history, limit, link_supplier,
-                     ready, router, send_access)
+from .portal import (LinkSupplier, RECORDS, invite_blockers, audit, decoded, eligible_stock, email_mode, history_rows, limit, link_supplier,
+                     onboarding_verified, ready, reviewer_record, REVIEW_KINDS, router, send_access, supplier_review_scope)
 from .storage import connection, now
 
 KINDS = ('company', 'document', 'product', 'catalog', 'stock')
@@ -52,13 +52,13 @@ def days_until(day):
 
 
 def reviewers(conn):
-    return [dict(row) for row in conn.execute("SELECT id,name FROM users WHERE role='admin' AND active=1 ORDER BY name")]
+    return [dict(row) for row in conn.execute("SELECT id,name FROM users WHERE role IN ('admin','supplier_manager') AND active=1 ORDER BY name")]
 
 
 # ---------------------------------------------------------------- invitations
 
 STAGE = """CASE WHEN t.consumed_at IS NOT NULL THEN 'accepted' WHEN t.revoked_at IS NOT NULL THEN 'revoked'
-  WHEN t.expires_at<=:now THEN 'expired' WHEN t.status='Queued' THEN 'pending'
+  WHEN t.expires_at<=:now THEN 'expired' WHEN t.status IN ('Queued','Link created') THEN 'pending'
   WHEN t.status IN ('Sent','Test accepted') THEN 'sent' WHEN t.status='Delivered' THEN 'delivered'
   WHEN t.status IN ('Failed','Uncertain','Bounced','Complained','Delivery Failed') THEN 'failed'
   WHEN t.status='Delivery Delayed' THEN 'delayed' ELSE lower(t.status) END"""
@@ -85,7 +85,10 @@ def invitations(page: int = Query(1, ge=1, le=100000), q: str = Query('', max_le
     for row in rows[:25]:
         item = dict(row)
         provider = item['provider_id'] or ''
-        item['channel'] = 'mock outbox' if provider.startswith('mock-') else 'test' if provider.startswith('test-') else 'provider' if provider else 'none'
+        if item['raw_status'] == 'Link created':
+            item['channel'] = 'manual link'
+        else:
+            item['channel'] = 'mock outbox' if provider.startswith('mock-') else 'test' if provider.startswith('test-') else 'provider' if provider else 'none'
         items.append(item)
     return {'items': items, 'more': len(rows) > 25, 'page_size': 25, 'counts': counts, 'states': STAGES,
             'total': sum(counts.values()), 'mode': email_mode() or 'disabled'}
@@ -258,18 +261,21 @@ def label(record):
 def verification(kind: Optional[Literal['company', 'document', 'product', 'stock', 'catalog']] = None,
                  status: Literal['open', 'pending', 'changes_requested', 'approved', 'rejected', 'all'] = 'open',
                  q: str = Query('', max_length=160), assigned: str = Query('', max_length=12),
-                 page: int = Query(1, ge=1, le=100000), actor=Depends(admin)):
+                 page: int = Query(1, ge=1, le=100000), actor=Depends(supplier_reviewer)):
     with connection() as conn:
         ready(conn)
-        rows = conn.execute("WITH records AS (" + RECORDS + """)
-          SELECT records.*,vendors.name supplier FROM records JOIN vendors ON vendors.id=records.vendor_id
-          WHERE kind!='message' ORDER BY revision_id DESC""").fetchall()
+        scope, args = supplier_review_scope(conn, actor)
+        rows = conn.execute("WITH records AS (" + RECORDS + f""")
+          SELECT r.*,vendors.name supplier FROM records r JOIN vendors ON vendors.id=r.vendor_id
+          WHERE r.kind!='message' AND {scope} ORDER BY revision_id DESC""", args).fetchall()
         assigned_map = assignments(conn)
         people = reviewers(conn)
     needle = q.strip().casefold()
     pool = []
     for row in rows:
-        item = decoded(row)
+        if actor['role'] != 'admin' and row['kind'] not in REVIEW_KINDS:
+            continue
+        item = reviewer_record(decoded(row), row['kind'], actor)
         item['status'] = DECISION_STATUS.get(row['decision'], 'pending')
         item['title'] = label(item)
         item['age_days'] = days_since(row['created_at'])
@@ -308,16 +314,16 @@ def assign_record(record_id: int, body: Assign, actor=Depends(admin)):
         if not has_table(conn, 'supplier_review_assignments'):
             raise HTTPException(503, 'Supplier workspace migration is required (run agents.supplier_discovery.portal_migration)')
         conn.execute('BEGIN IMMEDIATE')
-        record = conn.execute('SELECT vendor_id FROM supplier_portal_records WHERE id=?', (record_id,)).fetchone()
+        record = conn.execute('SELECT vendor_id,kind FROM supplier_portal_records WHERE id=?', (record_id,)).fetchone()
         if not record:
             raise HTTPException(404, 'Record not found')
         if body.user_id is None:
             conn.execute('DELETE FROM supplier_review_assignments WHERE record_id=?', (record_id,))
             audit(conn, record['vendor_id'], actor['id'], 'Reviewer removed', f'record {record_id}')
             return {'ok': True}
-        person = conn.execute("SELECT name FROM users WHERE id=? AND role='admin' AND active=1", (body.user_id,)).fetchone()
-        if not person:
-            raise HTTPException(422, 'Choose an active admin as reviewer')
+        person = conn.execute("SELECT name,role FROM users WHERE id=? AND role IN ('admin','supplier_manager') AND active=1", (body.user_id,)).fetchone()
+        if not person or (person['role'] == 'supplier_manager' and record['kind'] not in REVIEW_KINDS):
+            raise HTTPException(422, 'Choose an active reviewer authorized for this record')
         conn.execute("""INSERT INTO supplier_review_assignments(record_id,user_id,assigned_by,assigned_at) VALUES(?,?,?,?)
                         ON CONFLICT(record_id) DO UPDATE SET user_id=excluded.user_id,assigned_by=excluded.assigned_by,assigned_at=excluded.assigned_at""",
                      (record_id, body.user_id, actor['id'], now()))
@@ -342,6 +348,7 @@ def stock_checks(conn, record, payload):
     return [
         ('Company profile approved', bool(company and company['decision'] == 'Approved')),
         ('At least one business document approved', any(d['decision'] == 'Approved' for d in docs)),
+        ('Current onboarding checklist approved', onboarding_verified(conn, vendor_id)),
         ('Product approved', bool(product and product['decision'] == 'Approved')),
         ('This stock revision approved', record['decision'] == 'Approved'),
         ('Approval still matches the current company and product revisions',
@@ -357,14 +364,16 @@ def stock_checks(conn, record, payload):
 
 
 @router.get('/admin/records/{record_id}')
-def record_detail(record_id: int, actor=Depends(admin)):
+def record_detail(record_id: int, actor=Depends(supplier_reviewer)):
     from .portal import RECORDS as base
     with connection() as conn:
         ready(conn)
-        row = conn.execute(base + ' WHERE r.id=?', (record_id,)).fetchone()
+        scope, args = supplier_review_scope(conn, actor)
+        row = conn.execute(base + f' WHERE r.id=? AND {scope}', (record_id, *args)).fetchone()
         if not row:
             raise HTTPException(404, 'Record not found')
-        record = decoded(row)
+        raw = decoded(row)
+        record = reviewer_record(raw, row['kind'], actor)
         vendor = conn.execute('SELECT id,name,email,status FROM vendors WHERE id=?', (row['vendor_id'],)).fetchone()
         reviews = conn.execute("""
           SELECT r.id,r.revision_id,r.decision,r.reason,r.created_at,u.name actor_name FROM supplier_portal_reviews r
@@ -372,15 +381,15 @@ def record_detail(record_id: int, actor=Depends(admin)):
           WHERE v.record_id=? ORDER BY r.id DESC
         """, (record_id,)).fetchall()
         mine = (assignments(conn) or {}).get(record_id)
-        company = conn.execute(base + " WHERE r.vendor_id=? AND r.kind='company'", (row['vendor_id'],)).fetchone()
-        parent = conn.execute(base + ' WHERE r.id=?', (row['parent_id'],)).fetchone() if row['parent_id'] else None
-        checks = stock_checks(conn, row, record['payload']) if row['kind'] == 'stock' else None
+        company = conn.execute(base + f" WHERE r.vendor_id=? AND r.kind='company' AND {scope}", (row['vendor_id'], *args)).fetchone()
+        parent = conn.execute(base + f' WHERE r.id=? AND {scope}', (row['parent_id'], *args)).fetchone() if row['parent_id'] else None
+        checks = stock_checks(conn, row, raw['payload']) if row['kind'] == 'stock' else None
         verified = bool(checks) and any(lot['id'] == record_id for lot in eligible_stock(conn))
         events = conn.execute("""
           SELECT p.action,p.detail,p.created_at,u.name actor_name FROM supplier_portal_audit p LEFT JOIN users u ON u.id=p.actor_id
           WHERE p.vendor_id=? ORDER BY p.id DESC LIMIT 30""", (row['vendor_id'],)).fetchall()
         qualification = None
-        if has_table(conn, 'qualification_jobs'):
+        if actor['role'] == 'admin' and has_table(conn, 'qualification_jobs'):
             qualification = conn.execute("""SELECT j.status,j.review_status,j.report FROM qualification_jobs j JOIN discovery_leads l ON l.id=j.lead_id
                                             WHERE l.linked_vendor_id=? AND j.kind='verification' ORDER BY j.id DESC LIMIT 1""", (row['vendor_id'],)).fetchone()
         preview = None
@@ -390,16 +399,19 @@ def record_detail(record_id: int, actor=Depends(admin)):
             if content:
                 text = content['content'][:20000].decode('utf-8', 'replace')
                 preview = [line[:12] for line in list(csv.reader(io.StringIO(text)))[:12]]
-        docs = [decoded(d) for d in conn.execute(base + " WHERE r.vendor_id=? AND r.kind='document' ORDER BY r.id DESC", (row['vendor_id'],))]
+        docs = [decoded(d) for d in conn.execute(
+            base + f" WHERE r.vendor_id=? AND r.kind='document' AND {scope} ORDER BY r.id DESC",
+            (row['vendor_id'], *args))]
         def titled(item):
+            item = reviewer_record(item, item['kind'], actor)
             return {**item, 'title': label(item), 'status': DECISION_STATUS.get(item['decision'], 'pending')}
         related = {'company': titled(decoded(company)) if company and company['id'] != record_id else None,
                    'parent': titled(decoded(parent)) if parent else None, 'documents': [titled(d) for d in docs]}
-    revisions = history(record_id)['items']
+        revisions = [reviewer_record(item, row['kind'], actor) for item in history_rows(conn, record_id)]
     return {'record': {**record, 'status': DECISION_STATUS.get(row['decision'], 'pending'), 'title': label(record)},
             'vendor': dict(vendor), 'reviews': [dict(r) for r in reviews], 'revisions': revisions,
             'assignment': mine, 'reviewers': reviewers_list(), 'related': related, 'checks': [{'label': a, 'ok': b} for a, b in checks] if checks else None,
-            'verified': verified, 'activity': [dict(e) for e in events], 'preview': preview,
+            'verified': verified, 'activity': [dict(e) for e in events] if actor['role'] == 'admin' else [], 'preview': preview,
             'advisory': dict(qualification) if qualification else None}
 
 
@@ -481,7 +493,7 @@ def inventory(q: str = Query('', max_length=160), page: int = Query(1, ge=1, le=
               vendor_id: Optional[int] = Query(None, gt=0), currency: Optional[Literal['PKR', 'USD', 'EUR', 'GBP', 'AED']] = None,
               min_qty: Optional[int] = Query(None, ge=0), max_moq: Optional[int] = Query(None, ge=1),
               category: str = Query('', max_length=120), freshness: Literal['', 'fresh', 'aging', 'expiring'] = '',
-              sort: Literal['confirmed', 'quantity', 'price', 'supplier'] = 'confirmed', actor=Depends(admin)):
+              sort: Literal['confirmed', 'quantity', 'price', 'supplier'] = 'confirmed', actor=Depends(supplier_cost_reader)):
     with connection() as conn:
         ready(conn)
         lots = [enrich(lot) for lot in eligible_stock(conn)]
@@ -536,6 +548,7 @@ def supplier_facts(conn):
         if row['vendor_id'] in facts:
             facts[row['vendor_id']]['portal'] = ('suspended' if row['suspended'] else 'active' if row['email_verified_at'] else
                                                   'invited' if row['vendor_id'] in open_invites else 'account_opened')
+    previous_approvals = []
     for row in conn.execute(RECORDS + " WHERE r.kind!='message'"):
         fact = facts.get(row['vendor_id'])
         if not fact:
@@ -544,6 +557,8 @@ def supplier_facts(conn):
             fact['pending'] += 1
         if row['kind'] == 'company':
             fact['verification'] = {None: 'pending', 'Approved': 'verified', 'Rejected': 'rejected', 'Changes requested': 'changes_requested'}[row['decision']]
+            if row['decision'] == 'Approved':
+                previous_approvals.append(row['vendor_id'])
         elif row['kind'] == 'product':
             fact['products'] += 1
             fact['approved_products'] += row['decision'] == 'Approved'
@@ -551,6 +566,9 @@ def supplier_facts(conn):
             confirmed = json.loads(row['payload']).get('confirmed')
             if confirmed and (not fact['last_confirmed'] or confirmed > fact['last_confirmed']):
                 fact['last_confirmed'] = confirmed
+    for vendor_id in previous_approvals:
+        if not onboarding_verified(conn, vendor_id):
+            facts[vendor_id]['verification'] = 'pending'
     for lot in eligible_stock(conn):
         if lot['vendor_id'] in facts:
             facts[lot['vendor_id']]['verified_lots'] += 1

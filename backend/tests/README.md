@@ -32,7 +32,7 @@ So the normal test run cannot spend provider credits or send email. Many tests a
 ## Automated tests (run by pytest)
 | Test file | What it covers | Module |
 |---|---|---|
-| `test_agent_registry.py` | The `/api/v1/agents` list and its statuses | `main.py`, `mock_catalog.py` |
+| `test_agent_registry.py` | The `/api/v1/agents` list and its statuses | `main.py`, `catalog_metadata.py` |
 | `test_automation.py` | Supplier discovery automation: scheduling, search budget, extraction | `agents/supplier_discovery` |
 | `test_discovery.py` | Supplier discovery: sources, crawling safety, search providers, leads | `agents/supplier_discovery` |
 | `test_scheduler_runtime.py` | Discovery scheduler runtime and restart behaviour | `agents/supplier_discovery`, `main.py` |
@@ -69,6 +69,14 @@ The "what it covers" column comes from the file names, the imports and the test 
 
 ## Manual and live scripts (not run by pytest)
 These files are not named `test_*.py`, so pytest skips them.
+
+**Offline lead quality (`bench_lead_quality.py`).** From `backend`, run:
+
+```sh
+CARDBOARD_DISABLE_PROVIDERS=1 STOCK_EMAIL_MODE=mock PYTHONPATH=. python tests/bench_lead_quality.py
+```
+
+The report includes role, market, and lead acceptance scores, duplicate precision and recall, evidence coverage, and each case's result. It uses 24 fictional company pages and 12 labeled identity pairs from [the corpus](fixtures/lead_quality_corpus.json). Evidence coverage counts eligible pages the extractor missed, so rejecting a difficult lead cannot improve the score. The script installs a socket guard before loading application code and runs duplicate lookups in memory. These are post-fetch fixture measurements. Live search yield, purchasing intent, and real-world accuracy need separate evidence.
 
 **Benchmark (`bench_perf.py`).** Manual, not collected by pytest. `build <folder>` makes a synthetic database (200 suppliers, 5,000 catalog products with fresh stock, 500 buyer leads, 300 buyers, 300 match jobs, 2,000 price references); `run <folder>` times the hot paths on a throw-away copy and counts SQL statements. It never touches `frontend/data/trade.db`. Add `--match-jobs 12` to keep matching runs short, and `--legacy` to time the old per-job inventory read.
 

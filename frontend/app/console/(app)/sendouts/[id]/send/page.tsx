@@ -14,21 +14,21 @@ export const metadata = { title: "Send" };
 
 async function send(fd: FormData) {
   "use server";
-  const user = await requireUser();
+  const user = await requireUser("buyerWork");
   const id = Number(fd.get("id"));
   await sendAll(id, user.id);
   redirect(`/console/sendouts/${id}/send`);
 }
 async function reply(fd: FormData) {
   "use server";
-  await requireUser();
+  await requireUser("buyerWork");
   const id = Number(fd.get("id"));
   db().prepare("UPDATE sendout_messages SET status = 'replied', reply_note = ? WHERE id = ? AND sendout_id = ?").run(String(fd.get("note") ?? "") || "Replied", Number(fd.get("mid")), id);
   revalidatePath(`/console/sendouts/${id}/send`);
 }
 
 export default async function Send({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  await requireUser("buyerWork");
   const id = Number((await params).id);
   const s = getSendout(id);
   if (!s) notFound();

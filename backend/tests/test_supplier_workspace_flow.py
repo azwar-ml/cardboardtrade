@@ -1,5 +1,4 @@
 """Admin workspace endpoints for the supplier pages: enquiries, invitations, verification, inventory, directory."""
-import base64
 import datetime as dt
 import re
 import sqlite3
@@ -41,6 +40,30 @@ def build(tmp_path, monkeypatch):
     return app, path
 
 
+ONBOARDING_PROFILE = {
+    'registration': 'QA-REG', 'tax_registration': 'QA-NTN', 'representative': 'Fixture contact',
+    'phone': '03001234567', 'operating_since': '2000-01-01',
+}
+
+
+def upload_checklist(client):
+    documents = []
+    for document_type in ('registration', 'tax', 'authority', 'facility', 'history', 'bank'):
+        response = client.post(f'{BASE}/files/document', json={
+            'name': 'sample.pdf', 'content': 'JVBERi0xLjQK', 'document_type': document_type,
+        })
+        assert response.status_code == 200, response.text
+        documents.append(response.json())
+    return documents
+
+
+def complete_checklist(client):
+    documents = upload_checklist(client)
+    response = client.post(f'{BASE}/onboarding/submit')
+    assert response.status_code == 200, response.text
+    return documents
+
+
 def apply(client, company, email, phone='03001234567'):
     response = client.post(f'{APPS}/applications', json={
         'company': company, 'representative': 'Test Person', 'email': email, 'phone': phone, 'address': 'Industrial Estate',
@@ -52,8 +75,8 @@ def apply(client, company, email, phone='03001234567'):
 def test_application_workspace(tmp_path, monkeypatch):
     app, _ = build(tmp_path, monkeypatch)
     admin, public = TestClient(app, cookies={'cp_session': 'admin'}), TestClient(app)
-    first = apply(public, 'Workspace Alpha', 'alpha@example.test')
-    second = apply(public, 'Workspace Alpha Ltd', 'alpha@example.test', '03007654321')
+    first = apply(admin, 'Workspace Alpha', 'alpha@example.test')
+    second = apply(admin, 'Workspace Alpha Ltd', 'alpha@example.test', '03007654321')
     listing = admin.get(f'{APPS}/applications').json()
     assert listing['total'] == 2 and listing['counts'] == {'Enquiry received': 2} and listing['duplicates'] == 1
     assert admin.get(f'{APPS}/applications', params={'status': 'Approved'}).json()['items'] == []
@@ -74,13 +97,14 @@ def test_application_workspace(tmp_path, monkeypatch):
     assert admin.post(f'{APPS}/applications/{second}/review', json={'action': 'Rejected', 'reason': 'Duplicate'}).status_code == 200
     # public callers and sales sessions see nothing
     assert public.get(f'{APPS}/applications').status_code == 401
+    assert public.post(f'{APPS}/applications', json={}).status_code == 401
     assert public.post(f'{APPS}/applications/{first}/assign', json={'user_id': 1}).status_code == 401
 
 
 def test_invitation_workspace_uses_mock_outbox(tmp_path, monkeypatch):
     app, path = build(tmp_path, monkeypatch)
     admin, public = TestClient(app, cookies={'cp_session': 'admin'}), TestClient(app)
-    application = apply(public, 'Invite Me Ltd', 'invite@example.test')
+    application = apply(admin, 'Invite Me Ltd', 'invite@example.test')
     target = {'application_id': application}
     blocked = admin.post(f'{BASE}/admin/invitations/preview', json=target).json()
     assert blocked['blockers'] and blocked['mode'] == 'mock'
@@ -111,6 +135,56 @@ def test_invitation_workspace_uses_mock_outbox(tmp_path, monkeypatch):
     assert public.get(f'{BASE}/admin/invitations').status_code == 401
 
 
+def test_manager_creates_single_use_manual_invitation(tmp_path, monkeypatch):
+    app, path = build(tmp_path, monkeypatch)
+    with closing(sqlite3.connect(path)) as conn, conn:
+        for user_id, token in ((3, 'assigned-manager'), (4, 'other-manager')):
+            conn.execute("INSERT INTO users VALUES(?,?,?,'supplier_manager',1)",
+                         (user_id, token, token + '@example.test'))
+            conn.execute("INSERT INTO sessions VALUES(?,?,'2099-01-01')", (portal.digest(token), user_id))
+    manager = TestClient(app, cookies={'cp_session': 'assigned-manager'})
+    other_manager = TestClient(app, cookies={'cp_session': 'other-manager'})
+    admin = TestClient(app, cookies={'cp_session': 'admin'})
+    supplier = TestClient(app)
+
+    def unexpected_email(*_args):
+        raise AssertionError('Manual invitations must never send an email')
+
+    monkeypatch.setattr(portal, 'deliver', unexpected_email)
+    email = 'manager-invite@example.test'
+    result = manager.post(f'{BASE}/admin/managed-suppliers', json={
+        'company': 'Manager Supplier', 'email': email, 'city': 'Lahore',
+        'address': 'Industrial Estate', 'evidence': 'Reviewed company registration',
+    })
+    assert result.status_code == 201, result.text
+    vendor = result.json()['vendor_id']
+    invite_url = f'{BASE}/admin/vendors/{vendor}/invite'
+    payload = {'delivery': 'manual'}
+    assert supplier.post(invite_url, json=payload).status_code == 401
+    assert other_manager.post(invite_url, json=payload).status_code == 403
+    result = manager.post(invite_url, json=payload)
+    assert result.status_code == 200, result.text
+    invitation = result.json()
+    link = re.fullmatch(r'http://127\.0\.0\.1:3121/supplier/register\?token=([A-Za-z0-9_-]{43})', invitation['invitation_url'])
+    assert link and invitation['mode'] == 'manual'
+    token = link[1]
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute('SELECT digest,provider_id FROM supplier_access_tokens WHERE id=?',
+                            (invitation['id'],)).fetchone() == (portal.digest(token), None)
+    pending = admin.get(f'{BASE}/admin/invitations', params={'state': 'pending'}).json()['items']
+    assert len(pending) == 1 and pending[0]['channel'] == 'manual link'
+    assert 'invitation_url' not in pending[0]
+    assert manager.post(invite_url, json=payload).status_code == 409
+    setup = {'token': token, 'password': PASSWORD}
+    assert supplier.post(f'{BASE}/register', json=setup).status_code == 200
+    assert supplier.post(f'{BASE}/register', json=setup).status_code == 400
+    credentials = {'email': email, 'password': PASSWORD}
+    assert supplier.post(f'{BASE}/login', json=credentials).status_code == 200
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("UPDATE vendors SET status='blocked' WHERE id=?", (vendor,))
+    assert supplier.post(f'{BASE}/login', json=credentials).status_code == 401
+
+
 def test_verification_inventory_and_directory(tmp_path, monkeypatch):
     app, path = build(tmp_path, monkeypatch)
     admin = TestClient(app, cookies={'cp_session': 'admin'})
@@ -137,14 +211,15 @@ def test_verification_inventory_and_directory(tmp_path, monkeypatch):
         assert client.post(f'{BASE}/login', json={'email': email, 'password': PASSWORD}).status_code == 200
     today = dt.datetime.now(dt.timezone.utc).date().isoformat()
     later = (dt.datetime.now(dt.timezone.utc).date() + dt.timedelta(days=30)).isoformat()
-    company = one.post(f'{BASE}/records/company', json={'key': 'profile', 'title': 'Existing Supplier', 'country': 'Pakistan', 'city': 'Lahore', 'facility_address': 'Industrial Estate'}).json()
+    company = one.post(f'{BASE}/records/company', json={'key': 'profile', 'title': 'Existing Supplier', 'country': 'Pakistan', 'city': 'Lahore', 'facility_address': 'Industrial Estate', **ONBOARDING_PROFILE}).json()
     product = one.post(f'{BASE}/records/product', json={'key': 'sku', 'title': 'Mailer', 'category': 'Mailer boxes', 'material': 'Kraft', 'gsm': 180, 'ply': 5}).json()
     stock = one.post(f'{BASE}/records/stock', json={'key': 'lot', 'title': 'Mailer lot', 'parent_id': product['id'], 'quantity': 900, 'moq': 100, 'price': '1.50',
                      'currency': 'USD', 'valid_until': later, 'confirmed': today, 'length_mm': 300, 'width_mm': 200, 'height_mm': 100, 'warehouse': 'Lahore',
                      'availability': 'Ready stock', 'evidence': 'Counted', 'lead_days': 5}).json()
-    doc = one.post(f'{BASE}/files/document', json={'name': 'cert.pdf', 'content': base64.b64encode(b'%PDF-1.4\n').decode()}).json()
+    documents = complete_checklist(one)
+    doc = documents[0]
     queue = admin.get(f'{BASE}/admin/verification').json()
-    assert queue['by_kind'] == {'company': 1, 'document': 1, 'product': 1, 'catalog': 0, 'stock': 1} and queue['assignments_enabled']
+    assert queue['by_kind'] == {'company': 1, 'document': 6, 'product': 1, 'catalog': 0, 'stock': 1} and queue['assignments_enabled']
     assert admin.get(f'{BASE}/admin/verification', params={'kind': 'stock'}).json()['total'] == 1
     assert admin.get(f'{BASE}/admin/verification', params={'q': 'nomatch'}).json()['total'] == 0
     # the stock lot explains why it is not verified yet, and AI/other paths never verify it
@@ -155,7 +230,7 @@ def test_verification_inventory_and_directory(tmp_path, monkeypatch):
     assert admin.post(f'{BASE}/admin/records/{stock["id"]}/assign', json={'user_id': 1}).status_code == 200
     assert admin.get(f'{BASE}/admin/records/{stock["id"]}').json()['assignment']['assigned_name'] == 'Admin One'
     assert admin.post(f'{BASE}/admin/vendors/1/review', json={'revision_id': stock['revision_id'], 'decision': 'Approved', 'reason': 'x'}).status_code == 409
-    for item in (doc, company, product, stock):
+    for item in (*documents, company, product, stock):
         assert admin.post(f'{BASE}/admin/vendors/1/review', json={'revision_id': item['revision_id'], 'decision': 'Approved', 'reason': 'Reviewed'}).status_code == 200
     assert admin.get(f'{BASE}/admin/records/{stock["id"]}').json()['verified'] is True
     lots = admin.get(f'{BASE}/admin/inventory').json()
@@ -195,7 +270,7 @@ def test_verification_inventory_and_directory(tmp_path, monkeypatch):
     assert admin.get(f'{BASE}/admin/inventory', params={'category': 'kraft'}).json()['total'] == 1
     assert admin.get(f'{BASE}/admin/inventory', params={'category': 'glass'}).json()['total'] == 0
     assert admin.get(f'{BASE}/admin/inventory', params={'freshness': 'expiring'}).json()['total'] == 0
-    assert admin.get(f'{BASE}/admin/verification', params={'status': 'approved'}).json()['total'] == 4
+    assert admin.get(f'{BASE}/admin/verification', params={'status': 'approved'}).json()['total'] == 9
     # a changed submission needs a new review and drops out of verified inventory
     one.post(f'{BASE}/records/stock', json={'key': 'lot', 'title': 'Mailer lot', 'parent_id': product['id'], 'quantity': 800, 'moq': 100, 'price': '1.50',
              'currency': 'USD', 'valid_until': later, 'confirmed': today, 'length_mm': 300, 'width_mm': 200, 'height_mm': 100, 'warehouse': 'Lahore',
@@ -230,3 +305,12 @@ def test_migration_tops_up_assignment_table(tmp_path, monkeypatch):
     assert portal_migration.migrate(path) is not None
     assert portal_migration.migrate(path) is None
     assert admin.get(f'{BASE}/admin/verification').json()['assignments_enabled'] is True
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute('DROP TABLE supplier_buyer_listings')
+    public = TestClient(app)
+    assert public.get(f'{BASE}/public/buyer-listings').status_code == 410
+    backup = portal_migration.migrate(path)
+    assert backup is not None and portal_migration.migrate(path) is None
+    assert public.get(f'{BASE}/public/buyer-listings').status_code == 410
+    with closing(sqlite3.connect(backup)) as snapshot, closing(sqlite3.connect(path)) as migrated:
+        assert snapshot.execute('SELECT * FROM vendors').fetchall() == migrated.execute('SELECT * FROM vendors').fetchall()

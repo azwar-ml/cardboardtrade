@@ -22,8 +22,8 @@ export default async function SupplierEnquiries({ searchParams }: { searchParams
   if (assigned) query.set("assigned", assigned);
   const result = await applicationsGet<Data>(`/applications?${query}`);
   const keep = { q, status, assigned };
-  const head = <PageHead title="Supplier Enquiries" sub="Applications submitted through the public Become a Supplier form. Review each one, then approve it so the supplier can be invited." >
-    <Link href="/become-a-supplier" className="btn btn-line !h-10 text-ink" target="_blank">Open public form</Link>
+  const head = <PageHead title="Supplier Enquiries" sub="Review earlier supplier applications. Open Manage supplier access to onboard a supplier.">
+    <Link href="/console/verification/suppliers" className="btn btn-line !h-10 text-ink">Manage supplier access</Link>
   </PageHead>;
   if (!result.ok) return <>{head}<ErrorState what="Supplier enquiries" failure={result} retryHref="/console/supplier-enquiries" /></>;
   const d = result.data;
@@ -49,8 +49,8 @@ export default async function SupplierEnquiries({ searchParams }: { searchParams
     <Panel className="overflow-x-auto">
       {d.items.length === 0 ? (
         <EmptyState title={filtered ? "No applications match these filters" : "No supplier applications yet"}
-          actions={filtered ? <Link className="btn btn-ink !h-9 !px-3 text-sm" href="/console/supplier-enquiries">Clear filters</Link> : <Link className="btn btn-ink !h-9 !px-3 text-sm" href="/become-a-supplier" target="_blank">Open the public form</Link>}>
-          {filtered ? "Try a shorter search or a different status." : "Applications appear here as soon as a supplier submits the public Become a Supplier form. Each one gets a reference number and is checked for duplicates."}
+          actions={filtered ? <Link className="btn btn-ink !h-9 !px-3 text-sm" href="/console/supplier-enquiries">Clear filters</Link> : <Link className="btn btn-ink !h-9 !px-3 text-sm" href="/console/verification/suppliers">Manage supplier access</Link>}>
+          {filtered ? "Try a shorter search or a different status." : "Use Manage supplier access to onboard a supplier."}
         </EmptyState>
       ) : (
         <table className="w-full text-left">

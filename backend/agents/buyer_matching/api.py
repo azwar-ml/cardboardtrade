@@ -2,12 +2,18 @@ import json
 from decimal import Decimal
 from typing import Literal,Optional
 from uuid import uuid4
-from fastapi import APIRouter,Depends,BackgroundTasks,HTTPException,Query
+from fastapi import APIRouter,Depends,BackgroundTasks,Cookie,HTTPException,Query,Request
 from pydantic import Field
-from agents.buyer_intent.api import user,reviewer,admin
+from core.auth import admin
+from core.auth import require_console
+from core.roles import BUYER_MATCH_ROLES
 from .models import Strict,Requirement,Run,Reason,Decision,Selection,Settings
 from .storage import connection,settings as config,now,digest,dump,audit
 from . import requirements,inventory,service,engine,ai
+
+def user(request: Request, cp_session: Optional[str] = Cookie(default=None)):
+    return require_console(request, cp_session, BUYER_MATCH_ROLES)
+
 
 router=APIRouter(prefix='/api/v1/buyer-matching',dependencies=[Depends(user)])
 class Import(Strict):
@@ -46,8 +52,31 @@ def candidates(c,id):
         d={'id':row['id'],'job_id':id,**json.loads(row['payload'])};last=c.execute('SELECT * FROM buyer_match_decisions WHERE candidate_id=? ORDER BY id DESC LIMIT 1',(row['id'],)).fetchone()
         d['decision']=dict(last) if last else None;d['review_version']=last['id'] if last else 0;out.append(d)
     return sorted(out,key=lambda d:(d['status'] not in engine.COMPATIBLE,-engine.number(d['score'])))
+def sales_candidate(candidate):
+    offer_fields = ('catalog_id', 'supplier', 'product', 'material', 'grade', 'gsm', 'dimensions_mm',
+                    'quantity', 'unit', 'moq', 'lead_days', 'valid_until', 'freshness', 'verified')
+    def technical(text):
+        return not any(word in text.lower() for word in ('price', 'currency', 'freight', 'budget'))
+    result = {**candidate, 'offer': {key: candidate['offer'].get(key) for key in offer_fields},
+              'unit_price': None, 'price_comparable': False, 'price_comparison': 'Finance review required'}
+    for key in ('checks', 'failed_constraints', 'uncertain_fields', 'explanation', 'recommended_actions'):
+        result[key] = [line for line in candidate.get(key, []) if technical(str(line))]
+    result['ranking_reasons'] = [factor for factor in candidate['ranking_reasons'] if technical(factor['reason'])]
+    result['score'] = str(min(Decimal(100), sum(engine.number(factor['points']) for factor in result['ranking_reasons'])))
+    return result
+
+
+def visible_job_data(job, actor):
+    if actor['role'] == 'admin':
+        return job
+    result = job.get('result') or {}
+    return {**job, 'result': {key: result[key] for key in ('code', 'inventory_count', 'evaluated', 'truncated') if key in result},
+            'error': 'Matching did not complete' if job.get('error') else None}
+
+
 def shortlist_data(c,row,u,state=None):
     d=dict(row);job=service.get_job(c,row['job_id'],u,state);d['payload']=json.loads(d['payload']);d['stale']=job['stale'] or job['needs_clarification'];d['buyer_name']=job['requirement']['buyer_name']
+    d['delivery_location'] = job['requirement']['payload'].get('delivery_location')
     ids=[a['candidate_id'] for a in d['payload']['allocations']]
     cands=candidates(c,row['job_id'])
     d['stale']=d['stale'] or any(x['id'] in ids and x['decision'] and x['decision']['action'] in ('Reject','Reconfirm Stock') for x in cands)
@@ -69,7 +98,7 @@ def summary(u=Depends(user)):
 def sources(u=Depends(user)):
     with connection() as c:return {'items':requirements.available(c,u),'buyers':[dict(b) for b in c.execute("SELECT id,name,am_user_id FROM buyers WHERE is_demo=0 AND status!='blocked'") if u['role']=='admin' or b['am_user_id']==u['id']]}
 @router.post('/requirements/import')
-def import_source(p:Import,u=Depends(reviewer)):
+def import_source(p:Import,u=Depends(user)):
     with connection() as c:
         try:version,items=requirements.source(c,p.source_type,p.source_id,u)
         except (ValueError,TypeError) as e:raise HTTPException(422,'Source requirements need correction: '+str(e)[:600])
@@ -104,7 +133,8 @@ def revise_requirement(id:int,p:Revision,u=Depends(admin)):
         audit(c,u['id'],'Requirement revised',id,{'new_requirement_id':new['id'],'reason':p.reason})
         return {'status':'Revised','requirement_id':new['id'],'message':'A new revision was created and needs review again.'}
 @router.post('/run',status_code=202)
-def run(p:Run,background:BackgroundTasks,u=Depends(reviewer)):
+def run(p:Run,background:BackgroundTasks,u=Depends(user)):
+    if u['role']=='supplier_manager' and p.use_ai:raise HTTPException(403,'Supplier Managers use deterministic matching')
     with connection() as c:
         for id in p.requirement_ids:
             r=requirements.get(c,id,u)
@@ -116,25 +146,33 @@ def run(p:Run,background:BackgroundTasks,u=Depends(reviewer)):
 @router.get('/jobs')
 def jobs(page:int=Query(1,ge=1),u=Depends(user)):
     with connection() as c:data=visible_jobs(c,u)
-    return {'items':data[(page-1)*20:page*20],'total':len(data)}
+    return {'items':[visible_job_data(d,u) for d in data[(page-1)*20:page*20]],'total':len(data)}
 @router.get('/jobs/{id}')
 def job(id:int,u=Depends(user)):
     with connection() as c:
-        d=service.get_job(c,id,u);d['candidates']=candidates(c,id);d['decisions']=[dict(r) for r in c.execute('SELECT * FROM buyer_match_decisions WHERE job_id=? ORDER BY id DESC',(id,))];return d
+        d=visible_job_data(service.get_job(c,id,u),u)
+        rows=candidates(c,id)
+        if u['role']!='admin':
+            rows=sorted((sales_candidate(candidate) for candidate in rows),
+                        key=lambda candidate: (-engine.number(candidate['score']), candidate['id']))
+        d['candidates']=rows
+        d['decisions']=[dict(r) for r in c.execute('SELECT * FROM buyer_match_decisions WHERE job_id=? ORDER BY id DESC',(id,))]
+        return d
 @router.post('/jobs/{id}/retry')
-def retry(id:int,background:BackgroundTasks,u=Depends(reviewer)):
+def retry(id:int,background:BackgroundTasks,u=Depends(user)):
     with connection() as c:
         c.execute('BEGIN IMMEDIATE');d=service.get_job(c,id,u)
         if d['status']!='Failed' or d['attempt']>=2 or d['stale']:raise HTTPException(409,'Only a current failed job with fewer than two attempts may retry')
         from agents.operations.api import enforce_action
-        enforce_action(c, 'buyer_matching', d['requirement_id'], u['id'], ['retry', id, d['attempt']])
-        c.execute("UPDATE buyer_match_jobs SET status='Queued',error=NULL,use_ai=0 WHERE id=?",(id,));audit(c,u['id'],'Matching retry requested',id)
+        enforce_action(c, 'buyer_matching', d['requirement_id'], u['id'], ['retry', id, d['attempt']], allowed_roles=BUYER_MATCH_ROLES)
+        actor_id = u['id'] if u['role']=='supplier_manager' else d['actor_id']
+        c.execute("UPDATE buyer_match_jobs SET status='Queued',error=NULL,use_ai=0,actor_id=? WHERE id=?",(actor_id,id));audit(c,u['id'],'Matching retry requested',id)
     background.add_task(service.run,id);return {'status':'Queued'}
 @router.get('/inventory')
 def inventory_status(u=Depends(user)):
     with connection() as c:return {'status':inventory.status(c,config(c)),'offers':inventory.offers(c,config(c)) if u['role']=='admin' else []}
 @router.post('/candidates/{id}/review')
-def review_candidate(id:int,p:CandidateDecision,u=Depends(reviewer)):
+def review_candidate(id:int,p:CandidateDecision,u=Depends(user)):
     with connection() as c:
         c.execute('BEGIN IMMEDIATE');row=c.execute('SELECT job_id FROM buyer_match_candidates WHERE id=?',(id,)).fetchone()
         if not row:raise HTTPException(404,'Candidate not found')
@@ -143,13 +181,13 @@ def review_candidate(id:int,p:CandidateDecision,u=Depends(reviewer)):
         c.execute('INSERT INTO buyer_match_decisions(job_id,candidate_id,action,reason,actor_id,created_at) VALUES(?,?,?,?,?,?)',(job['id'],id,p.action,p.reason,u['id'],now()));audit(c,u['id'],'Candidate '+p.action,job['id'],{'candidate_id':id,'reason':p.reason,'communication_sent':False})
     return {'status':p.action,'message':'Internal review recorded; no supplier communication sent'}
 @router.post('/jobs/{id}/clarification')
-def clarify(id:int,p:Reason,u=Depends(reviewer)):
+def clarify(id:int,p:Reason,u=Depends(user)):
     with connection() as c:
         job=current(c,id,u)
         c.execute('INSERT INTO buyer_match_decisions(job_id,action,reason,actor_id,created_at) VALUES(?,?,?,?,?)',(id,'Needs Clarification',p.reason,u['id'],now()));audit(c,u['id'],'Matching clarification requested',id,{'reason':p.reason})
     return {'status':'Needs Clarification','message':'Internal clarification recorded; use RFQ Triage for lifecycle changes and reviewable drafts. No message sent.'}
 @router.post('/shortlists')
-def save_shortlist(p:Selection,u=Depends(reviewer)):
+def save_shortlist(p:Selection,u=Depends(user)):
     with connection() as c:
         c.execute('BEGIN IMMEDIATE');job=current(c,p.job_id,u);all_candidates=candidates(c,p.job_id)
         selected=[d for d in all_candidates if d['id'] in p.candidate_ids]

@@ -50,9 +50,9 @@ async function addEvent(id: number, requestId: string, fd: FormData) {
 type B = { id: number; name: string; country: string; city: string | null; port_code: string | null; industry: string | null; interests: string; choice_pref: string; min_order_pcs: number | null; incoterm: string; status: string; blocked_reason: string | null; am_user_id: number | null; notes: string | null; is_demo: number };
 
 export default async function Buyer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{saveError?: string; saved?: string}> }) {
-  const user = await requireUser();
+  const user = await requireUser("buyerWork");
   const id = Number((await params).id);
-  const b = db().prepare("SELECT * FROM buyers WHERE id = ?").get(id) as B | undefined;
+  const b = db().prepare("SELECT * FROM buyers WHERE id = ? AND is_demo=0").get(id) as B | undefined;
   if (!b) notFound();
   const {saveError,saved} = await searchParams;
   const version = recordVersion([b.name,b.country,b.city,b.industry,b.port_code,b.interests,b.choice_pref,b.min_order_pcs,
@@ -74,7 +74,7 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
           <Pill tone={elig.allowed ? "good" : elig.kind === "demo" ? "muted" : "bad"}>{elig.label}</Pill>
           <p className="text-sm">{elig.reason}</p>
         </div>
-        <p className="mt-2 text-[12.5px] text-stone">Rule: target buyers are in Gulf countries, the USA and the European Union. Country on file: <strong className="text-ink">{b.country || "not set"}</strong>.{!elig.allowed && elig.kind !== "demo" && elig.kind !== "blocked" ? " This buyer cannot be linked to an RFQ, matched or quoted unless the country on file is corrected." : ""}</p>
+        <p className="mt-2 text-[12.5px] text-stone">Rule: target buyers are in Gulf countries, the UK, the USA and the European Union. Country on file: <strong className="text-ink">{b.country || "not set"}</strong>.{!elig.allowed && elig.kind !== "demo" && elig.kind !== "blocked" ? " This buyer cannot be linked to an RFQ, matched or quoted unless the country on file is corrected." : ""}</p>
       </Panel>
       {profile.restricted && <p className="mb-3 text-sm text-stone">RFQ, matching, quotation and sourcing details are shown only to admins and to this buyer&apos;s account manager.</p>}
       <SummaryStrip items={[
@@ -93,7 +93,7 @@ export default async function Buyer({ params, searchParams }: { params: Promise<
             <div><label className="field-label">Country</label><input name="country" required defaultValue={b.country} className="field" /></div>
             <div><label className="field-label">City</label><input name="city" defaultValue={b.city ?? ""} className="field" /></div>
             <div><label className="field-label">Industry</label><input name="industry" defaultValue={b.industry ?? ""} className="field" /></div>
-            <div><label className="field-label">Destination port</label><select name="port" defaultValue={b.port_code ?? ""} className="field">{lanes().map((l) => <option key={l.code} value={l.code}>{l.port}, {l.country}</option>)}</select></div>
+            <div><label htmlFor="buyer-port" className="field-label">Destination port (optional)</label><select id="buyer-port" name="port" defaultValue={b.port_code ?? ""} className="field"><option value="">No port selected</option>{lanes().map((l) => <option key={l.code} value={l.code}>{l.port}, {l.country}</option>)}</select></div>
             <div><label className="field-label">Incoterm</label><select name="incoterm" defaultValue={b.incoterm} className="field"><option>CFR</option><option>FOB</option></select></div>
             <div><label className="field-label">Choice</label><select name="choice" defaultValue={b.choice_pref} className="field"><option value="mixed">Any choice</option><option value="1st">1st only</option><option value="2nd">2nd only</option></select></div>
             <div><label className="field-label">Min lot (pcs)</label><input name="min" type="number" defaultValue={b.min_order_pcs ?? ""} className="field" /></div>

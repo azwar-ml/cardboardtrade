@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/trade/db";
+import { roleLabels } from "@/lib/trade/roles";
 import { requireUser } from "@/lib/trade/auth";
 import { redirect } from "next/navigation";
 import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
@@ -34,7 +35,7 @@ export default async function Users({searchParams}: {searchParams: Promise<{save
   return (
     <>
       {saveError && <p role="alert" className="mb-4 rounded-[6px] bg-[#fbe6e1] px-4 py-3 text-sm text-[#a12d16]">{saveError}</p>}{saved && <p role="status" className="mb-4 rounded-[6px] bg-[#e6f2ea] px-4 py-3 text-sm text-[#1f6b3a]">Account saved.</p>}
-      <PageHead title="Users & Roles" sub="Admins manage pricing, freight, users and can block vendors or buyers. Sales run uploads, inventory, buyers and sendouts." />
+      <PageHead title="Users & Roles" sub="Manage Super Admin, Supplier Manager, Sales and Finance accounts." />
       <Panel className="mb-6 overflow-x-auto">
         <table className="w-full"><thead><tr><Th>Name</Th><Th>Email</Th><Th>Initials</Th><Th>Role</Th><Th>Active</Th><Th>New password</Th><Th>Since</Th><Th></Th></tr></thead>
           <tbody>{users.map((u) => (
@@ -43,7 +44,7 @@ export default async function Users({searchParams}: {searchParams: Promise<{save
               <Td colSpan={4} className="!p-0">
                 <form action={updateUser.bind(null,u.id,recordVersion([u.role,u.active,u.password_hash]))} className="flex items-center gap-3 px-3 py-2">
                   <input type="hidden" name="id" value={u.id} />
-                  <select name="role" defaultValue={u.role} className="field !min-h-[34px] !w-28 !py-1 text-sm"><option value="sales">sales</option><option value="admin">admin</option></select>
+                  <select name="role" defaultValue={u.role} className="field !min-h-[34px] !w-28 !py-1 text-sm">{Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                   <input type="checkbox" name="active" defaultChecked={!!u.active} className="size-4 accent-accent" aria-label="Active" />
                   <input name="password" type="password" placeholder="leave blank" minLength={8} className="field !min-h-[34px] !w-40 !py-1 text-sm" />
                   <span className="text-sm text-stone">{fmtDate(u.created_at)}</span>
@@ -57,7 +58,7 @@ export default async function Users({searchParams}: {searchParams: Promise<{save
         <form action={addUser} className="mt-3 grid gap-3 md:grid-cols-6">
           <input name="name" required placeholder="Full name" className="field md:col-span-2" /><input name="email" type="email" required placeholder="Email" className="field md:col-span-2" />
           <input name="initials" placeholder="Initials" className="field" />
-          <select name="role" className="field"><option value="sales">sales</option><option value="admin">admin</option></select>
+          <select name="role" className="field">{Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <input name="password" type="password" required minLength={8} placeholder="Password (8+ chars)" className="field md:col-span-2" />
           <button className="btn btn-ink md:col-span-1">Add user</button>
         </form>

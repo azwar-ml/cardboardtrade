@@ -11,18 +11,18 @@ export const metadata = { title: "Upload" };
 
 async function recheck(fd: FormData) {
   "use server";
-  await requireUser();
+  await requireUser("admin");
   const id = Number(fd.get("id"));
   await runCheck(id);
   revalidatePath(`/console/uploads/${id}`);
 }
 
 export default async function UploadDetail({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const user = await requireUser("supplierCosts");
   const id = Number((await params).id);
   const u = db().prepare("SELECT u.*, v.name vendor, v.id vid, v.status vendor_status, usr.name by_name FROM uploads u JOIN vendors v ON v.id = u.vendor_id LEFT JOIN users usr ON usr.id = u.created_by WHERE u.id = ?").get(id) as
     { id: number; status: string; raw_files: string; transformed_file: string; transformed_sha: string; rows_total: number; rows_ok: number; rows_error: number; issues: string; parsed: string; note: string | null; created_at: string; checked_at: string | null; published_at: string | null; vendor: string; vid: number; vendor_status: string; by_name: string | null } | undefined;
-  if (!u) notFound();
+  if (!u || u.note?.toLowerCase().startsWith("demo list generated")) notFound();
   const raw = json<StoredFile[]>(u.raw_files, []);
   const issues = json<Issue[]>(u.issues, []);
   const rows = json<(Row & { _ok: boolean })[]>(u.parsed, []);
@@ -50,7 +50,7 @@ export default async function UploadDetail({ params }: { params: Promise<{ id: s
           <p className="label-mono text-stone">Transformed file</p>
           <p className="mt-3 text-sm"><a className="underline" href={`/api/console/files/${u.transformed_file}`}>{u.transformed_file.split("/").pop()!.replace(/^[0-9a-f]{12}-/, "")}</a></p>
           <p className="font-mono text-[11px] text-stone">sha256 {u.transformed_sha.slice(0, 20)}…</p>
-          {u.status !== "published" && u.status !== "superseded" && <form action={recheck} className="mt-3"><input type="hidden" name="id" value={id} /><button className="text-sm underline">Run the check again</button></form>}
+          {user.role === "admin" && u.status !== "published" && u.status !== "superseded" && <form action={recheck} className="mt-3"><input type="hidden" name="id" value={id} /><button className="text-sm underline">Run the check again</button></form>}
         </Panel>
         <Panel className="p-5">
           <p className="label-mono text-stone">Contract check</p>

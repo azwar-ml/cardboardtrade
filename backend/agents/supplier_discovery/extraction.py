@@ -7,6 +7,55 @@ from bs4 import BeautifulSoup
 CITIES = ['Karachi', 'Lahore', 'Islamabad', 'Faisalabad', 'Sialkot', 'Gujranwala', 'Multan', 'Rawalpindi', 'Hyderabad', 'Peshawar',
           'Quetta', 'Sheikhupura', 'Gujrat', 'Sargodha', 'Bahawalpur', 'Kasur', 'Sahiwal']
 PRODUCTS = ['corrugated', 'carton', 'cardboard', 'paperboard', 'packaging', 'paper bags', 'folding', 'flexible packaging', 'boxes']
+URDU_PRODUCTS = {
+    'corrugated': ('نالیدار', 'کوروگیٹڈ'),
+    'carton': ('کارٹن',),
+    'cardboard': ('گتے', 'گتہ'),
+    'packaging': ('پیکیجنگ', 'پیکجنگ'),
+    'paper bags': ('کاغذ کے تھیلے', 'کاغذی تھیلے'),
+    'boxes': ('ڈبے', 'ڈبوں', 'بکس'),
+}
+PAKISTAN_NAME = re.compile(r'\b(?:pakistan|پاکستان)\b', re.I)
+PAKISTAN_LOCATION = re.compile(
+    r'\b(?:based|located|headquartered|manufactur\w*|produc\w*|mak\w*|factory|plant|manufacturer|producer)'
+    r'\b[^.!?;۔]{0,100}?(?:\bin\s+|,\s*)pakistan\b'
+    r'|\b(?:pakistani|pakistan[- ]based)\s+(?:packaging\s+)?(?:manufacturer|producer|factory)\b',
+    re.I,
+)
+DELIVERY_MARKET = re.compile(
+    r'\b(?:export(?:s|ing)?|ship(?:s|ping)?|deliver(?:s|ing|y)?|sell(?:s|ing)?)\s+(?:directly\s+)?(?:to|into|in)\b'
+    r'|\b(?:serv(?:e|es|ing)|supply(?:ing)?|supplies|distribut(?:e|es|ing))\b'
+    r'|\b(?:for\s+)?(?:customers?|clients?|buyers?|sales|delivery)\s+(?:based\s+)?(?:in|to)\b',
+    re.I,
+)
+OWN_FACILITY_LOCATION = re.compile(
+    r'\b(?:our\s+(?:factory|plant|manufacturing facility)|we\s+(?:manufacture|produce))'
+    r'\b[^.!?;۔]{0,85}?\b(?:in|at)\s+((?!(?:bulk|house|partnership|scale|competitive)\b)[^.!?;۔]{1,85})',
+    re.I,
+)
+TRADE_ONLY = re.compile(
+    r'\b(?:resell\w*|resalers?|traders?|brokers?|stockists?)\b'
+    r'|\b(?:buy\w*|purchas\w*|sourc\w*|stock\w*|distribut\w*|suppl\w*)'
+    r'\b[^.!?;]{0,90}\bfrom\b[^.!?;]{0,55}\b(?:manufacturers?|factories|producers?)\b'
+    r'|\b(?:work\w*|partner\w*)\s+with\b[^.!?;]{0,55}\b(?:manufacturers?|factories|producers?)\b',
+    re.I,
+)
+MANUFACTURING_NEGATION = re.compile(
+    r"\b(?:do not|does not|don't|doesn't|never|not)\s+(?:a\s+)?"
+    r"(?:manufactur\w*|produc\w*|make|operat\w*)\b",
+    re.I,
+)
+MANUFACTURING = re.compile(r'manufactur|\bfactory\b|\bproducer\b', re.I)
+PACKAGING_OBJECT = (
+    r'(?:corrugated(?:\s+(?:cartons?|boxes|board|sheets?))?|cartons?|cardboard(?:\s+boxes)?'
+    r'|paperboard|paper\s+bags?|boxes|packaging(?:\s+(?:boxes|materials|products|containers))?)'
+)
+PACKAGING_MANUFACTURER = re.compile(
+    rf'\b(?:{PACKAGING_OBJECT}\s+(?:manufacturer|producer|factory)\b'
+    rf'|(?:manufacturer|producer)(?:\s+and\s+exporter)?\s+of\s+{PACKAGING_OBJECT}\b)', re.I,
+)
+URDU_MANUFACTURING = re.compile(r'\bہم\b[^۔.!?;]{0,140}\b(?:تیار|تیاری)\s+کرتے\s+ہیں\b'
+                                r'|\bہم\b[^۔.!?;]{0,140}\bبناتے\s+ہیں\b')
 
 # ---- Page-level directory / listing / aggregator check (shared by supplier and buyer discovery) ----
 # One place for the known aggregator and directory sites. A host matches when it equals an entry or is a sub-domain of it.
@@ -19,6 +68,10 @@ AGGREGATOR_DOMAINS = frozenset({
     'wlw.de', 'gelbeseiten.de', 'goudengids.nl', 'paginegialle.it', 'pagesjaunes.fr', 'bizapedia.com', 'volza.com',
     'importyeti.com', 'panjiva.com', 'zauba.com', 'tradeatlas.com', 'exportgenius.in', 'dubaiyellowpages.com',
     'wikipedia.org', 'wikidata.org', 'glassdoor.com', 'indeed.com', 'trustpilot.com',
+    # Platform directories are search surfaces, not reusable first-party lead evidence.
+    # Keep these out of the generic page crawler; provider-specific API terms govern any
+    # separate, non-persisted lookups.
+    'google.com', 'goo.gl', 'yelp.com',
 })
 # URL path pieces that mean "a list of companies", not one company.
 LISTING_PATH = re.compile(r'(?:^|/)(?:listings?|category|categories|directory|directories|search|companies|company-list|'
@@ -200,6 +253,73 @@ def find_city(text, schema_city='', contact_text=''):
     return min(counts)[2] if counts else ''
 
 
+def address_country(address):
+    country = address.get('addressCountry')
+    if isinstance(country, dict):
+        country = country.get('name') or country.get('identifier')
+    return str(country or '').strip()
+
+
+def supplier_country(address, contact_text, text):
+    country = address_country(address)
+    # A company can have a registered Pakistani office and make its products
+    # abroad. When stated, the operating facility controls lead eligibility.
+    facility_countries = set()
+    for match in OWN_FACILITY_LOCATION.finditer(text):
+        from agents.buyer_discovery.geography import infer_country
+
+        if DELIVERY_MARKET.search(text[match.start():match.start(1)]):
+            continue
+        location = DELIVERY_MARKET.split(match[1], maxsplit=1)[0]
+        observed = infer_country(location)
+        if observed:
+            facility_countries.add(observed)
+    foreign = facility_countries - {'Pakistan'}
+    if 'Pakistan' in facility_countries:
+        return 'Pakistan'
+    if foreign:
+        return sorted(foreign)[0]
+    if country:
+        return 'Pakistan' if country.casefold() in {'pakistan', 'pk', 'pak', 'پاکستان', 'islamic republic of pakistan'} else country
+    if _city_in(address.get('addressLocality')):
+        return 'Pakistan'
+    local = '|'.join(CITIES)
+    for clause in re.split(r'[.!?;۔]+', text):
+        location = DELIVERY_MARKET.split(clause, maxsplit=1)[0]
+        if (PAKISTAN_LOCATION.search(location) or re.search(r'\bپاکستان\s+میں\b', location)
+                or re.search(rf'\b(?:{local})\s*[,]?\s+pakistan\b', location, re.I)):
+            return 'Pakistan'
+    for clause in re.split(r'[.!?;۔]+', contact_text):
+        location = DELIVERY_MARKET.split(clause, maxsplit=1)[0]
+        if PAKISTAN_NAME.search(location) and _city_in(location):
+            return 'Pakistan'
+    return ''
+
+
+def manufacturer_excerpt(text, company):
+    named_business = re.escape(company) + r'\b' if company else r'(?!)'
+    own_claim = re.compile(
+        rf'(?:\bwe\s+|{named_business}\s+|\bour\s+[^.!?;]{{0,45}}?\b(?:factory|plant)\s+)'
+        r'(?:(?:also|directly|locally)\s+)?'
+        r'(?:(?:manufactures?|produces?|makes?)(?:\s+and\s+(?:exports?|distributes?|supplies?))?'
+        r'\s+(?:(?:our own|custom|printed|industrial|kraft|high[- ]quality)\s+){0,3}'
+        rf'{PACKAGING_OBJECT}\b|(?:is|are)\s+(?:a\s+)?(?:leading\s+)?{PACKAGING_OBJECT}\s+manufacturer\b)',
+        re.I,
+    )
+    trading = bool(TRADE_ONLY.search(text))
+    for clause in re.split(r'[.!?;۔]+', text):
+        if MANUFACTURING_NEGATION.search(clause):
+            continue
+        claim = own_claim.search(clause)
+        if not claim and any(term in clause for terms in URDU_PRODUCTS.values() for term in terms):
+            claim = URDU_MANUFACTURING.search(clause)
+        if not claim and not trading:
+            claim = PACKAGING_MANUFACTURER.search(clause)
+        if claim:
+            return clause[max(0, claim.start() - 100):claim.end() + 160].strip()
+    return ''
+
+
 def extract(html, url, *, international=False):
     soup = BeautifulSoup(html, 'html.parser')
     organization = {}
@@ -237,21 +357,22 @@ def extract(html, url, *, international=False):
     schema_city = address.get('addressLocality') or ''
     city = find_city(text, schema_city, contact_blocks) or (str(schema_city) if schema_city else '')
     products = [p for p in PRODUCTS if p in text.lower()]
+    if not international:
+        products.extend(product for product, phrases in URDU_PRODUCTS.items()
+                        if product not in products and any(phrase in text for phrase in phrases))
     emails = re.findall(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', text)
     mailto = [(href or '')[7:].split('?')[0] for a in soup.select('a[href^="mailto:"]') for href in [a.get('href')]]
     phones = [a.get('href', '')[4:] for a in soup.select('a[href^="tel:"]')]
     email = str(organization.get('email') or next(iter(mailto + emails), ''))[:200]
     phone = str(organization.get('telephone') or next(iter(phones), ''))[:120]
-    data = {'company': company, 'website': url, 'city': str(city)[:200], 'country': 'Pakistan' if 'pakistan' in text.lower() else '',
+    country = address_country(address) if international else supplier_country(address, contact_blocks, text)
+    data = {'company': company, 'website': url, 'city': str(city)[:200], 'country': country[:100],
             'products': products, 'email': email, 'phone': phone,
             # The original page title stays as evidence; the company name above is cleaned from it.
             'page_title': page_title[:300], 'name_source': name_source}
     if exclusion:
         data['page_exclusion'] = exclusion
     if international:
-        country = address.get('addressCountry')
-        if isinstance(country, dict):
-            country = country.get('name') or country.get('identifier')
         contact_url = ''
         for link in soup.select('a[href]'):
             if not re.search(r'\b(?:contact|enquiries)\b', link.get_text(' ', strip=True), re.I):
@@ -263,7 +384,7 @@ def extract(html, url, *, international=False):
                 break
         description = soup.select_one('meta[name="description"]')
         data.update(city=str(address.get('addressLocality') or '')[:200],
-                    country=str(country or '')[:100], contact_url=contact_url,
+                    contact_url=contact_url,
                     description=str(organization.get('description') or
                                     (description.get('content') if description else '') or '')[:1000])
     snippets = []
@@ -273,8 +394,11 @@ def extract(html, url, *, international=False):
         index = text.lower().find(str(term).lower())
         if index >= 0:
             snippets.append({'field_value': term, 'quote': text[max(0, index-80):index+len(term)+160]})
+    manufacturing = '' if international else manufacturer_excerpt(text[:12000], company)
+    if manufacturing:
+        snippets.append({'field_value': 'manufacturer capability', 'quote': manufacturing})
     return data, {'extractor': 'deterministic-html-v1', 'fields': data.copy(), 'snippets': snippets, 'text_excerpt': text[:12000],
-                  'manufacturer_claim': bool(re.search(r'manufactur|\bfactory\b|\bproducer\b', text, re.I))}
+                  'manufacturer_claim': bool(MANUFACTURING.search(text)) if international else bool(manufacturing)}
 
 
 def validate(data, filters):

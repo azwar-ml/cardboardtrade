@@ -2,6 +2,12 @@
 
 > Last verified against code: 2026-12-02
 
+## Delivery and pilot authorization
+
+The current reviewed requirement supplies the delivery point and country through the approved shortlist. Both the draft save and final approval require the selected freight record to match. Country aliases and ordinary spacing are allowed. A port may differ from the buyer's final delivery point.
+
+Super Admin can designate a valid replacement only after rejecting the first draft and before any quote in the pilot has been approved. Both draft histories record the switch. An older approved quote with a mismatched delivery point still retains its audit history and is shown as blocked.
+
 ## Purpose
 A sales record is a priced quote for a buyer. It is built from an approved supplier shortlist (from Buyer Matching), a verified freight quote and a supplier price. It is for internal review only. Nothing is sent to the buyer.
 
@@ -36,11 +42,12 @@ Blockers that can appear:
 - Incoterm cost lines are missing. CIF and CIP need at least one charge with category `insurance`. DDP needs at least one charge with category `duties_taxes`. The line can be in the freight quote charges or in the sales draft additional charges. The categories are a fixed list, so no keyword matching is needed. Creating the draft is still allowed without these lines. Only approval is blocked.
 - Door-to-door (D-010, `door_to_door_blockers`): the term must be DAP, DPU or DDP. The verified freight quote must have a seller-paid `delivery` charge. DDP also needs `import_clearance` and `duties_taxes` on that verified quote. A line typed only into the sales draft does not count, and the blocker says so.
 - The shortlist changed since the quote was built, or is no longer approved, current and complete.
-- The destination country is outside the target markets (Gulf, USA, EU; D-008) or unknown ("Destination: ..."). The same check stops `POST /sales` with a 422.
+- The destination country is outside the target markets (Gulf, UK, USA, EU; D-008) or unknown ("Destination: ..."). The same check stops `POST /sales` with a 422.
 
 Other rules:
 - The shipment quantity must equal the shortlist quantity, and the unit must be pieces (`pcs`).
 - The shortlist must point to one supplier, and the supplier name in the quote must match it (ignoring case).
+- D-022 requires the approved delivery point and country for freight delivery and the Incoterm named place on DAP, DPU and DDP. The freight product and typed supplier price and currency must match every approved allocation. The price is checked as a verified supplier cost per piece in its original currency. Staff verify the original written quote and review revised inventory evidence before making a new shortlist for a change in price.
 - Margin must be between 7 and 12 percent (D-009). The Operations minimum margin can raise the floor inside 7-12. An Operations minimum outside 7-12 is a blocker until an admin publishes a corrected policy (`effective_minimum`).
 - `pricing_approved` is true only if the status is "Approved" and there are no blockers now. So an approved quote can stop being usable later, for example when it expires.
 - On approval, the record payload gets an `approval` entry with `pricing_policy_id` and `minimum_margin` (the Operations values that were checked). The audit reason repeats them. Nothing else in the payload changes.

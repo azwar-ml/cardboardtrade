@@ -300,16 +300,14 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
     why: "No verified lots, so there is no volume to calculate. Volume appears once approved products with sizes are in stock.", next: { label: "Open verified inventory", href: "/console/verified-inventory" } });
   add({ group: "Inventory", key: "revalidation", label: "Stock needing revalidation", value: provNum("stock_revalidation"), href: "/console/verified-inventory", adminOnly: true,
     why: "No approved stock has gone stale. Stock becomes stale when its confirmation is too old.", next: { label: "Open stock monitor", href: "/console/admin/agents/supplier-stock" } });
-  add({ group: "Inventory", key: "demo-lots", label: "Demo stock lots", value: demoLots, demo: true, href: "/console/inventory", sub: "Generated model data. Never counted as verified.",
-    why: "No demo lots remain.", next: { label: "Open stock", href: "/console/inventory" } });
+  if (demoLots) add({ group: "Inventory", key: "demo-lots", label: "Demo stock lots", value: demoLots, demo: true, href: "/console/inventory", sub: "Generated model data excluded from verified stock." });
   add({ group: "Buyers", key: "buyer-leads", label: "Discovered international buyers", value: buyerLeads ? buyerLeads.length : null, href: L("/console/admin/agents/buyer-discovery"), adminOnly: true,
     sub: buyerLeads ? `${buyerLeadsInTarget} in target markets, ${buyerLeadsPending} waiting for review` : undefined,
     why: "No buyer leads have been found yet.", next: { label: "Open Buyer Discovery", href: "/console/admin/agents/buyer-discovery" } });
   add({ group: "Buyers", key: "buyers-qualified", label: "Qualified buyers", value: qualifiedBuyers, href: "/console/buyers?elig=eligible",
     sub: genuineBuyers ? `${genuineBuyers.length} genuine buyer records` : undefined,
-    why: genuineBuyers && genuineBuyers.length === 0 ? "Every buyer on file is demo data. A genuine buyer needs to be added or approved from a buyer lead, and must be in the Gulf, USA or EU." : "No genuine buyer is both active and in the Gulf, USA or EU.", next: { label: "Open buyers", href: "/console/buyers" } });
-  add({ group: "Buyers", key: "demo-buyers", label: "Demo buyers", value: demoBuyers, demo: true, href: "/console/buyers?elig=demo", sub: "Sample data, kept out of every genuine total",
-    why: "No demo buyers remain.", next: { label: "Open buyers", href: "/console/buyers" } });
+    why: genuineBuyers && genuineBuyers.length === 0 ? "Add a buyer company or approve a buyer lead in the Gulf, USA or EU." : "No genuine buyer is both active and in the Gulf, USA or EU.", next: { label: "Open buyers", href: "/console/buyers" } });
+  if (demoBuyers) add({ group: "Buyers", key: "demo-buyers", label: "Demo buyers", value: demoBuyers, demo: true, sub: "Sample data excluded from buyer totals." });
   add({ group: "Buyers", key: "enquiries", label: "Enquiries", value: enquiries ? enquiries.length : null, href: "/console/enquiries", sub: enquiries ? `${enquiriesInTarget} from target markets` : undefined,
     why: "No website enquiry has been received.", next: { label: "Open enquiries", href: "/console/enquiries" } });
   add({ group: "Buyers", key: "rfqs", label: "RFQs", value: rfqRows ? rfqRows.length : null, href: L("/console/admin/agents/buyer-rfq"), adminOnly: true,
@@ -327,9 +325,8 @@ export async function loadDashboard(role: Role): Promise<Dashboard> {
   add({ group: "Quotes and operations", key: "tasks", label: "Pending admin approvals", value: null, href: "#tasks", adminOnly: true }); // filled below
   add({ group: "Quotes and operations", key: "failed-jobs", label: "Failed agent runs", value: failedJobsTotal, href: "#executions", adminOnly: true,
     sub: "All time, from the job tables", why: "No agent run has failed.", next: { label: "Open AI Control Center", href: "/console/admin/agents" } });
-  add({ group: "Quotes and operations", key: "test-records", label: "Controlled test records", value: testTotal, demo: true, href: testParts[0].href,
-    sub: testParts.filter((x) => x.n).map((x) => `${x.n} ${x.label}`).join(", ") || "Records named [TEST]. Kept out of every genuine total.",
-    why: "No record is named [TEST].", next: { label: "Open suppliers", href: "/console/vendors" } });
+  if (testTotal) add({ group: "Quotes and operations", key: "test-records", label: "Controlled test records", value: testTotal, demo: true, href: testParts[0].href,
+    sub: testParts.filter((x) => x.n).map((x) => `${x.n} ${x.label}`).join(", ") });
   add({ group: "Quotes and operations", key: "sendouts", label: "Sendouts sent", value: sentSendouts, href: "/console/sendouts",
     why: "No sendout has been sent. Sendouts use legacy stock lists.", next: { label: "Open sendouts", href: "/console/sendouts/new" } });
 

@@ -21,7 +21,7 @@ async function data(url) { const r=await context.request.get(base+'/api/console/
 async function waitFor(predicate) { for(let i=0;i<50;i++){if(await predicate())return;await new Promise(r=>setTimeout(r,200));}throw new Error('Timed out waiting for catalog state'); }
 await check('Anonymous and Sales access denied', async()=>{
   assert.equal((await context.request.get(base+'/api/console/catalog/summary')).status(),401);
-  const sales=await browser.newContext();const p=await sales.newPage();await p.goto(base+'/console/login');await p.getByLabel('Email').fill('sales@qa.invalid');await p.getByLabel('Password').fill('qa-sales-pass');await p.getByRole('button',{name:'Sign in',exact:true}).click();await p.waitForURL(/\/console$/);
+  const sales=await browser.newContext();const p=await sales.newPage();await p.goto(base+'/console/login');await p.getByLabel('Email').fill('sales@qa.invalid');await p.getByLabel('Password').fill('qa-sales-pass');await p.getByRole('button',{name:'Sign in',exact:true}).click();await p.waitForURL(/\/console\/buyers$/);
   assert.equal((await sales.request.get(base+'/api/console/catalog/summary')).status(),403);await sales.close();
 });
 await check('Admin opens implemented card and four functional tabs',async()=>{

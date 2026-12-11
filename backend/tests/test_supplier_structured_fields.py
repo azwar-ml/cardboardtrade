@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from agents.supplier_discovery import portal
 from agents.supplier_discovery.workspace import enrich, parse_text_spec
 from agents.supplier_stock_monitor import drafts
-from tests.test_supplier_workspace_flow import BASE, PASSWORD, build
+from tests.test_supplier_workspace_flow import BASE, ONBOARDING_PROFILE, PASSWORD, build, complete_checklist
 
 
 def signed_in_supplier(app, monkeypatch, vendor=1, email='existing@example.test'):
@@ -30,7 +30,7 @@ def test_structured_fields_company_fill_and_related_titles(tmp_path, monkeypatch
     admin, supplier, _ = signed_in_supplier(app, monkeypatch)
     today = dt.datetime.now(dt.timezone.utc).date().isoformat()
     later = (dt.datetime.now(dt.timezone.utc).date() + dt.timedelta(days=30)).isoformat()
-    company = supplier.post(f'{BASE}/records/company', json={'key': 'profile', 'title': 'Existing Supplier', 'country': 'Pakistan', 'city': 'Karachi', 'facility_address': 'Plot 5, Industrial Estate'}).json()
+    company = supplier.post(f'{BASE}/records/company', json={'key': 'profile', 'title': 'Existing Supplier', 'country': 'Pakistan', 'city': 'Karachi', 'facility_address': 'Plot 5, Industrial Estate', **ONBOARDING_PROFILE}).json()
     product = supplier.post(f'{BASE}/records/product', json={
         'key': 'sku-9', 'title': 'Mailer', 'category': 'Mailer boxes', 'material': 'Kraft', 'board_build': 'K150/T125/K150', 'flute': 'E',
         'gsm': 425, 'ply': 3, 'length': 30, 'width': 20, 'height': 10, 'dim_unit': 'cm'}).json()
@@ -44,9 +44,9 @@ def test_structured_fields_company_fill_and_related_titles(tmp_path, monkeypatch
     # volume must come from carton size or CBM per 1000
     without_volume = {k: v for k, v in lot_body.items() if k != 'cbm_per_1000'} | {'key': 'lot-10'}
     assert supplier.post(f'{BASE}/records/stock', json=without_volume).status_code == 422
-    doc = supplier.post(f'{BASE}/files/document', json={'name': 'sample.pdf', 'content': 'JVBERi0xLjQK'}).json()
+    documents = complete_checklist(supplier)
     # D4: the vendor row has a city but no address. Approval fills only the blank one.
-    for item in (doc, company, product, lot):
+    for item in (*documents, company, product, lot):
         assert admin.post(f'{BASE}/admin/vendors/1/review', json={'revision_id': item['revision_id'], 'decision': 'Approved', 'reason': 'ok'}).status_code == 200
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute('SELECT city,address FROM vendors WHERE id=1').fetchone() == ('Lahore', 'Plot 5, Industrial Estate')

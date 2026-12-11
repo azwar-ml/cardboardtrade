@@ -12,9 +12,9 @@ const inter = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Cardboard Package · Buy and sell cardboard packaging effortlessly",
+  title: "Cardboard Package · Export packaging for businesses",
   description:
-    "Export-grade corrugated cartons, appliance boxes, food packaging and paper bags from verified Pakistani manufacturers. Based in Lahore. One request, one offer, everything handled.",
+    "Export-grade corrugated cartons, appliance boxes, food packaging and paper bags for businesses. Request a written quote for delivery to your location.",
 };
 export const viewport: Viewport = { themeColor: "#0e1013", width: "device-width", initialScale: 1 };
 

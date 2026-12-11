@@ -11,7 +11,7 @@ export type InvRow = {
 };
 
 export function queryInventory(f: InvFilters, limit = 500) {
-  const where: string[] = [];
+  const where = ["i.price_source!='demo-model'"];
   const args: (string | number)[] = [];
   if (f.q) { where.push("(i.ref LIKE ? OR i.vendor_sku LIKE ? OR i.description LIKE ? OR v.name LIKE ? OR i.line LIKE ?)"); const q = `%${f.q}%`; args.push(q, q, q, q, q); }
   if (f.vendor) { where.push("v.id = ?"); args.push(Number(f.vendor)); }

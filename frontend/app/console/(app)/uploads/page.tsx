@@ -7,15 +7,15 @@ import { PageHead, Panel, Pill, Td, Th, fmtDateTime, statusTone } from "@/compon
 export const metadata = { title: "List Upload" };
 
 export default async function Uploads() {
-  await requireUser();
+  const user = await requireUser("supplierCosts");
   const rows = db().prepare(`SELECT u.id, u.status, u.rows_total, u.rows_ok, u.rows_error, u.created_at, u.note, v.id vendor_id, v.name vendor, usr.initials by_user,
     (SELECT count(*) FROM items i WHERE i.upload_id = u.id AND i.status = 'online') online
-    FROM uploads u JOIN vendors v ON v.id = u.vendor_id LEFT JOIN users usr ON usr.id = u.created_by ORDER BY u.id DESC`).all() as { id: number; status: string; rows_total: number; rows_ok: number; rows_error: number; created_at: string; note: string | null; vendor_id: number; vendor: string; by_user: string | null; online: number }[];
+    FROM uploads u JOIN vendors v ON v.id = u.vendor_id LEFT JOIN users usr ON usr.id = u.created_by WHERE lower(coalesce(u.note,'')) NOT LIKE 'demo list generated%' ORDER BY u.id DESC`).all() as { id: number; status: string; rows_total: number; rows_ok: number; rows_error: number; created_at: string; note: string | null; vendor_id: number; vendor: string; by_user: string | null; online: number }[];
   return (
     <>
       <PageHead title="Catalog & List Uploads" sub="Every vendor list arrives here: the raw file as sent, plus the file transformed into our template. The contract check runs by itself.">
         <a href="/api/console/template" className="btn btn-line !h-10 text-ink">Download template</a>
-        <Link href="/console/uploads/new" className="btn btn-ink !h-10">New upload</Link>
+        {user.role === "admin" && <Link href="/console/uploads/new" className="btn btn-ink !h-10">New upload</Link>}
       </PageHead>
       <Panel className="overflow-x-auto">
         <table className="w-full">
@@ -36,7 +36,7 @@ export default async function Uploads() {
             ))}
           </tbody>
         </table>
-        {!rows.length && <EmptyState title="No uploads yet" actions={<Link href="/console/uploads/new" className="btn btn-ink !h-10">New upload</Link>}>Upload a supplier list to start. Each upload keeps the raw file and the template file, then runs the contract check by itself.</EmptyState>}
+        {!rows.length && <EmptyState title="No uploads yet" actions={user.role === "admin" && <Link href="/console/uploads/new" className="btn btn-ink !h-10">New upload</Link>}>Upload a supplier list to start. Each upload keeps the raw file and the template file, then runs the contract check by itself.</EmptyState>}
       </Panel>
     </>
   );

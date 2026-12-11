@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Literal, Optional
 
 from core.auth import trusted_client_ip
-from .api import admin
+from .api import admin, supplier_reviewer
 from .storage import connection, database_path, now
 
 router = APIRouter(prefix='/api/v1/supplier-onboarding')
@@ -96,7 +96,7 @@ def event(conn, application_id, actor_id, action, reason):
                  (application_id, actor_id, action, reason, now()))
 
 
-@router.post('/applications', status_code=201)
+@router.post('/applications', status_code=201, dependencies=[Depends(supplier_reviewer)])
 def apply(body: Application, request: Request):
     address = trusted_client_ip(request)
     visitor = hashlib.sha256(address.encode()).hexdigest() if address else None

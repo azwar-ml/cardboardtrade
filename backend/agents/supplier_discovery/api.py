@@ -4,7 +4,7 @@ import sqlite3
 from typing import Optional, Literal
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from core.auth import session_user
+from core.auth import admin, require_console, supplier_cost_reader, supplier_reviewer
 from .storage import connection, now, matches, domain
 from .workflow import configuration, create_job, run_job, cancel_job
 from .safety import resolve_public
@@ -12,26 +12,6 @@ from .providers import verify_account, fingerprint, SearchError, usage_status, p
 from .scheduling import schedule_status, save_schedule, research_mode
 from .workflow import record_provider_check, scheduler_runtime
 from .diagnostics import describe_job
-
-
-def admin(request: Request, cp_session: Optional[str] = Cookie(default=None)):
-    if not cp_session:
-        raise HTTPException(401, 'Sign in required')
-    with connection() as conn:
-        user = session_user(conn, cp_session, ('id', 'email', 'role'))
-    if not user:
-        raise HTTPException(401, 'Session expired')
-    if user['role'] != 'admin':
-        raise HTTPException(403, 'Admin access required')
-    if request.method != 'GET':
-        # SameSite cookies plus Origin validation for direct browser requests.
-        origin = request.headers.get('origin')
-        allowed = {request.url.scheme + '://' + request.url.netloc}
-        import os
-        allowed.update(os.getenv('DISCOVERY_ADMIN_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000').split(','))
-        if origin and origin not in allowed:
-            raise HTTPException(403, 'Untrusted origin')
-    return dict(user)
 
 
 router = APIRouter(prefix='/api/v1/discovery', dependencies=[Depends(admin)])

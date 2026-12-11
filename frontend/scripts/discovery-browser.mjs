@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:3000';
@@ -30,7 +29,7 @@ await check('Public and Sales cannot access discovery contacts or controls', asy
   assert.equal((await fetch(`${base}/api/console/discovery/summary`)).status, 401);
   const sales = await browser.newContext(); const p = await sales.newPage();
   await p.goto(`${base}/console/login`); await p.getByLabel('Email').fill('sales@qa.invalid'); await p.getByLabel('Password').fill('qa-sales-pass');
-  await p.getByRole('button', { name: 'Sign in' }).click(); await p.waitForURL(/\/console$/);
+  await p.getByRole('button', { name: 'Sign in' }).click(); await p.waitForURL(/\/console\/buyers$/);
   assert.equal((await sales.request.get(`${base}/api/console/discovery/leads`)).status(), 403);
   assert.equal((await sales.request.post(`${base}/api/console/discovery/jobs`, { data: {} })).status(), 403);
   await sales.close();
@@ -80,38 +79,15 @@ await check('Repeat real discovery is idempotent and records a duplicate attempt
   assert.equal(job.status, 'Completed'); assert.equal(job.duplicates, 1);
   assert.equal((await api('leads?q=Corruboard')).total, 1);
 });
-await check('Existing I want to sell form stores enquiry, permitted attachment and linked discovery lead', async () => {
+await check('Public enquiries cannot add supplier discovery leads', async () => {
   await page.goto(`${base}/#contact`);
-  await page.getByText('I want to sell', { exact: true }).click();
-  await page.getByLabel('First name', { exact: true }).fill('QA'); await page.getByLabel('Last name', { exact: true }).fill('Supplier');
-  await page.getByLabel('Work email', { exact: true }).fill('qa-seller@qa.invalid');
-  await page.getByLabel('Company', { exact: true }).fill('QA Isolated Seller Discovery');
-  await page.getByLabel('Country', { exact: true }).selectOption('Pakistan');
-  await page.getByLabel('What do you make?', { exact: true }).fill('QA fixture only. Corrugated cartons in Lahore. Do not contact.');
-  await page.locator('input[type="file"]').setInputFiles({ name: 'qa-stock.csv', mimeType: 'text/csv', buffer: Buffer.from('product,quantity\nQA cartons,10\n') });
-  await page.getByRole('button', { name: 'Send request', exact: true }).click();
-  await page.getByRole('heading', { name: 'Request received.' }).waitFor();
-  const ref = (await page.getByRole('status').innerText()).match(/CP-[A-Z0-9-]+/)[0];
-  const records = await api('leads?q=QA Isolated Seller Discovery'); assert.equal(records.total, 1);
-  const detail = await api(`leads/${records.items[0].id}`);
-  assert.equal(detail.source_type, 'Website Submission'); assert.equal(detail.sources[0].enquiry_id, ref);
-  assert.equal(detail.sources[0].evidence.attachments.length, 1);
-  const d = new Database(path.join(dataDir, 'trade.db'), { readonly: true });
-  assert.equal(d.prepare('SELECT company FROM enquiries WHERE id=?').get(ref).company, 'QA Isolated Seller Discovery'); d.close();
-  await page.goto(`${base}/console/admin/agents/supplier-discovery`); await page.getByRole('button', { name: 'QA Isolated Seller Discovery', exact: true }).click();
-  await page.getByRole('link', { name: ref, exact: true }).waitFor();
-  const attachment = page.getByRole('link', { name: /Attachment: .*qa-stock.csv/ });
-  assert.equal((await context.request.get(new URL(await attachment.getAttribute('href'), base).href)).status(), 200);
-  await page.screenshot({ path: path.join(dataDir, 'screenshots/seller.png'), fullPage: true });
-});
-await check('Cross-source duplicate preserves original submissions and review actions', async () => {
-  for (let i = 0; i < 2; i++) {
-    const data = { firstName: 'QA', lastName: 'Duplicate', email: 'qa-cross-source@qa.invalid', company: 'Corruboard Industries', country: 'Pakistan', subject: 'Selling request', product: 'Corrugated cartons', message: 'Isolated QA duplicate test. Not a real supplier submission. Do not contact.' };
-    assert.equal((await context.request.post(`${base}/api/request`, { multipart: data })).status(), 200);
-  }
-  const records = await api('leads?q=Corruboard'); assert.equal(records.total, 1);
+  assert.equal(await page.getByText('I want to sell', { exact: true }).count(), 0);
+  const data = { firstName: 'QA', lastName: 'Duplicate', email: 'qa-cross-source@qa.invalid', company: 'Corruboard Industries',
+    country: 'Pakistan', subject: 'Selling request', product: 'Corrugated cartons', message: 'Isolated fixture. Do not contact.' };
+  assert.equal((await context.request.post(`${base}/api/request`, { multipart: data })).status(), 400);
+  assert.equal((await api('leads?q=Corruboard')).total, 1);
   const detail = await api(`leads/${leadId}`);
-  assert.equal(detail.sources.filter((s) => s.source_type === 'Website Submission').length, 2);
+  assert.equal(detail.sources.filter((source) => source.source_type === 'Website Submission').length, 0);
   assert.equal(detail.email, 'info@cbi.com.pk');
   await page.goto(`${base}/console/admin/agents/supplier-discovery`); await page.getByRole('button', { name: 'Corruboard Industries', exact: true }).click();
   await page.getByLabel('Review note', { exact: true }).fill('QA reviewed evidence only; unverified supplier.');

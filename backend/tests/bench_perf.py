@@ -85,7 +85,7 @@ def build(folder):
     helpers = load_test_helpers()
     from agents.supplier_discovery.storage import connection, now
     from agents.buyer_matching import storage, inventory, requirements, normalization
-    from agents.buyer_matching.models import Settings
+    from agents.buyer_matching.models import Allocation, Plan, Settings
     from agents.operations.api import migrate as operations
     from agents.buyer_discovery import storage as bd
     from agents.supplier_qualification.models import PriceReference
@@ -135,7 +135,7 @@ def build(folder):
         offers = inventory.offers(c, Settings())
         print('products', len(offers), 'verified', sum(o['verified'] for o in offers))
     # --- buyers (genuine, in target market) and buyer discovery leads
-    countries = ['DE', 'FR', 'IT', 'GB', 'US', 'ES', 'NL']
+    countries = ['DE', 'FR', 'IT', 'AE', 'US', 'ES', 'NL']
     with connection() as c:
         for n in range(work['buyers']):
             c.execute("INSERT INTO buyers(id,name,country,am_user_id,is_demo,status) VALUES(?,?,?,2,0,'active')",
@@ -144,7 +144,8 @@ def build(folder):
     with connection() as c:
         for n in range(work['leads']):
             name = '%s %s %d Packaging Imports' % (base_words[n % 10], base_words[(n // 10) % 10], n)
-            data = {'company': name, 'website': 'https://www.lead%d.example.com' % n, 'country': countries[n % 7], 'city': 'X'}
+            data = {'company': name, 'website': 'https://www.lead%d.example.com' % n,
+                    'country': countries[n % len(countries)], 'city': 'X'}
             bd.save_lead(c, data, 'perf-lead-%d' % n, 'Web', {'q': n})
     # --- qualification prices
     spec_types = ['carton', 'mailer', 'pizza box', 'corrugated sheet', 'folding box']
@@ -186,17 +187,22 @@ def build(folder):
                           (jid, cat, 'v', storage.dump({'offer': {'catalog_id': cat, 'vendor_id': 1, 'supplier': 'Perf Supplier 1'}, 'status': 'Exact Compatible', 'score': str(90 - k)})))
         for n in range(work['shortlists']):
             jid = 1 + n
-            cand = c.execute('SELECT id FROM buyer_match_candidates WHERE job_id=? LIMIT 2', (jid,)).fetchall()
+            cand = c.execute('SELECT id FROM buyer_match_candidates WHERE job_id=? ORDER BY id LIMIT 2', (jid,)).fetchall()
+            plan = Plan(
+                allocations=[Allocation(candidate_id=row[0], quantity='500') for row in cand],
+                complete=True, unit='pcs', quantity='1000', coverage='1',
+                explanation='Synthetic benchmark plan',
+            )
             c.execute("INSERT INTO buyer_match_shortlists(job_id,payload,status,created_by,created_at,fingerprint) VALUES(?,?,'Approved',1,?,?)",
-                      (jid, storage.dump({'allocations': [{'candidate_id': x[0]} for x in cand], 'complete': True, 'unit': 'pcs', 'quantity': '1000'}), stamp, 'perf-sl-%d' % n))
+                      (jid, plan.model_dump_json(), stamp, 'perf-sl-%d' % n))
     # --- export quotes
     from agents.export_quotes import migration
     migration.migrate(folder / 'trade.db')
     from agents.export_quotes import api as eq
     with connection() as c:
-        shipment = dict(origin='Karachi', destination_country='UK', destination='London', delivery_location='London', named_place='London', product='Cartons',
+        shipment = dict(origin='Karachi', destination_country='DE', destination='Hamburg', delivery_location='Hamburg, Germany', named_place='Hamburg', product='Cartons',
                         quantity=1000, cartons=100, length_cm=100, width_cm=20, height_cm=10, gross_kg=500, shipment_date='2099-12-01', mode='sea_lcl', incoterm='DAP')
-        provider = eq.put(c, 'provider', {'legal_name': 'Perf carrier', 'website': 'https://carrier.example/', 'services': ['Sea'], 'routes': ['Karachi to London'],
+        provider = eq.put(c, 'provider', {'legal_name': 'Perf carrier', 'website': 'https://carrier.example/', 'services': ['Sea'], 'routes': ['Karachi to Hamburg'],
                                           'evidence': 'Perf register', 'quotation_method': 'Manual'}, 1)
         c.execute("UPDATE export_records SET status='Approved' WHERE id=?", (provider['id'],))
         freight = eq.put(c, 'freight', {'provider_id': provider['id'], 'shipment': shipment, 'basis': 'weight_measure', 'rate': '50', 'currency': 'USD',

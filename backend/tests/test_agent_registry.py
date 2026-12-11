@@ -14,3 +14,6 @@ def test_implemented_supplier_registry_does_not_advertise_demo_or_production():
     for agent_id in ('buyer-discovery', 'buyer-rfq', 'buyer-intent', 'buyer-matching'):
         assert agents[agent_id]['mode'] == 'internal-review'
         assert agents[agent_id]['metrics'] == {}
+
+    assert all(agent['metrics'] == {} and agent['activity'] == [] for agent in agents.values())
+    assert all(agent['mode'] != 'demo' for agent in agents.values())

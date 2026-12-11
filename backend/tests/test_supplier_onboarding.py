@@ -34,10 +34,11 @@ def test_application_review_preserves_existing_data(tmp_path, monkeypatch):
                 phone='03001234567', address='Test Industrial Estate', city='Lahore', country='Pakistan',
                 business_type='Manufacturer', categories='Corrugated boxes')
     with TestClient(app) as public, TestClient(app, cookies={'cp_session': 'admin'}) as admin, TestClient(app, cookies={'cp_session': 'sales'}) as sales:
-        assert public.post(base, json={**body, 'phone': 'invalid'}).status_code == 422
-        assert public.post(base, json={**body, 'country': 'United States'}).status_code == 422
-        first = public.post(base, json=body)
-        second = public.post(base, json={**body, 'phone': '+923001234567'})
+        assert public.post(base, json=body).status_code == 401
+        assert admin.post(base, json={**body, 'phone': 'invalid'}).status_code == 422
+        assert admin.post(base, json={**body, 'country': 'United States'}).status_code == 422
+        first = admin.post(base, json=body)
+        second = admin.post(base, json={**body, 'phone': '+923001234567'})
         assert first.status_code == second.status_code == 201
         first_id = first.json()['id']
         second_id = second.json()['id']

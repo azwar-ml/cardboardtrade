@@ -11,7 +11,7 @@ if(!session){
  const report={checks:[],read_only:true,authentication:'Existing Admin session expired; no credentials or sessions were created'};
  try{
   const response=await context.request.get('http://localhost:3000/api/console/stock/summary');assert.equal(response.status(),401);report.checks.push({name:'Normal stock API rejects anonymous access',status:'PASS'});
-  await page.goto('http://localhost:3000/console/admin/agents/supplier-stock');await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();assert.match(page.url(),/\/console\/login/);report.checks.push({name:'Normal protected dashboard redirects to sign-in',status:'PASS'});
+  await page.goto('http://localhost:3000/console/admin/agents/supplier-stock');await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();assert.match(page.url(),/\/login\?account=staff/);report.checks.push({name:'Normal protected dashboard redirects to sign-in',status:'PASS'});
   report.checks.push({name:'Authenticated Admin dashboard on port 3000',status:'NOT VERIFIED',reason:'Requires a fresh user Admin sign-in'});await page.screenshot({path:path.join(out,'normal-authentication-gate.png'),fullPage:true});
  }finally{db.close();await browser.close();fs.writeFileSync(path.join(out,'normal-browser.json'),JSON.stringify(report,null,2));}
  console.log('PASS normal anonymous access controls; NOT VERIFIED authenticated normal dashboard until user signs in');process.exit(0);

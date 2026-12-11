@@ -10,8 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 # Also support the existing `uvicorn main:app --app-dir backend` run command.
 load_dotenv(Path(__file__).with_name('.env'))
 
-from agents.mock_catalog import MOCK_AGENTS
-from agents.supplier_discovery.api import router
+from agents.catalog_metadata import AGENT_METADATA
+from agents.supplier_discovery.api import router as discovery_router
 from core.db import connection, now, database_fingerprint, database_path  # noqa: F401
 from agents.supplier_discovery.storage import migrate  # noqa: F401
 from core.migrate import run_migrations
@@ -37,6 +37,10 @@ from agents.buyer_discovery.scheduler import register as register_buyer_schedule
 from agents.buyer_rfq.storage import migrate as migrate_buyer_rfq
 from agents.buyer_rfq.storage import recover as recover_buyer_rfq
 from agents.buyer_rfq.api import router as buyer_rfq_router
+from agents.buyer_rfq.customer_quotes import router as buyer_portal_router, staff_router as buyer_deal_threads_router
+from agents.buyer_rfq.finance import router as buyer_finance_router
+from agents.buyer_rfq.shipments import router as buyer_shipments_router
+from agents.buyer_rfq.price_evidence import router as buyer_price_evidence_router
 from agents.buyer_intent.api import router as buyer_intent_router
 from agents.buyer_intent.storage import migrate as migrate_buyer_intent
 from agents.buyer_intent.service import recover as recover_buyer_intent,worker as buyer_intent_worker
@@ -46,7 +50,8 @@ from agents.buyer_matching.service import recover as recover_buyer_matching,work
 from agents.operations.api import migrate as migrate_operations, router as operations_router
 from agents.export_quotes.api import router as export_quotes_router
 from agents.operations.legacy import router as legacy_operations_router
-from agents.supplier_discovery.onboarding import router as supplier_onboarding_router, migrate as migrate_supplier_onboarding
+from agents.operations.product_margins import router as product_margins_router
+from agents.supplier_discovery.onboarding import router as supplier_onboarding_router
 from agents.supplier_discovery.portal import router as supplier_portal_router
 
 def _recover_discovery():
@@ -115,15 +120,16 @@ async def lifespan(app):
 
 app = FastAPI(title="Cardboard Package API", version="1.4.0", lifespan=lifespan)
 ROUTERS = {
-    'discovery': (router, supplier_onboarding_router, supplier_portal_router),
+    'discovery': (discovery_router,),
+    'supplier_portal': (supplier_onboarding_router, supplier_portal_router),
     'qualification': (qualification_router,),
     'catalog': (catalog_router,),
     'stock': (stock_router, draft_router, email_workspace_router, workflow_console_router, stock_webhooks),
     'buyer_discovery': (buyer_discovery_router,),
-    'buyer_rfq': (buyer_rfq_router,),
+    'buyer_rfq': (buyer_rfq_router, buyer_portal_router, buyer_deal_threads_router, buyer_finance_router, buyer_shipments_router, buyer_price_evidence_router),
     'buyer_intent': (buyer_intent_router,),
     'buyer_matching': (buyer_matching_router,),
-    'operations': (operations_router, legacy_operations_router),
+    'operations': (operations_router, legacy_operations_router, product_margins_router),
     'export_quotes': (export_quotes_router,),
 }
 assert set(ROUTERS) == set(SERVICES)
@@ -198,13 +204,14 @@ def readyz():
 
 @app.get("/api/v1/agents")
 def agents():
-    return {"mode": "mixed", "agents": [
-        {**agent, "status": "implemented-development", "mode": "development", "metrics": {},
-         "activity": ["Implemented Admin workflow; production activation is separate",
-                      "Real email delivery is disabled in normal local development" if agent['id'] == 'supplier-stock' else "Catalog publication requires Admin approval"]}
-        if agent['id'] in ('supplier-catalog', 'supplier-stock') else
-        {**agent, "mode": "live", "metrics": {}, "activity": ["Admin authentication required for live discovery records"]}
-        if agent['id'] in ('supplier-discovery', 'supplier-qualification') else
-        {**agent,"status":"implemented-locally-tested","mode":"internal-review","metrics":{},"activity":[]}
-        if agent['id'] in ('buyer-discovery', 'buyer-rfq', 'buyer-intent','buyer-matching') else {**agent, "mode": "demo"} for agent in MOCK_AGENTS
-    ]}
+    result = []
+    for agent in AGENT_METADATA:
+        identifier = agent['id']
+        if identifier in ('supplier-catalog', 'supplier-stock'):
+            status, mode = 'implemented-development', 'development'
+        elif identifier in ('supplier-discovery', 'supplier-qualification'):
+            status, mode = 'implemented', 'live'
+        else:
+            status, mode = 'implemented-locally-tested', 'internal-review'
+        result.append({**agent, 'status': status, 'mode': mode, 'metrics': {}, 'activity': []})
+    return {'mode': 'metadata', 'agents': result}

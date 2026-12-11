@@ -11,7 +11,7 @@ const report={phase:persistence?'persistence':'initial',checks:[],browser_errors
 const get=async p=>{const response=await context.request.get(base+'/api/console/stock'+p);assert.equal(response.status(),200,await response.text());return response.json();};
 async function wait(fn){for(let i=0;i<100;i++){if(await fn())return;await new Promise(r=>setTimeout(r,150));}throw new Error('Workflow transition timed out');}
 async function check(name,fn){try{await fn();report.checks.push({name,status:'PASS'});console.log('PASS',name);}catch(e){report.checks.push({name,status:'FAIL',error:e.stack});await page.screenshot({path:path.join(output,'resend-failure-'+report.checks.length+'.png'),fullPage:true});throw e;}}
-async function login(p,email='admin@qa.invalid',password='qa-admin-pass'){await p.goto(base+'/console/login');await p.getByLabel('Email',{exact:true}).fill(email);await p.getByLabel('Password',{exact:true}).fill(password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await p.waitForURL(/\/console$/);}
+async function login(p,email='admin@qa.invalid',password='qa-admin-pass',landing="/console"){await p.goto(base+'/console/login');await p.getByLabel('Email',{exact:true}).fill(email);await p.getByLabel('Password',{exact:true}).fill(password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await p.waitForURL(base + landing);}
 async function webhook(type,emailId,id='qa-event-'+Date.now()){
  const body=JSON.stringify({type,data:{email_id:emailId}}),stamp=String(Math.floor(Date.now()/1000)),sig=createHmac('sha256','resend-browser-fixture').update(id+'.'+stamp+'.'+body).digest('base64');
  const response=await context.request.post(backend+'/api/v1/stock-hooks/resend',{data:body,headers:{'content-type':'application/json','svix-id':id,'svix-timestamp':stamp,'svix-signature':'v1,'+sig}});assert.equal(response.status(),200,await response.text());return response.json();
@@ -24,7 +24,7 @@ async function approveQuantity(ref){await page.getByRole('tab',{name:'Inventory 
 let first,second;
 try{
  await check('Authentication, eight sections and honest safe configuration',async()=>{
-  assert.equal((await context.request.get(base+'/api/console/stock/summary')).status(),401);await login(page);const sales=await browser.newContext(),p=await sales.newPage();await login(p,'sales@qa.invalid','qa-sales-pass');assert.equal((await sales.request.post(base+'/api/console/stock/messages/1/attachments/retrieve',{data:{}})).status(),403);await sales.close();
+  assert.equal((await context.request.get(base+'/api/console/stock/summary')).status(),401);await login(page);const sales=await browser.newContext(),p=await sales.newPage();await login(p,'sales@qa.invalid','qa-sales-pass','/console/buyers');assert.equal((await sales.request.post(base+'/api/console/stock/messages/1/attachments/retrieve',{data:{}})).status(),403);await sales.close();
   await page.goto(base+'/console/admin/agents/supplier-stock');for(const tab of ['Overview','Suppliers','Stock Requests','Supplier Inbox','Inventory Changes','Follow-Ups','Agent Activity','Settings']){await page.getByRole('tab',{name:tab,exact:true}).click();await page.getByRole('tabpanel',{name:tab,exact:true}).waitFor();}
   await page.getByText(/Proposed inbound address: stock@inbound.cardboardpackage.com/).waitFor();const config=await get('/summary');assert.equal(config.email.mode,'mock');assert.equal(config.email.live_ready,false);assert.equal(config.email.key_configured,true);assert.equal(config.email.webhook_configured,true);
  });
@@ -66,7 +66,7 @@ try{
  });
  }
  await check('Mobile dashboard and logout preserve permission boundaries',async()=>{
-  await page.goto(base+'/console/admin/agents/supplier-stock');await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:path.join(output,(persistence?'restart-':'')+'email-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});await page.reload();await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL(/\/console\/login/);assert.equal((await context.request.get(base+'/api/console/stock/summary')).status(),401);
+  await page.goto(base+'/console/admin/agents/supplier-stock');await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:path.join(output,(persistence?'restart-':'')+'email-mobile.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});await page.reload();await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL(/\/login\?account=staff/);assert.equal((await context.request.get(base+'/api/console/stock/summary')).status(),401);
  });
  assert.equal(report.browser_errors.length,0);assert.equal(db.pragma('integrity_check',{simple:true}),'ok');assert.equal(db.pragma('foreign_key_check').length,0);
 }catch(error){console.error(String(error));process.exitCode=1;}finally{db.close();await browser.close();fs.writeFileSync(path.join(output,persistence?'persistence-browser.json':'resend-browser.json'),JSON.stringify(report,null,2));}

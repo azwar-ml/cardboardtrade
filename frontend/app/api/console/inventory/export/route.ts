@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import { permits } from "@/lib/trade/roles";
 import { currentUser } from "@/lib/trade/auth";
 import { queryInventory } from "@/lib/trade/inventory";
 import { lanes, pcsPer40, pricingSettings, quote, CFR_ESTIMATE_LABEL, CFR_ESTIMATE_NOTE, VOLUME_ASSUMPTION_NOTE } from "@/lib/trade/pricing";
@@ -8,7 +9,9 @@ export const runtime = "nodejs";
 
 // Internal export of the filtered virtual inventory, including vendor and cost build-up (never send this to buyers).
 export async function GET(req: Request) {
-  if (!(await currentUser())) return NextResponse.json({ error: "Sign in" }, { status: 401 });
+  const user = await currentUser();
+  if (!user) return NextResponse.json({ error: "Sign in" }, { status: 401 });
+  if (!permits(user.role, "supplierCosts")) return NextResponse.json({ error: "Supplier cost access required" }, { status: 403 });
   const f = Object.fromEntries(new URL(req.url).searchParams);
   const { rows } = queryInventory(f, 20000);
   const s = pricingSettings();

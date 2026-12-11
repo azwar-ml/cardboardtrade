@@ -17,7 +17,7 @@ type Data = {
 };
 
 export default async function VerifiedInventory({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireUser("admin");
+  const user = await requireUser("supplierCosts");
   const f = await searchParams;
   const page = toInt(f.page);
   const q = (f.q ?? "").slice(0, 160), category = (f.category ?? "").slice(0, 120);
@@ -62,7 +62,7 @@ export default async function VerifiedInventory({ searchParams }: { searchParams
           <thead><tr><Th>Product</Th><Th>Supplier</Th><Th>Category / material</Th><Th>Size (mm) · GSM · ply</Th><Th className="text-right">Available</Th><Th className="text-right">MOQ</Th><Th className="text-right">Unit price</Th><Th>Location</Th><Th>Lead time</Th><Th>Last confirmed</Th><Th>Status</Th></tr></thead>
           <tbody>{d.items.map((l) => (
             <tr key={l.id} className="hover:bg-bone/60">
-              <Td><Link className="font-medium hover:underline" href={`/console/verified-inventory/${l.id}`}>{l.product}</Link></Td>
+              <Td>{user.role === "admin" ? <Link className="font-medium hover:underline" href={`/console/verified-inventory/${l.id}`}>{l.product}</Link> : l.product}</Td>
               <Td><Link className="hover:underline" href={`/console/vendors/${l.vendor_id}`}>{l.supplier}</Link></Td>
               <Td>{[l.category, l.material].filter(Boolean).join(" · ") || "—"}</Td>
               <Td>{l.length_mm} × {l.width_mm} × {l.height_mm}{l.gsm ? ` · ${l.gsm} gsm` : ""}{l.ply ? ` · ${l.ply}-ply` : ""}</Td>
