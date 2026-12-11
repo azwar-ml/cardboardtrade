@@ -2,7 +2,7 @@
  * UN M49 country lookup for buyer eligibility. It mirrors backend/agents/buyer_discovery/geography.py and
  * countries_m49.json and country_aliases.json (source: UN M49 overview, retrieved 2026-11-29). Keep the two in step;
  * backend/tests/test_buyer_v2.py fails if the tables drift apart.
- * Only buyers in the target markets (Gulf, USA, EU; D-008) are eligible; unknown countries never are.
+ * Only buyers in the target markets (Gulf, UK, USA, EU; D-008/D-038) are eligible; unknown countries never are.
  */
 export type Region = "Africa" | "Americas" | "Asia" | "Europe" | "Oceania" | "";
 
@@ -606,14 +606,15 @@ const BY_NAME = (() => {
 
 export const ASIA_COUNTRIES = COUNTRIES.filter((c) => c[2] === "Asia").map((c) => c[1]);
 
-/** Owner decision 2026-12-02 (D-008): buyers are in the Gulf (GCC), the USA and the European Union. Same lists as the backend. */
+/** Owner decisions D-008/D-038: buyers are in the Gulf (GCC), the UK, the USA and the European Union. */
 export const GULF = ["AE", "BH", "KW", "OM", "QA", "SA"] as const;
+export const UK = ["GB"] as const;
 export const EU = ["AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"] as const;
-const TARGET = new Set<string>([...GULF, ...EU, "US"]);
-export const TARGET_MARKET_LABEL = "Gulf countries, USA and the European Union";
-export function marketGroup(iso2: string | null | undefined): "Gulf" | "EU" | "USA" | "" {
+const TARGET = new Set<string>([...GULF, ...UK, ...EU, "US"]);
+export const TARGET_MARKET_LABEL = "Gulf countries, UK, USA and the European Union";
+export function marketGroup(iso2: string | null | undefined): "Gulf" | "UK" | "EU" | "USA" | "" {
   if (!iso2) return "";
-  return (GULF as readonly string[]).includes(iso2) ? "Gulf" : (EU as readonly string[]).includes(iso2) ? "EU" : iso2 === "US" ? "USA" : "";
+  return (GULF as readonly string[]).includes(iso2) ? "Gulf" : iso2 === "GB" ? "UK" : (EU as readonly string[]).includes(iso2) ? "EU" : iso2 === "US" ? "USA" : "";
 }
 
 /** Same answer as buyer_market() in the backend: unknown geography is never eligible. */

@@ -2,7 +2,7 @@ import Reveal from "./Reveal";
 import SectionHead from "./SectionHead";
 import { smart } from "@/lib/content";
 
-const extract = [
+const exampleSpecs = [
   ["Box type", "RSC"],
   ["Ply / flute", "5 · BC"],
   ["Outer liner", "150 GSM kraft"],
@@ -19,9 +19,9 @@ export default function SmartMatching() {
         <div className="mt-16 grid gap-12 md:grid-cols-12">
           <Reveal className="md:col-span-5 md:col-start-4">
             <div className="rounded-[8px] border border-line bg-paper p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2"><p className="label-mono text-stone">Extracted from “TV boxes Dubai.pdf”</p><span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-stone">Illustrative example</span></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="label-mono text-stone">Example carton specification</p><span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-stone">Illustrative example</span></div>
               <dl className="mt-4 divide-y divide-line font-mono text-[13px]">
-                {extract.map(([k, v]) => (
+                {exampleSpecs.map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-4 py-2.5">
                     <dt className="text-stone">{k}</dt>
                     <dd className="text-ink">{v}</dd>

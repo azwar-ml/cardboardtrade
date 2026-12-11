@@ -13,7 +13,7 @@ const here = (id: string) => `/console/verification/${id}`;
 
 async function decide(id: string, form: FormData) {
   "use server";
-  await requireUser("admin");
+  await requireUser("supplierReview");
   if (!/^\d{1,12}$/.test(id)) notFound();
   const vendor = String(form.get("vendor"));
   const decision = String(form.get("decision"));
@@ -32,6 +32,13 @@ async function assign(id: string, form: FormData) {
   finish(here(id), outcome, user ? "Reviewer assigned." : "Reviewer removed.");
 }
 
+async function activateSupplier(id: string, vendor: number, revision: number) {
+  "use server";
+  await requireUser("supplierReview");
+  const outcome = await attempt(portal(`/admin/vendors/${vendor}/activate`, { revision_id: revision }, "admin"));
+  finish(here(id), outcome, "Supplier activated.");
+}
+
 type Rec = { id: number; kind: string; vendor_id: number; revision_id: number; payload: Record<string, string | number | null>; decision: string | null; reason: string | null; created_at: string; status: string; title: string };
 type Detail = {
   record: Rec; vendor: { id: number; name: string; email: string | null; status: string };
@@ -47,7 +54,7 @@ type Detail = {
 const hidden = new Set(["title", "sha256", "key"]);
 
 export default async function VerificationItem({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
-  await requireUser("admin");
+  const user = await requireUser("supplierReview");
   const { id } = await params;
   if (!/^\d{1,12}$/.test(id)) notFound();
   const f = await searchParams;
@@ -61,7 +68,9 @@ export default async function VerificationItem({ params, searchParams }: { param
   const isPdf = r.payload.file_kind === "pdf";
   return <>
     {crumbs}
-    <PageHead title={r.title} sub={<>{kindLabel[r.kind] ?? r.kind} from <Link className="underline" href={`/console/vendors/${d.vendor.id}`}>{d.vendor.name}</Link> · submitted {fmtDateTime(r.created_at)}</>}>
+    <PageHead title={r.title} sub={<>{kindLabel[r.kind] ?? r.kind} from {user.role === "admin"
+      ? <Link className="underline" href={`/console/vendors/${d.vendor.id}`}>{d.vendor.name}</Link>
+      : d.vendor.name} · submitted {fmtDateTime(r.created_at)}</>}>
       <StatusBadge status={r.status === "pending" ? "pending review" : r.status} />
       {r.kind === "stock" && <StatusBadge status={d.verified ? "verified" : "unverified"} title="Whether this lot currently counts as verified virtual inventory" />}
     </PageHead>
@@ -81,7 +90,7 @@ export default async function VerificationItem({ params, searchParams }: { param
 
         {d.checks && <Section title="Why this lot is or is not verified inventory" note="All checks must pass at the same time.">
           <ul className="grid gap-1.5 text-sm">{d.checks.map((c) => <li key={c.label} className="flex gap-2"><span className={c.ok ? "text-[#1f6b3a]" : "text-[#a12d16]"}>{c.ok ? "Pass" : "Fail"}</span><span>{c.label}</span></li>)}</ul>
-          <p className="mt-3 text-[12.5px]">{d.verified ? <Link className="underline" href={`/console/verified-inventory/${r.id}`}>Open in Verified Virtual Inventory</Link> : "This lot is not shown in Verified Virtual Inventory until every check passes."}</p>
+          {user.role === "admin" && <p className="mt-3 text-[12.5px]"><Link className="underline" href={`/console/verified-inventory/${r.id}`}>Open lot and buyer visibility</Link></p>}
         </Section>}
 
         <Section title="Related records">
@@ -113,12 +122,15 @@ export default async function VerificationItem({ params, searchParams }: { param
             </div>
           </form>
         </Section>
+        {r.kind === "company" && r.decision === "Approved" && d.vendor.status === "onboarding" && <Section title="Supplier activation" note="Activate after reviewing the current company profile and required documents.">
+          <form action={activateSupplier.bind(null, id, r.vendor_id, r.revision_id)}><button className={smallBtn}>Activate verified supplier</button></form>
+        </Section>}
         <Section title="Reviewer">
           <p className="mb-3 text-sm">Assigned to: <b>{d.assignment?.assigned_name ?? "nobody"}</b></p>
-          <form action={assign.bind(null, id)} className="flex flex-wrap gap-2">
+          {user.role === "admin" && <form action={assign.bind(null, id)} className="flex flex-wrap gap-2">
             <select name="user" defaultValue={d.assignment?.user_id ?? ""} aria-label="Reviewer" className={`${fieldClass} !w-auto min-w-40 flex-1`}><option value="">Unassigned</option>{d.reviewers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
             <button className={smallBtn}>Save reviewer</button>
-          </form>
+          </form>}
         </Section>
         {d.advisory && <Section title="AI qualification report (advice only)" note="This report never verifies a supplier. A person decides above.">
           <p className="text-sm">{d.advisory.status} · {d.advisory.review_status}</p>

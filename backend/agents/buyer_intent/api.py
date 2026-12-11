@@ -9,10 +9,13 @@ from .sources import load,eligible,buyer_access
 from .service import enqueue,run,describe,stale,reviewed
 from . import ai
 
-from core.auth import session_user
-def user(cp_session:Optional[str]=Cookie(None)):
-    with connection() as c:row=session_user(c,cp_session,('id','name','role'))
-    if not row:raise HTTPException(401,'Sign in required')
+from core.auth import require_console
+from core.roles import BUYER_WORK_ROLES
+def user(request:Request,cp_session:Optional[str]=Cookie(None)):
+    actor=require_console(request,cp_session,BUYER_WORK_ROLES)
+    with connection() as c:
+        row=c.execute('SELECT id,name,role FROM users WHERE id=? AND active=1',(actor['id'],)).fetchone()
+    if not row:raise HTTPException(401,'Session expired')
     if not can_perform(row['role'],BuyerAction.READ):raise HTTPException(403,'Buyer read permission required')
     return dict(row)
 def reviewer(u=Depends(user)):

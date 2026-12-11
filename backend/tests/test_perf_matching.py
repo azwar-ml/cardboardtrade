@@ -110,3 +110,20 @@ def test_shared_inventory_block_reads_inventory_once_and_gives_same_answers(worl
         calls['n'] = 0
         service.get_job(c, world['a'], ADMIN)
         assert calls['n'] == 1  # outside the block nothing is shared
+
+
+def test_catalog_inventory_reads_review_changes_without_a_stale_batch(client):
+    seed_offer()
+    with connection() as conn:
+        config = settings(conn)
+        before = inventory.offers(conn, config)[0]
+        assert before['verified']
+        conn.execute("""INSERT INTO stock_proposals
+            (message_id,watch_id,product_ref,before_data,proposed,evidence,warnings,errors,changes,baseline)
+            VALUES(1,1,'follow-up','{}','{}','[]','[]','[]','[]','follow-up')""")
+        pending = inventory.offers(conn, config)[0]
+        assert pending['freshness']['state'] == 'Under review'
+        assert not pending['verified'] and pending['version'] != before['version']
+        conn.execute("UPDATE stock_proposals SET status='Rejected' WHERE product_ref='follow-up'")
+        restored = inventory.offers(conn, config)[0]
+        assert restored['verified'] and restored['version'] == before['version']

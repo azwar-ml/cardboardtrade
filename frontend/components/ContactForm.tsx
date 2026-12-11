@@ -1,28 +1,18 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Check, Loader2, Paperclip } from "lucide-react";
 import SectionHead from "./SectionHead";
-import { countries, productFamilies, site, subjects } from "@/lib/content";
+import BoxDimensions from "./BoxDimensions";
+import { countries, productFamilies, site } from "@/lib/content";
 
 type State = { kind: "idle" } | { kind: "sending" } | { kind: "done"; id: string } | { kind: "error"; msg: string };
-const subjectLabel: Record<string, string> = { "Buying request": "I want to buy", "Selling request": "I want to sell", "General inquiry": "Something else" };
 
 export default function ContactForm() {
-  const [subject, setSubject] = useState<string>(subjects[0]);
   const [files, setFiles] = useState<File[]>([]);
+  const [designBox, setDesignBox] = useState(false);
   const [state, setState] = useState<State>({ kind: "idle" });
   const formRef = useRef<HTMLFormElement>(null);
-
-  // "Buy now" / "Sell now" anywhere on the page pre-selects the subject.
-  useEffect(() => {
-    const on = (e: MouseEvent) => {
-      const a = (e.target as HTMLElement).closest<HTMLElement>("[data-subject]");
-      if (a?.dataset.subject) setSubject(a.dataset.subject);
-    };
-    document.addEventListener("click", on);
-    return () => document.removeEventListener("click", on);
-  }, []);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -37,17 +27,17 @@ export default function ContactForm() {
       setState({ kind: "done", id: j.id });
       formRef.current?.reset();
       setFiles([]);
+      setDesignBox(false);
     } catch (err) {
       setState({ kind: "error", msg: err instanceof Error ? err.message : "Something went wrong." });
     }
   }
 
-  const isSell = subject === "Selling request";
 
   return (
     <section id="contact" className="py-24 lg:py-32">
       <div className="wrap">
-        <SectionHead n="08" label="Contact" title="Secure your next deal today" body="Tell us what you need to buy or what you have to sell. An account manager replies with next steps, usually the same working day." />
+        <SectionHead n="08" label="Contact" title="Request a packaging quote" body="Tell us what packaging you need and include your delivery address and target date." />
         <div className="mt-14 grid gap-12 md:grid-cols-12">
           <dl className="space-y-6 md:col-span-3">
             <div><dt className="label-mono text-stone">Email</dt><dd className="mt-1"><a href={`mailto:${site.email}`} className="text-ink hover:text-accent">{site.email}</a></dd></div>
@@ -66,17 +56,6 @@ export default function ContactForm() {
                 </motion.div>
               ) : (
                 <motion.form key="form" ref={formRef} onSubmit={submit} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid gap-5 rounded-[8px] border border-line bg-paper p-6 sm:grid-cols-2 md:p-10">
-                  <fieldset className="sm:col-span-2">
-                    <legend className="field-label">Subject</legend>
-                    <div className="grid grid-cols-3 overflow-hidden rounded-[6px] border border-line">
-                      {subjects.map((s) => (
-                        <label key={s} className={`flex min-h-[46px] cursor-pointer items-center justify-center border-r border-line px-2 text-center text-sm transition-colors last:border-r-0 ${subject === s ? "bg-ink text-white" : "bg-white text-ink hover:bg-bone"}`}>
-                          <input type="radio" name="subject" value={s} checked={subject === s} onChange={() => setSubject(s)} className="sr-only" />
-                          {subjectLabel[s]}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
                   <div><label htmlFor="first" className="field-label">First name</label><input id="first" name="firstName" required autoComplete="given-name" className="field" /></div>
                   <div><label htmlFor="last" className="field-label">Last name</label><input id="last" name="lastName" required autoComplete="family-name" className="field" /></div>
                   <div><label htmlFor="email" className="field-label">Work email</label><input id="email" name="email" type="email" required autoComplete="email" className="field" /></div>
@@ -90,10 +69,6 @@ export default function ContactForm() {
                   </div>
                   <div>
                     <label htmlFor="family" className="field-label">Product</label>
-                    {isSell ? <>
-                      <input id="family" name="product" list="supplier-products" maxLength={120} placeholder="e.g. Corrugated Boxes" className="field" />
-                      <datalist id="supplier-products">{productFamilies.flatMap((family) => family.items.map((item) => <option key={`${family.id}-${item.name}`} value={`${family.name} · ${item.name}`} />))}</datalist>
-                    </> :
                     <select id="family" name="product" defaultValue="" className="field">
                       <option value="">Not sure yet</option>
                       {productFamilies.map((f) => (
@@ -101,18 +76,24 @@ export default function ContactForm() {
                           {f.items.map((i) => <option key={i.name} value={`${f.name} · ${i.name}`}>{i.name}</option>)}
                         </optgroup>
                       ))}
-                    </select>}
+                    </select>
                   </div>
-                  {isSell && <div><label htmlFor="city" className="field-label">City</label><input id="city" name="city" maxLength={100} autoComplete="address-level2" className="field" /></div>}
-                  <div><label htmlFor="qty" className="field-label">{isSell ? "Monthly capacity / stock" : "Quantity"}</label><input id="qty" name="quantity" placeholder={isSell ? "e.g. 200,000 pcs / month" : "e.g. 20,000 pcs"} className="field" /></div>
+                  <div><label htmlFor="qty" className="field-label">Quantity</label><input id="qty" name="quantity" placeholder="e.g. 20,000 pcs" className="field" /></div>
+                  <div className="grid gap-3 sm:col-span-2">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={designBox} onChange={(event) => setDesignBox(event.target.checked)} />
+                      Add a 3D box design
+                    </label>
+                    {designBox && <BoxDimensions />}
+                  </div>
                   <div className="sm:col-span-2">
-                    <label htmlFor="msg" className="field-label">{isSell ? "What do you make?" : "What do you need?"}</label>
-                    <textarea id="msg" name="message" rows={4} required placeholder={isSell ? "Products, machines, ply range, certifications…" : "Size, ply, GSM, print, destination port, target date…"} className="field resize-y" />
+                    <label htmlFor="msg" className="field-label">What do you need?</label>
+                    <textarea id="msg" name="message" rows={4} required placeholder="Size, ply, GSM, print, delivery address, target date…" className="field resize-y" />
                   </div>
                   <div className="sm:col-span-2">
                     <label htmlFor="files" className="flex cursor-pointer items-center gap-3 rounded-[6px] border border-dashed border-line bg-white px-4 py-4 text-sm text-stone transition-colors hover:border-ink">
                       <Paperclip className="size-4 text-ink" strokeWidth={1.5} />
-                      <span>{files.length ? files.map((f) => f.name).join(", ") : <>Attach spec sheets, stock lists or photos <span className="text-fog">· Excel, PDF, CSV, images · 10 MB max</span></>}</span>
+                      <span>{files.length ? files.map((f) => f.name).join(", ") : <>Attach spec sheets or reference photos <span className="text-fog">· Excel, PDF, CSV, images · 10 MB max</span></>}</span>
                     </label>
                     <input id="files" name="files" type="file" multiple accept=".xls,.xlsx,.csv,.pdf,.png,.jpg,.jpeg,.webp" className="sr-only" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
                   </div>

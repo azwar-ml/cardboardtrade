@@ -25,6 +25,6 @@ try{
   await page.goto(base+'/console/inventory?view=catalog');await page.getByText(/Supplier-reported qty: 20 ton/).waitFor();await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:path.join(output,'after-restart-inventory.png'),fullPage:true});
   await page.goto(base+'/console/admin/agents/supplier-stock');await page.getByRole('tab',{name:'Agent Activity',exact:true}).click();await page.locator('summary').filter({hasText:'Inventory update approved'}).first().waitFor();await page.screenshot({path:path.join(output,'after-restart-history.png'),fullPage:true});
  });
- await check('Logout invalidates the Admin session',async()=>{await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL(/\/console\/login/);assert.equal((await context.request.get(base+'/api/console/stock/summary')).status(),401);});
+ await check('Logout invalidates the Admin session',async()=>{await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL(/\/login\?account=staff/);assert.equal((await context.request.get(base+'/api/console/stock/summary')).status(),401);});
 }finally{await browser.close();fs.writeFileSync(path.join(output,'persistence-browser.json'),JSON.stringify(report,null,2));}
 if(report.checks.some(c=>c.status==='FAIL')||report.errors.length)process.exitCode=1;

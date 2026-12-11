@@ -6,7 +6,7 @@ import { PageHead, Panel, Pill, Td, Th, fmtDateTime, statusTone } from "@/compon
 export const metadata = { title: "Sendout Tracking" };
 
 export default async function Tracking({ searchParams }: { searchParams: Promise<{ status?: string; buyer?: string; from?: string; to?: string }> }) {
-  await requireUser();
+  await requireUser("buyerWork");
   const f = await searchParams;
   const status = ["draft", "sent", "failed"].includes(f.status ?? "") ? f.status! : "";
   const buyer = (f.buyer ?? "").slice(0, 100);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, json } from "@/lib/trade/db";
+import { permits } from "@/lib/trade/roles";
 import { requireUser } from "@/lib/trade/auth";
 import { recordVersion, saveLegacy } from "@/lib/trade/legacy-actions";
 import { PageHead, Panel, Pill, Td, Th, fmtDateTime, fmtInt, statusTone } from "@/components/console/ui";
@@ -38,7 +39,7 @@ async function update(id: number, version: string, fd: FormData) {
 type V = { id: number; code: string; name: string; legal_name: string | null; city: string; address: string | null; website: string | null; email: string | null; phone: string | null; business_type: string; product_lines: string; evidence: string | null; export_evidence: string | null; certifications: string | null; sources: string; confidence: string | null; status: string; am_user_id: number | null; notes: string | null };
 
 export default async function Vendor({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saveError?: string; saved?: string }> }) {
-  const user = await requireUser();
+  const user = await requireUser("inventory");
   const id = Number((await params).id);
   const v = db().prepare("SELECT * FROM vendors WHERE id = ?").get(id) as V | undefined;
   if (!v) notFound();
@@ -104,7 +105,7 @@ export default async function Vendor({ params, searchParams }: { params: Promise
             {field("Email", v.email && <a href={`mailto:${v.email}`} className="underline">{v.email}</a>)}{field("Phone", v.phone)}
             {field("Type", v.business_type)}
             {field("Product lines", <div className="flex flex-wrap gap-1">{json<string[]>(v.product_lines, []).map((l) => <Pill key={l}>{l}</Pill>)}</div>)}
-            {field("What sources confirm", v.evidence)}{field("Export evidence", v.export_evidence)}{field("Certifications", v.certifications)}
+            {permits(user.role, "supplierCosts") && field("What sources confirm", v.evidence)}{permits(user.role, "supplierCosts") && field("Export evidence", v.export_evidence)}{field("Certifications", v.certifications)}
             {field("Research confidence", v.confidence && <Pill tone={v.confidence === "high" ? "good" : v.confidence === "low" ? "warn" : "info"}>{v.confidence}</Pill>)}
             {field("Sources", <ul className="space-y-1">{json<string[]>(v.sources, []).map((s) => <li key={s}><a href={s} target="_blank" rel="noreferrer" className="break-all text-[13px] underline">{s}</a></li>)}</ul>)}
           </dl>
@@ -124,7 +125,7 @@ export default async function Vendor({ params, searchParams }: { params: Promise
                 <div><label className="field-label">Status</label><select name="status" aria-label="Supplier status" disabled={user.role !== "admin"} defaultValue={v.status} className="field">{["prospect", "onboarding", "active", ...(user.role === "admin" ? ["blocked"] : [])].map((s) => <option key={s}>{s}</option>)}</select></div>
                 <div><label className="field-label">Account manager</label><select name="am" defaultValue={v.am_user_id ?? ""} className="field"><option value="">—</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
               </div>
-              <div><label className="field-label">Notes</label><textarea name="notes" defaultValue={v.notes ?? ""} rows={5} className="field text-sm" /></div>
+              {permits(user.role, "supplierCosts") && <div><label className="field-label">Notes</label><textarea name="notes" defaultValue={v.notes ?? ""} rows={5} className="field text-sm" readOnly={user.role !== "admin"} /></div>}
               {user.role === "admin" && <button className="btn btn-ink">Save</button>}
               {user.role === "admin" && <p className="text-[12px] text-stone">Blocking takes all of this vendor&apos;s lots offline.</p>}
             </form>

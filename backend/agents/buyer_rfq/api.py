@@ -7,7 +7,8 @@ from email.message import EmailMessage
 from fastapi import APIRouter,Cookie,Depends,File,HTTPException,Query,Request,UploadFile,Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field,ConfigDict
-from core.auth import session_user
+from core.auth import require_console
+from core.roles import BUYER_WORK_ROLES
 from agents.supplier_discovery.storage import connection,database_path,now
 from agents.supplier_stock_monitor.mail import safe_header
 from .extraction import MAX_FILE_BYTES,validate_attachment,attachment_hash,RFQExtractionDraft
@@ -15,11 +16,9 @@ from .storage import auto_extract_enquiry,extract_and_persist,intake_enquiry
 from .review import workflow,transition,event,effective,validate_approval,TRANSITIONS
 
 def admin(request:Request,cp_session:Optional[str]=Cookie(default=None)):
-    with connection() as c:
-        row=session_user(c,cp_session,('id','role'))
-    if not row:raise HTTPException(401,'Sign in required')
+    row=require_console(request,cp_session,BUYER_WORK_ROLES,fields=('id','role'))
     if request.method!='GET' and row['role']!='admin':raise HTTPException(403,'Admin access required')
-    return dict(row)
+    return row
 
 router=APIRouter(prefix='/api/v1/buyer-rfq',dependencies=[Depends(admin)])
 class Create(BaseModel):
@@ -95,8 +94,9 @@ def detail(rfq_id:str):
         return {'rfq':rfq,'workflow':state,'transitions':list(TRANSITIONS[state['state']]),'extractions':extractions,'duplicates':duplicates,'events':[dict(r) for r in c.execute('SELECT * FROM buyer_rfq_events WHERE rfq_id=? ORDER BY id DESC',(rfq_id,))],'clarifications':[dict(r) for r in c.execute('SELECT * FROM buyer_rfq_clarifications WHERE rfq_id=? ORDER BY id DESC',(rfq_id,))],'replies':[dict(r) for r in c.execute('SELECT r.* FROM buyer_rfq_replies r JOIN buyer_rfq_clarifications q ON r.clarification_id=q.id WHERE q.rfq_id=?',(rfq_id,))]}
 
 @router.post('/rfqs/{rfq_id}/upload')
-async def upload(rfq_id:str,file:UploadFile=File(...),user=Depends(admin)):
-    content=await file.read(MAX_FILE_BYTES+1)
+def upload(rfq_id:str,file:UploadFile=File(...),user=Depends(admin)):
+    # FastAPI runs this synchronous handler in its thread pool, including document parsing.
+    content=file.file.read(MAX_FILE_BYTES+1)
     try:kind=validate_attachment(file.filename or '',content)
     except ValueError as exc:raise HTTPException(422,str(exc))
     allowed={'csv':{'text/csv','application/csv','application/vnd.ms-excel','application/octet-stream'},'xlsx':{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/octet-stream'},'pdf':{'application/pdf','application/octet-stream'}}

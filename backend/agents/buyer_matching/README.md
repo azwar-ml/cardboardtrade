@@ -1,7 +1,7 @@
 # Buyer Matching
 
 > Finds supplier stock that fits a buyer's request and saves it as an internal sourcing proposal for people to review.
-> Last verified against code: 2026-12-02
+> Last verified against code: 2026-12-04
 
 ## What it does
 Staff pick an approved buyer request (from an RFQ, a buyer-intent review, an enquiry, or typed in by an admin). The module checks every published supplier offer against hard rules such as material, GSM, size, quantity, delivery date and budget. It ranks the offers that pass and lets a reviewer build a "sourcing proposal". A proposal is only an internal note. It does not reserve stock, quote a price or send any message.
@@ -20,6 +20,8 @@ Staff pick an approved buyer request (from an RFQ, a buyer-intent review, an enq
 | `sourcing.py` | Alternative sourcing requests when matching finds no verified offer |
 | `storage.py` | Database setup, audit log and event helpers |
 | `schema.sql` | Table and trigger definitions |
+
+Inventory reads batch current publication evidence, stock watches and confirmations, and pending stock work. The stock monitor and inventory use the same availability rules. Each inventory read evaluates current records so that a new proposal or confirmation can affect the next read and its inventory version. A portal-only database can match approved linked stock without the Stock Monitor tables. Other offers still require stock evidence.
 
 ## API routes
 Prefix: `/api/v1/buyer-matching`. Guard: `user` (any signed-in admin or sales user, from `buyer_intent.api`). Some routes need more, shown below.
@@ -113,3 +115,6 @@ Related open questions: OQ-006, OQ-007, OQ-017 (#6), in [docs/OPEN_QUESTIONS.md]
 - Export (door-to-door) delivery check by country rule instead of exact place match.
 - New route `POST /api/v1/buyer-matching/requirements/{id}/revise` (Admin): makes a new revision that needs review again (see context/requirement-import.md).
 - Shortlist responses carry `allocation_rows`; the UI shows a table.
+## Assigned Supplier Managers
+
+Supplier Managers can import approved requirements, run deterministic matching and prepare a shortlist for an RFQ assigned to them in Buyer Conversations. Assignment is checked again when a queued job runs and before results are saved. The manager sees cost-redacted candidate data. Super Admin still approves the shortlist and the quotation.

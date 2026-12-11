@@ -6,6 +6,8 @@ import { Boxes, Upload, Factory, Users, Send, LineChart, Settings2, UserCog, Lay
 import { Mark } from "@/components/Logo";
 import type { User } from "@/lib/trade/auth";
 
+import { roleLabels } from "@/lib/trade/roles";
+
 const groups = (admin: boolean) => [
   { title: "Overview", items: [{ href: "/console", label: "Operational Dashboard", icon: LayoutDashboard, exact: true }] },
   { title: "Supplier Management", items: [
@@ -26,13 +28,15 @@ const groups = (admin: boolean) => [
       { href: "/api/console/template", label: "Supplier template", icon: FileSpreadsheet, external: true },
     ] : []),
   ] },
-  { title: "Buyer Management", items: [{ href: "/console/buyers", label: "Buyers", icon: Users }, { href: "/console/enquiries", label: "Buyer Enquiries", icon: Mail }] },
+  { title: "Buyer Management", items: [{ href: "/console/buyer-conversations", label: "Buyer conversations", icon: Mail },{ href: "/console/buyers", label: "Buyers", icon: Users }, { href: "/console/enquiries", label: "Buyer Enquiries", icon: Mail }, { href: "/console/admin/agents/buyer-rfq", label: "Buyer RFQ Triage", icon: Mail }] },
   { title: "Commercial Operations", items: [
     { href: "/console/sendouts/new", label: "Buyer Sendouts", icon: Send, match: /^\/console\/sendouts\/(new|\d+)/ },
     { href: "/console/sendouts", label: "Sendout Tracking", icon: LineChart, exact: true },
     ...(admin ? [
       { href: "/console/admin/pricing", label: "Pricing & Freight", icon: Settings2 },
+      { href: "/console/product-margins", label: "Product margins", icon: Settings2 },
       { href: "/console/admin/agents/buyer-discovery?tab=Export%20Quotations", label: "Export Quotations", icon: LineChart },
+      { href: "/console/finance", label: "Invoices & Payments", icon: FileSpreadsheet },
     ] : []),
   ] },
   ...(admin ? [{ title: "Administration", items: [
@@ -46,7 +50,17 @@ export default function Sidebar({ user }: { user: User }) {
   const path = usePathname();
   const search = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const sections = groups(user.role === "admin");
+  const sections = user.role === "supplier_manager"
+    ? [{ title: "Supplier Management", items: [{ href: "/console/verification", label: "Verification Center", icon: Factory },
+      { href: "/console/product-margins", label: "Product margins", icon: Settings2 },
+      { href: "/console/buyer-conversations", label: "Buyer conversations", icon: Mail }] }]
+    : user.role === "finance"
+      ? [{ title: "Finance", items: [{ href: "/console/verified-inventory", label: "Verified Virtual Inventory", icon: Boxes },
+        { href: "/console/inventory", label: "Inventory and Cost Export", icon: Boxes },
+        { href: "/console/finance", label: "Invoices & Payments", icon: FileSpreadsheet }] }]
+      : groups(user.role === "admin").map((group) => user.role === "sales" ? {
+        ...group, items: group.items.filter((item) => item.href !== "/console/uploads"),
+      } : group);
   // An item whose link has a query string (for example ?kind=product) is active only when that query matches.
   // An item without a query on the same path stays inactive while a sibling with a matching query is active.
   const allItems = sections.flatMap((g) => g.items);
@@ -70,7 +84,7 @@ export default function Sidebar({ user }: { user: User }) {
           <span className="leading-tight"><span className="label-mono block text-[10px] text-stone">Cardboard Package</span><span className="font-display font-semibold">Trading</span></span>
         </Link>
         <div className="flex items-center gap-3 lg:hidden">
-          <span className="max-w-36 truncate text-xs text-stone">{user.name} · {user.role}</span>
+          <span className="max-w-36 truncate text-xs text-stone">{user.name} · {roleLabels[user.role]}</span>
           <button type="button" aria-label={mobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)} className="inline-flex size-10 items-center justify-center rounded-md border border-line text-ink hover:bg-bone focus-visible:outline-2 focus-visible:outline-accent">
             {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
@@ -96,11 +110,11 @@ export default function Sidebar({ user }: { user: User }) {
             </ul>
           </div>
         ))}
-      {mobileOpen && <div className="border-t border-line px-5 py-3 lg:hidden"><p className="label-mono text-[10px] text-stone">{user.initials} · {user.role}</p><form action="/api/console/logout" method="post"><button className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-sm text-sm text-stone hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"><LogOut className="size-4" />Sign out</button></form></div>}
+      {mobileOpen && <div className="border-t border-line px-5 py-3 lg:hidden"><p className="label-mono text-[10px] text-stone">{user.initials} · {roleLabels[user.role]}</p><form action="/api/console/logout" method="post"><button className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-sm text-sm text-stone hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"><LogOut className="size-4" />Sign out</button></form></div>}
       </nav>
       <div className="hidden shrink-0 border-t border-line px-5 py-4 lg:block">
         <p className="truncate text-sm font-medium">{user.name}</p>
-        <p className="label-mono mt-0.5 text-[10px] text-stone">{user.role} · {user.initials}</p>
+        <p className="label-mono mt-0.5 text-[10px] text-stone">{roleLabels[user.role]} · {user.initials}</p>
         <form action="/api/console/logout" method="post"><button className="mt-3 inline-flex items-center gap-1.5 rounded-sm text-sm text-stone hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"><LogOut className="size-3.5" />Sign out</button></form>
       </div>
     </aside>

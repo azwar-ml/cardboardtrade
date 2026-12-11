@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agents.buyer_rfq.extraction import RFQExtractionDraft
 from agents.buyer_rfq.storage import extract_and_persist, intake_enquiry
-from agents.supplier_discovery.api import admin
+from core.auth import admin
 from buyer_foundation.contracts import Evidence, RFQLineItem
 
 from . import attachments, communications, drafts, extraction, mail

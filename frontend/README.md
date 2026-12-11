@@ -61,8 +61,8 @@ Run these from the `frontend/` folder.
 ## Settings (env vars)
 | Name | What it controls |
 |---|---|
-| `CONSOLE_ADMIN_PASSWORD` | Password for the first admin user. Needed on the first production start. In development there is a weak demo default. |
-| `CONSOLE_SALES_PASSWORD` | Password for the two seeded sales users. In production, if it is not set, the sales users are not created at all (there is no default password). In development the demo default is used. |
+| `CONSOLE_ADMIN_PASSWORD` | Password for the first Super Admin when the users table is empty. Configure it before the first login. |
+| `CONSOLE_ADMIN_EMAIL` | Optional first Super Admin email. Defaults to `admin@cardboardpackage.com`. Other staff accounts are created in Users & Roles. |
 | `TRADE_DATA_DIR` | Where the data folder lives. Default `data` (inside `frontend/`). |
 | `TRADE_DEPLOYMENT_ID` | Optional. A name for this deployment, the same string on both the frontend and the backend. When set, the "same database" check compares the SHA-256 of this string instead of the local file path. Needed when the frontend and backend run on different machines or paths. |
 | `MAIL_FROM` | "From" address on email files. Default `trade@cardboardpackage.com`. |
@@ -79,7 +79,16 @@ Order of lookup for a proxy: `BACKEND_URL_<SERVICE>`, then its older name, then 
 All backend addresses default to `http://127.0.0.1:8000`. Never put real passwords in docs or commits.
 
 ## The backend proxy pattern
+
 Each agent has a route like `app/api/console/<agent>/[...path]/route.ts`. The browser calls it on the Next.js server. The route forwards the call to `http://127.0.0.1:8000/api/v1/<agent>/<path>` and passes the `cp_session` cookie. The backend checks that cookie against the same database. All proxies share one helper, `lib/trade/backend-proxy.ts`. It checks sign-in (and the admin role for stock, catalog, discovery and qualification), checks the request origin, limits each path piece to safe characters, forwards only a short list of headers, caps uploads at 22 MB, and returns a JSON 502 or 503 if the backend is down. Details are in `app/console/README.md`.
+
+## Public enquiry uploads
+
+`POST /api/request` accepts up to eight attachments at 10 MiB each, with an 81 MiB request cap that includes form fields and multipart overhead. It checks attachment types before creating a directory. A failed write or database save cleans up files from that submission. Successful records keep the existing enquiry and supplier intake links.
+
+The local SQLite limit is 60 requests per 15-minute window across the form. With a trusted proxy configured through `TRUSTED_PROXY_HOPS`, each visitor can make up to six requests per window. Without a trusted address the shared limit applies. A 429 response includes `Retry-After`.
+
+To run the integration regression, build the frontend, then run `ENQUIRY_QA_SOURCE_DB=/absolute/path/to/staging/trade.db node --test scripts/enquiry-request.test.mjs` from `frontend/`. The test makes and removes its own disposable copy, uses loopback, disables providers and mocks email.
 
 ## Related docs
 - `app/console/README.md` for pages and proxies
@@ -89,3 +98,5 @@ Each agent has a route like `app/api/console/<agent>/[...path]/route.ts`. The br
 ## Known gaps
 - `npm run migrate` points at `backend/migrate_sqlite.py`. This doc did not check that file.
 - Whether the QA scripts still pass is unclear. They were not run.
+
+The public quote form includes an optional rotatable 3D box preview. Once selected, enter three whole-number dimensions from 1 to 10,000 mm. The server saves them with the enquiry for staff review. The buyer can submit the form before receiving a workspace invitation.

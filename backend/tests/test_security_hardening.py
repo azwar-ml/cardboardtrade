@@ -53,6 +53,7 @@ def test_onboarding_limit_is_per_visitor(tmp_path, monkeypatch):
     with closing(sqlite3.connect(path)) as conn, conn:
         _users(conn)
         conn.execute('CREATE TABLE enquiries(id TEXT PRIMARY KEY)')
+        conn.execute("INSERT INTO sessions VALUES(?,1,'2099-01-01')", (session_hash('admin'),))
     onboarding.migrate(path)
     app = FastAPI()
     app.include_router(onboarding.router)
@@ -62,7 +63,7 @@ def test_onboarding_limit_is_per_visitor(tmp_path, monkeypatch):
         return dict(company=f'Company {n}', representative='Op', email=f'o{n}@example.test', phone=f'0300123{n:04d}',
                     address='Estate', city='Lahore', country='Pakistan', business_type='Manufacturer', categories='Boxes')
 
-    with TestClient(app) as client:
+    with TestClient(app, cookies={'cp_session': 'admin'}) as client:
         for n in range(10):
             assert client.post(base, json=body(n), headers={'x-cardboard-client-ip': '198.51.100.1'}).status_code == 201
         assert client.post(base, json=body(50), headers={'x-cardboard-client-ip': '198.51.100.1'}).status_code == 429
@@ -96,11 +97,12 @@ def test_onboarding_visitor_limit_is_off_without_trusted_address(tmp_path, monke
     with closing(sqlite3.connect(path)) as conn, conn:
         _users(conn)
         conn.execute('CREATE TABLE enquiries(id TEXT PRIMARY KEY)')
+        conn.execute("INSERT INTO sessions VALUES(?,1,'2099-01-01')", (session_hash('admin'),))
     onboarding.migrate(path)
     app = FastAPI()
     app.include_router(onboarding.router)
     base = '/api/v1/supplier-onboarding/applications'
-    with TestClient(app) as client:
+    with TestClient(app, cookies={'cp_session': 'admin'}) as client:
         for n in range(12):
             body = dict(company=f'Company {n}', representative='Op', email=f'u{n}@example.test', phone=f'0300123{n:04d}',
                         address='Estate', city='Lahore', country='Pakistan', business_type='Manufacturer', categories='Boxes')

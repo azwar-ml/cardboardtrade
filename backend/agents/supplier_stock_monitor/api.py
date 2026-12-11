@@ -11,7 +11,7 @@ from fastapi.routing import APIRoute
 from fastapi.responses import FileResponse,JSONResponse
 from pydantic import Field
 from starlette.datastructures import UploadFile
-from agents.supplier_discovery.api import admin
+from core.auth import admin
 from agents.supplier_catalog_intake.parsers import check_file
 from .models import Strict,Settings,Enquiry,Incoming,Extracted
 from .storage import connection,settings,required,decoded,dump,now,audit,folder

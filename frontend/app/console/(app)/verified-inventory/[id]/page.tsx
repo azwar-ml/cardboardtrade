@@ -4,7 +4,7 @@ import { PageHead, Panel, Td, Th, fmtDateTime } from "@/components/console/ui";
 import { Breadcrumbs, ErrorState, StatusBadge } from "@/components/console/workspace";
 import { Fact, Section } from "@/components/console/supplier-ui";
 import { requireUser } from "@/lib/trade/auth";
-import { portalGet } from "@/lib/trade/supplier-workspace";
+import { cleanMessage, portalGet } from "@/lib/trade/supplier-workspace";
 
 export const metadata = { title: "Verified lot" };
 
@@ -17,11 +17,16 @@ type Detail = {
   related: { company: Rec | null; parent: Rec | null; documents: Rec[] };
 };
 
-export default async function VerifiedLot({ params }: { params: Promise<{ id: string }> }) {
+export default async function VerifiedLot({ params, searchParams }: {
+  params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }>;
+}) {
   await requireUser("admin");
   const { id } = await params;
   if (!/^\d{1,12}$/.test(id)) notFound();
-  const result = await portalGet<Detail>(`/admin/records/${id}`);
+  const [result, query] = await Promise.all([
+    portalGet<Detail>(`/admin/records/${id}`),
+    searchParams,
+  ]);
   if (!result.ok && result.status === 404) notFound();
   const crumbs = <Breadcrumbs items={[{ label: "Verified Virtual Inventory", href: "/console/verified-inventory" }, { label: `Lot ${id}` }]} />;
   if (!result.ok) return <>{crumbs}<ErrorState what="This stock lot" failure={result} retryHref={`/console/verified-inventory/${id}`} /></>;
@@ -36,6 +41,8 @@ export default async function VerifiedLot({ params }: { params: Promise<{ id: st
       <Link className="btn btn-line !h-9 !px-3 text-sm text-ink" href={`/console/verification/${id}`}>Open in Verification Center</Link>
     </PageHead>
     {!d.verified && <p role="status" className="mb-4 rounded-[8px] border border-[#f3cfb2] bg-[#fdf1e7] px-4 py-3 text-sm text-[#9a4a12]">This lot is not currently verified inventory. See the checks below for the reason.</p>}
+    {query.ok && <p role="status" className="mb-4 text-sm">{cleanMessage(query.ok)}</p>}
+    {query.err && <p role="alert" className="mb-4 text-sm text-red-800">{cleanMessage(query.err)}</p>}
     <div className="grid gap-4 lg:grid-cols-2">
       <Section title="Lot details">
         <dl>

@@ -7,9 +7,11 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import Field, SecretStr, model_validator
 
-from agents.supplier_discovery.api import admin
+from agents.buyer_discovery.geography import countries, normalized
+from core.auth import admin
 from agents.supplier_discovery.storage import connection, database_fingerprint, key, now
 from core import profit_policy
+from core.roles import ConsoleRole
 from .api import enforce_action
 from .pricing import StrictModel
 
@@ -26,13 +28,13 @@ class UserCreate(StrictModel):
     name: str = Field(min_length=1,max_length=200)
     email: str = Field(max_length=254,pattern=r'^\S+@\S+\.\S+$')
     initials: str = Field(min_length=1,max_length=3)
-    role: Literal['admin','sales']
+    role: ConsoleRole
     password: SecretStr = Field(min_length=8,max_length=512)
 
 
 class UserChange(StrictModel):
     version: str = Field(pattern=r'^[a-f0-9]{64}$')
-    role: Literal['admin','sales']
+    role: ConsoleRole
     active: bool
     password: Optional[SecretStr] = Field(None,min_length=8,max_length=512)
 
@@ -401,6 +403,7 @@ def create_vendor(change: VendorCreate, user=Depends(admin)):
 
 class BuyerCreate(StrictModel):
     name: str = Field(min_length=1,max_length=300)
+    country: Optional[str] = Field(None,max_length=200)
     city: Optional[str] = Field(None,max_length=200)
     port_code: Optional[str] = Field(None,max_length=80)
     industry: Optional[str] = Field(None,max_length=200)
@@ -417,14 +420,27 @@ def create_buyer(change: BuyerCreate, user=Depends(admin)):
         conn.execute('BEGIN IMMEDIATE')
         if conn.execute('SELECT 1 FROM buyers WHERE lower(name)=lower(?)',(change.name,)).fetchone():
             raise HTTPException(409,'A buyer with that name already exists')
-        port = conn.execute('SELECT country FROM freight_lanes WHERE code=?',(change.port_code,)).fetchone()
-        if change.port_code and not port:
-            raise HTTPException(422,'Select a valid destination port')
+        port_code = change.port_code or None
+        port = None
+        if port_code:
+            port = conn.execute('SELECT country FROM freight_lanes WHERE code=?',(port_code,)).fetchone()
+            if not port:
+                raise HTTPException(422,'Select a valid destination port')
+        if change.country is not None:
+            country = countries().get(normalized(change.country))
+            if not country:
+                raise HTTPException(422,'Enter a recognized buyer country')
+            country_name = country['name']
+        elif port and port['country'].strip():
+            # Older clients sent only the port from which the country was inferred.
+            country_name = port['country']
+        else:
+            raise HTTPException(422,'Buyer country is required when no destination port is selected')
         enforce_action(conn,'buyer_requirement_approval','new-buyer',user['id'],version(change.model_dump(mode='json')))
         identity = conn.execute("""INSERT INTO buyers(name,country,city,port_code,industry,interests,
             choice_pref,min_order_pcs,incoterm,language,am_user_id,status,is_demo)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,'active',0)""",
-            (change.name,port['country'] if port else '',change.city,change.port_code,change.industry,
+            (change.name,country_name,change.city,port_code,change.industry,
              json.dumps(change.interests),change.choice_pref,change.min_order_pcs,change.incoterm,
              change.contact.language,user['id'])).lastrowid
         conn.execute('INSERT INTO contacts(buyer_id,name,title,email,language,register) VALUES(?,?,?,?,?,?)',

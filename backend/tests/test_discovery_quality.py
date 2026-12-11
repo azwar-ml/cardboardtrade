@@ -67,7 +67,8 @@ def test_accented_name_survives_when_bytes_are_decoded_with_the_declared_charset
     'https://www.listcompany.org/Carton_Box.html', 'https://sialkotmade.com/products', 'https://ebizpk.com/x',
     'https://qatarfactories.qa/listings/acme', 'https://deutsche-exportdatenbank.de/', 'https://fmcguae.com/category/food/',
     'https://revenuebase.ai/company/x', 'https://app.ensun.io/search', 'https://acme.pk/directory/lahore',
-    'https://acme.pk/search?q=boxes'])
+    'https://acme.pk/search?q=boxes', 'https://www.google.com/maps/place/example',
+    'https://maps.app.goo.gl/example', 'https://www.yelp.com/biz/example'])
 def test_url_exclusion(url):
     assert url_exclusion(url)
 
@@ -138,6 +139,16 @@ def test_buyer_search_results_on_aggregators_are_rejected_in_report(monkeypatch,
     assert 'Directory or listing page' in metrics['sources_rejected'][0]['reason']
 
 
+def test_restricted_listing_seeds_are_rejected_before_crawling():
+    _, errors, metrics = asyncio.run(buyer_providers.research_buyer(
+        {'source_policy': 'public', 'country': 'USA', 'max_pages': 3},
+        seed_urls=['https://www.google.com/maps/place/example', 'https://www.yelp.com/biz/example']))
+    assert not errors
+    assert metrics['pages_attempted'] == 0
+    assert len(metrics['sources_rejected']) == 2
+    assert all('Directory or listing page' in item['reason'] for item in metrics['sources_rejected'])
+
+
 # ---- 3. Supplier city ----
 def test_city_comes_from_the_page_not_the_query_or_list_order():
     body = '<p>Packaging boxes and cartons manufacturer, Pakistan.</p><address>Plot 5, Industrial Area, Islamabad</address><p>Also serving Karachi.</p>'
@@ -153,18 +164,76 @@ def candidate(city):
     return {'data': data, 'evidence': {'manufacturer_claim': True, 'text_excerpt': 'boxes'}, 'url': 'https://margallaboxes.pk/', 'accessed_at': 'x'}
 
 
-def run_validation(monkeypatch, city, filters):
+def run_validation(monkeypatch, candidate, filters):
     skipped = []
     monkeypatch.setattr(workflow, 'stage', lambda *a, **k: None)
     monkeypatch.setattr(workflow, 'attempt', lambda job, url, status, reason, *a: skipped.append(reason))
-    return workflow.validation({'job_id': 1, 'candidates': [candidate(city)], 'filters': filters}), skipped
+    return workflow.validation({'job_id': 1, 'candidates': [candidate], 'filters': filters}), skipped
 
 
 def test_query_city_is_only_a_fallback_when_page_names_none(monkeypatch):
-    accepted, skipped = run_validation(monkeypatch, '', {'city': 'Karachi'})
+    accepted, skipped = run_validation(monkeypatch, candidate(''), {'city': 'Karachi'})
     assert accepted['candidates'][0]['data']['city'] == 'Karachi' and not skipped
-    accepted, skipped = run_validation(monkeypatch, 'Islamabad', {'city': 'Karachi'})
+    accepted, skipped = run_validation(monkeypatch, candidate('Islamabad'), {'city': 'Karachi'})
     assert not accepted['candidates'] and skipped == ['Does not match city filter']  # never relabelled as Karachi
+
+
+def supplier_candidate(body, address_country=None):
+    organization = {'@type': 'Organization', 'name': 'Ravi Packaging Works'}
+    if address_country is not None:
+        organization['address'] = {'@type': 'PostalAddress', 'addressCountry': address_country}
+    head = '<script type="application/ld+json">' + json.dumps(organization) + '</script>'
+    url = 'https://ravi-packaging.invalid/about'
+    data, evidence = extract(page(head, f'<p>{body}</p>'), url)
+    return {'data': data, 'evidence': evidence, 'url': url, 'accessed_at': '2026-12-03'}
+
+
+@pytest.mark.parametrize(('body', 'address_country', 'expected'), [
+    ('We resell corrugated cartons made by packaging manufacturers in Karachi, Pakistan. We do not make them ourselves.',
+     'Pakistan', False),
+    ('We work with a carton manufacturer in Karachi, Pakistan. We make ordering easy.',
+     'Pakistan', False),
+    ('Our factory in Dhaka manufactures corrugated cartons. We export to Pakistan.',
+     'Bangladesh', False),
+    ('We manufacture corrugated cartons at our factory in Dhaka, Bangladesh. We export to Pakistan.',
+     None, False),
+    ('We manufacture corrugated cartons at our factory in Dhaka. We ship to Karachi, Pakistan.',
+     None, False),
+    ('Our sales office is in Karachi, Pakistan. We manufacture corrugated cartons at our factory in Dhaka, Bangladesh.',
+     'Pakistan', False),
+    ('We manufacture corrugated cartons in Lahore, Pakistan. We also export and distribute our own boxes.',
+     None, True),
+    ('We manufacture corrugated cartons in Lahore, Pakistan. Our factory in Dhaka, Bangladesh produces boxes.',
+     'Bangladesh', True),
+    ('Our factory manufactures kraft paper bags. Contact our office for prices.',
+     None, False),
+    ('We manufacture corrugated cartons at our factory.',
+     'PK', True),
+    ('We manufacture corrugated cartons for export.',
+     {'@type': 'Country', 'name': 'Pakistan'}, True),
+    ('ہم پاکستان میں نالیدار گتے کے ڈبے تیار کرتے ہیں۔',
+     {'@type': 'Country', 'identifier': 'PK'}, True),
+], ids=['reseller', 'partner-manufacturer', 'structured-foreign-address', 'export-destination', 'shipping-destination-city',
+        'pakistani-office-foreign-factory', 'pakistani-maker-exporter', 'multiple-facilities',
+        'unknown-facility', 'structured-iso-code', 'structured-country-object', 'urdu-manufacturing'])
+def test_supplier_workflow_requires_pakistani_manufacturing_evidence(monkeypatch, body, address_country, expected):
+    result, skipped = run_validation(monkeypatch, supplier_candidate(body, address_country), {})
+    assert bool(result['candidates']) == expected, skipped
+    if expected:
+        assert result['candidates'][0]['data']['country'] == 'Pakistan'
+        assert result['candidates'][0]['evidence']['manufacturer_claim']
+    else:
+        assert len(skipped) == 1 and skipped[0]
+
+
+def test_buyer_international_extraction_preserves_structured_country():
+    organization = {'@type': 'Organization', 'name': 'Birch Foods GmbH',
+                    'address': {'addressCountry': {'@type': 'Country', 'name': 'Germany'}, 'addressLocality': 'Berlin'}}
+    head = '<script type="application/ld+json">' + json.dumps(organization) + '</script>'
+    evidence = buyer_evidence(page(head, '<p>Food manufacturer in Germany. We export to Pakistan.</p>'),
+                              'https://birch-foods.invalid/')
+    found = candidates.from_evidence(evidence, international=True)
+    assert found['country'] == 'Germany' and found['city'] == 'Berlin'
 
 
 # ---- 4. Search locale ----
@@ -182,6 +251,8 @@ def kl_values(requests):
 
 def test_supplier_search_keeps_pakistan_locale_and_buyer_passes_its_own(database, monkeypatch):
     requests = mock_duckduckgo(monkeypatch)
+    # Only the adapter behind the installed MockTransport receives a fake credential.
+    monkeypatch.setattr(supplier_providers, 'credential', lambda: 'isolated-fake-search-token')
     asyncio.run(supplier_providers.duckduckgo_search({'product': 'carton'}))
     asyncio.run(supplier_providers.duckduckgo_search({'product': 'carton'}, query_override='food manufacturer Germany', region='de-de'))
     asyncio.run(supplier_providers.duckduckgo_search({'product': 'carton'}, query_override='food manufacturer Germany', region='us-en'))

@@ -2,7 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import Field
 
 from agents.buyer_intent import service
-from agents.supplier_discovery.api import admin
+from core.auth import admin
 from .models import Strict
 from .storage import connection
 

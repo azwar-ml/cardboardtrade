@@ -10,7 +10,7 @@ const PAGE = 25;
 type Params = { q?: string; country?: string; rfq?: string; page?: string };
 
 export default async function Enquiries({ searchParams }: { searchParams: Promise<Params> }) {
-  await requireUser();
+  await requireUser("buyerWork");
   const f = await searchParams;
   const all = db().prepare(enquirySelect("", "ORDER BY e.received_at DESC")).all() as EnquiryRow[];
   const countries = [...new Set(all.map((r) => r.country).filter(Boolean))].sort();

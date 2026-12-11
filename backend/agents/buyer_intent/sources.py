@@ -3,9 +3,14 @@ import hashlib,json
 from fastapi import HTTPException
 from .models import Source
 
-def buyer_access(c,buyer_id,user):
+def buyer_access(c,buyer_id,user,rfq_id=None):
     if user['role']=='admin':return True
     if not buyer_id:return False
+    if user['role']=='supplier_manager':
+        if not rfq_id or not c.execute("SELECT 1 FROM sqlite_master WHERE name='buyer_portal_request_staff'").fetchone():
+            return False
+        return bool(c.execute('''SELECT 1 FROM buyer_portal_request_staff a JOIN buyer_rfq_workflow w ON w.rfq_id=a.rfq_id
+                                 WHERE a.rfq_id=? AND a.user_id=? AND w.buyer_id=?''', (rfq_id, user['id'], buyer_id)).fetchone())
     row=c.execute('SELECT am_user_id FROM buyers WHERE id=?',(buyer_id,)).fetchone()
     return bool(row and row['am_user_id']==user['id'])
 
@@ -51,7 +56,7 @@ def load(c,kind,identifier,user):
         name=buyer['name']
         context=[dict(r) for r in c.execute("SELECT id,company,website FROM buyer_discovery_leads WHERE linked_buyer_id=? AND status='Approved'",(buyer_id,))]
         structured={**structured,'buyer_identity_context':context}
-    if not buyer_access(c,buyer_id,user):raise HTTPException(403,'Source belongs to another account or requires Admin linking')
+    if not buyer_access(c,buyer_id,user,identifier if kind=='rfq' else None):raise HTTPException(403,'Source belongs to another account or requires Admin linking')
     if len(text.encode('utf-8'))>500000:raise HTTPException(422,'Source exceeds bounded analysis input; split or review it manually')
     payload={'source_type':kind,'source_id':str(identifier),'buyer_id':buyer_id,'buyer_name':name,'created_at':created,'text':text,'structured':structured,'lifecycle':lifecycle,'review_status':review}
     version_row=c.execute('SELECT revision FROM buyer_intent_source_versions WHERE source_type=? AND source_id=?',(kind,str(identifier))).fetchone()

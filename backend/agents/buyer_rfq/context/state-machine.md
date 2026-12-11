@@ -16,7 +16,7 @@ Control where an RFQ is in its life, and make sure only allowed moves happen, on
    - Ready for Matching: Under Review, Closed
    - Closed: nothing
 3. `POST /rfqs/{id}/state` sends the target state and the version the user saw. `review.transition` checks the version (409 if changed), checks the move is allowed (409 if not), and then updates the state and adds 1 to the version.
-4. For "Ready for Matching" it also needs at least one Approved extraction, and no extraction left in "Review Required" or "Failed". A buyer must be linked, and that buyer's country must be known and in the target markets (Gulf, USA or EU, D-008). With no buyer the answer is 422 "Link an eligible buyer before matching". RFQs already past this point are not changed.
+4. For "Ready for Matching" it also needs at least one Approved extraction, and no extraction left in "Review Required" or "Failed". A buyer must be linked, and that buyer's country must be known and in the target markets (Gulf, UK, USA or EU, D-008). With no buyer the answer is 422 "Link an eligible buyer before matching". RFQs already past this point are not changed.
 5. Moves that are not "continuations" (and always moves to Under Review, Ready for Matching or Closed) call `enforce_action('rfq_progression', ...)`.
 6. Every move logs an `rfq.state_changed` event with from and to.
 7. "Ready for Matching" is the signal `buyer_matching` looks for. A database trigger in matching's schema also logs an event on any workflow update.

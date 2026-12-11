@@ -233,10 +233,10 @@ def validation(state):
         if not candidate['data'].get('city') and criteria.get('city'):
             candidate['data']['city'] = criteria['city']
         reason = validate(candidate['data'], criteria)
-        if not candidate['evidence'].get('manufacturer_claim'):
+        if not reason and not candidate['evidence'].get('manufacturer_claim'):
             reason = 'No source evidence of manufacturer capability'
         keywords = re.findall(r'\w+', criteria.get('keywords', '').lower())
-        if keywords and not all(word in candidate['evidence']['text_excerpt'].lower() for word in keywords):
+        if not reason and keywords and not all(word in candidate['evidence']['text_excerpt'].lower() for word in keywords):
             reason = 'Does not match research keywords'
         if reason:
             attempt(state['job_id'], candidate['url'], 'Skipped', reason)

@@ -53,7 +53,7 @@ await check("public site and email-only enquiry flow", async () => {
 await check("anonymous admin redirect", async () => {
   const response = await page.goto(`${base}/console/admin/agents`, { waitUntil: "domcontentloaded" });
   assert.equal(response.status(), 200);
-  assert.match(page.url(), /\/console\/login/);
+  assert.match(page.url(), /\/login\?account=staff/);
 });
 
 await check("Admin login and main-screen Control Center button", async () => {
@@ -187,7 +187,7 @@ await check("Sales cannot clear admin buyer blocks or change blocked supplier st
   await p.getByLabel("Email").fill(process.env.SALES_EMAIL ?? "sales@qa.invalid");
   await p.getByLabel("Password").fill(process.env.SALES_PASSWORD ?? "qa-sales-pass");
   await p.getByRole("button", { name: "Sign in" }).click();
-  await p.waitForURL(/\/console$/);
+  await p.waitForURL(/\/console\/buyers$/);
   await p.goto(`${base}/console/buyers/${fixture.blockedBuyer}`, { waitUntil: "domcontentloaded" });
   await p.locator('select[name="status"]').selectOption("active");
   await p.getByRole("button", { name: "Save", exact: true }).click();
@@ -309,7 +309,7 @@ await check("Sales cannot open Admin pages", async () => {
   await p.getByLabel("Email").fill(process.env.SALES_EMAIL ?? "sales@qa.invalid");
   await p.getByLabel("Password").fill(process.env.SALES_PASSWORD ?? "qa-sales-pass");
   await p.getByRole("button", { name: "Sign in" }).click();
-  await p.waitForURL(/\/console$/);
+  await p.waitForURL(/\/console\/buyers$/);
   await p.goto(`${base}/console/admin/agents`, { waitUntil: "domcontentloaded" });
   await p.waitForURL(/denied=1/);
   await p.getByText("That page is for admins only.").waitFor();

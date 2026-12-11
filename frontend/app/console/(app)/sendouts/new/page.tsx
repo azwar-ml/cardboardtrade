@@ -13,7 +13,7 @@ export const metadata = { title: "Buyer Sendouts" };
 
 async function start(fd: FormData) {
   "use server";
-  const user = await requireUser();
+  const user = await requireUser("buyerWork");
   const ids = fd.getAll("upload").map(Number).filter(Boolean);
   if (!ids.length) return;
   const id = createDraft(ids, user.id);
@@ -21,7 +21,7 @@ async function start(fd: FormData) {
 }
 
 export default async function Listings() {
-  await requireUser();
+  await requireUser("buyerWork");
   const d = db();
   const ups = d.prepare(`SELECT u.id, u.published_at, u.created_at, v.name vendor, v.city, v.id vendor_id, us.initials am FROM uploads u JOIN vendors v ON v.id = u.vendor_id
     LEFT JOIN users us ON us.id = v.am_user_id WHERE u.status = 'published' AND EXISTS (SELECT 1 FROM items i WHERE i.upload_id = u.id AND i.status='online') ORDER BY u.published_at DESC, u.id DESC`).all() as { id: number; published_at: string; created_at: string; vendor: string; city: string; vendor_id: number; am: string | null }[];

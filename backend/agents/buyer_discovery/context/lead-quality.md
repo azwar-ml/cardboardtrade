@@ -13,3 +13,7 @@ Live runs returned packaging sellers, directory pages and wrong industry tags. T
 
 ## Tests
 `backend/tests/test_discovery_quality.py`. The old query tests in `test_buyer_v2.py`, `test_buyer_management.py` and `test_export_quotes.py` were updated for the new queries.
+
+## Offline quality benchmark (2026-12-03)
+
+The [lead quality benchmark](../../../tests/README.md#manual-and-live-scripts-not-run-by-pytest) measures deterministic extraction from synthetic pages, buyer or supplier role, market eligibility, evidence excerpts and duplicate lookups. It runs with providers disabled and uses in-memory SQLite. See the [baseline results](../../../../docs/log/2026-12-03.md#offline-scraper-and-lead-quality-benchmark).

@@ -89,3 +89,7 @@ Related open questions: OQ-009, OQ-017 (#8), OQ-019, OQ-021, OQ-024, in [docs/OP
 - `validate_node` loads the vendor's catalog products once (`workflow.vendor_products`) before taking the write lock, and passes them to `duplicates(..., products=...)` for every row. Results are the same as before.
 - New index `catalog_jobs(status)` in `schema.sql`.
 - Tests: `tests/test_hardening_batch_b.py`.
+
+## Supplier portal files
+
+Supplier portal catalogs can be replaced while retaining earlier stored evidence. The portal queues the current revision; Catalog Intake checks the source hash again before publishing, so an older portal file that the supplier replaced cannot be used for a new internal publication. Published products retain their provenance. Buyer visibility is a separate Trade Ops decision on verified stock.

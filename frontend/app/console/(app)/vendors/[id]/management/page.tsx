@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/trade/auth";
+import type { SupplierChecklist } from "@/lib/trade/supplier-checklist";
 import { portal } from "@/lib/trade/supplier-portal";
 import { PageHead, Panel } from "@/components/console/ui";
 
@@ -32,6 +33,13 @@ async function mutate(id: string, form: FormData) {
   } else if (action === "message") {
     path = base + "/messages";
     body = { title: form.get("title"), details: form.get("details") };
+  } else if (action === "meeting") {
+    const starts = form.get("starts_at");
+    if (typeof starts !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(starts)) {
+      redirect(`/console/vendors/${id}/management?error=1&msg=Choose+a+meeting+date+and+time.`);
+    }
+    path = base + "/onboarding/meeting";
+    body = { starts_at: `${starts}:00+05:00`, link: form.get("link"), note: form.get("note") };
   } else if (action === "queueCatalog") {
     const revision = String(form.get("revision_id"));
     if (!/^\d{1,12}$/.test(revision)) notFound();
@@ -46,36 +54,41 @@ async function mutate(id: string, form: FormData) {
     notFound();
   }
   const response = await portal(path, body, "admin").catch(() => null);
-  redirect(`/console/vendors/${id}/management?${response?.ok ? "saved" : "error"}=1`);
+  if (response?.ok) redirect(`/console/vendors/${id}/management?saved=1`);
+  const detail: unknown = await response?.json().then((body) => body.detail).catch(() => undefined);
+  const query = new URLSearchParams({ error: "1" });
+  if (typeof detail === "string") query.set("msg", detail.slice(0, 200));
+  redirect(`/console/vendors/${id}/management?${query}`);
 }
 
 const input = "w-full min-w-0 rounded border border-line bg-paper px-3 py-2";
 const button = "btn btn-ink justify-self-start";
 type Workspace = {
-  vendor: { id: number; name: string; email: string | null; status: string };
+  vendor: { id: number; name: string; email: string | null; phone: string | null; status: string };
   profile: { email: string; email_verified_at: string | null; suspended: number } | null;
   records: { id: number; revision_id: number; kind: string; decision: string | null; reason: string | null; payload: Record<string, string | number> }[];
+  onboarding: SupplierChecklist | null;
   invitations: { id: string; email: string; state: string; expires_at: string }[];
   activity: { action: string; detail: string; actor_id: number | null; created_at: string }[];
   qualification: { id: number; status: string; review_status: string; report: string | null } | null;
   catalog_products: { id: number; name: string }[];
 };
 
-export default async function VendorManagement({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; error?: string }> }) {
+export default async function VendorManagement({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; error?: string; msg?: string }> }) {
   await requireUser("admin");
   const { id } = await params;
   if (!/^\d{1,12}$/.test(id)) notFound();
   const response = await portal(`/admin/vendors/${id}`, undefined, "admin").catch(() => null);
   if (response?.status === 404) notFound();
   if (!response?.ok) return <p role="alert">Supplier management is unavailable. Check the backend and supplier portal schema.</p>;
-  const { vendor, profile, records, invitations, activity, qualification, catalog_products } = await response.json() as Workspace;
-  const { saved, error } = await searchParams;
+  const { vendor, profile, records, onboarding, invitations, activity, qualification, catalog_products } = await response.json() as Workspace;
+  const { saved, error, msg } = await searchParams;
   const action = mutate.bind(null, id);
   return <>
     <Link href={`/console/vendors/${id}`} className="underline">Supplier overview</Link>
     <PageHead title={vendor.name} sub="Supplier account, submissions and verification history" />
     {saved && <p role="status" className="mb-4">Action saved.</p>}
-    {error && <p role="alert" className="mb-4 text-red-800">The action could not be completed. Review the account and invitation history before retrying.</p>}
+    {error && <p role="alert" className="mb-4 text-red-800">{msg ?? "The action could not be completed. Check the supplier record and try again."}</p>}
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Panel className="min-w-0 p-5"><h2 className="mb-3 font-semibold">Supplier account</h2>
         {profile ? <>
@@ -108,6 +121,31 @@ export default async function VendorManagement({ params, searchParams }: { param
         {!invitations.length && <p className="mt-2 text-sm text-stone">No invitations recorded.</p>}
       </Panel>
     </div>
+    {onboarding && <Panel className="mt-4 p-5">
+      <h2 className="font-semibold">Onboarding checklist</h2>
+      <p className="mt-1 text-sm text-stone">{onboarding.required ? onboarding.status : "This account uses the earlier review process until the supplier submits the new checklist."}</p>
+      {onboarding.required && !onboarding.submitted && <p className="mt-2 text-sm">The supplier needs to submit the current checklist before company approval.</p>}
+      <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">{onboarding.documents.map((document) => <li key={document.id} className="min-w-0 rounded border border-line p-3">
+        <span className="font-medium">{document.label}</span> · {document.required ? "Required" : "Optional"}
+        <div>{document.revision_id ? document.decision ?? "Pending review" : "Awaiting file"}</div>
+        {document.record_id && <Link href={`/console/verification/${document.record_id}`} className="underline">Review PDF</Link>}
+      </li>)}</ul>
+      {onboarding.submitted && onboarding.documents_approved && !onboarding.approved && <p className="mt-3 text-sm">All required documents are approved. Review the company profile below to complete onboarding.</p>}
+    </Panel>}
+    {onboarding?.approved && profile && <Panel className="mt-4 p-5">
+      <h2 className="font-semibold">Onboarding meeting</h2>
+      <div className="my-2 flex flex-wrap gap-3 text-sm">
+        <a className="break-all underline" href={`mailto:${profile.email}`}>Email {profile.email}</a>
+        {vendor.phone && <a className="underline" href={`tel:${vendor.phone.replace(/[^+\d]/g, "")}`}>Call {vendor.phone}</a>}
+      </div>
+      <form action={action} className="grid gap-2">
+        <input type="hidden" name="action" value="meeting" />
+        <label className="grid gap-1">Meeting date and time (Pakistan time)<input className={input} type="datetime-local" name="starts_at" required /></label>
+        <label className="grid gap-1">HTTPS meeting link<input className={input} name="link" type="url" placeholder="https://" required maxLength={2048} /></label>
+        <label className="grid gap-1">Meeting note (optional)<textarea className={input} name="note" maxLength={1000} /></label>
+        <button className={button}>Share meeting in supplier portal</button>
+      </form>
+    </Panel>}
     <Panel className="mt-4 p-5">
       <h2 className="mb-3 font-semibold">Supplier Qualification</h2>
       {qualification ? <>

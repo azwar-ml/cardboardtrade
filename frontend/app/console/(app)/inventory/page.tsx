@@ -3,6 +3,7 @@ import CatalogInventory from "@/components/console/CatalogInventory";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { db } from "@/lib/trade/db";
+import { permits } from "@/lib/trade/roles";
 import { requireUser } from "@/lib/trade/auth";
 import { queryInventory, type InvFilters } from "@/lib/trade/inventory";
 import { FAMILIES, FLUTES, LINES, ORIGIN_CITIES, PLIES } from "@/lib/trade/catalog";
@@ -13,12 +14,13 @@ import { PageHead, Panel, Pill, Td, Th, fmtDate, fmtInt, statusTone } from "@/co
 export const metadata = { title: "Inventory" };
 
 export default async function Inventory({ searchParams }: { searchParams: Promise<InvFilters & { view?: string; product?: string; page?: string }> }) {
-  const user = await requireUser();
+  const user = await requireUser("inventory");
+  const canSeeCosts = permits(user.role, "supplierCosts");
   const f = await searchParams;
-  if (f.view === "catalog") return <CatalogInventory filters={f} admin={user.role === "admin"} />;
+  if (f.view === "catalog") return <CatalogInventory filters={f} admin={user.role === "admin"} canSeeCosts={canSeeCosts} />;
   const { rows, total } = queryInventory(f);
   const vendors = db().prepare("SELECT DISTINCT v.id, v.name FROM vendors v JOIN items i ON i.vendor_id = v.id ORDER BY v.name").all() as { id: number; name: string }[];
-  const view = f.view === "specs" ? "specs" : "pricing";
+  const view = !canSeeCosts || f.view === "specs" ? "specs" : "pricing";
   const s = pricingSettings();
   const ls = lanes();
   const qs = (extra: Record<string, string>) => new URLSearchParams({ ...(f as Record<string, string>), ...extra }).toString();
@@ -26,16 +28,11 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHead title="Inventory" sub={<>{fmtInt(total.n)} lots · {fmtInt(total.pcs)} pcs · {fmtInt(total.cbm)} CBM shipping volume</>}>
-        <a href={`/api/console/inventory/export?${qs({})}`} className="btn btn-line !h-10 text-ink"><Download className="size-4" />Export</a>
+        {canSeeCosts && <a href={`/api/console/inventory/export?${qs({})}`} className="btn btn-line !h-10 text-ink"><Download className="size-4" />Export</a>}
         <Link href="/console/inventory?view=catalog" className="btn btn-line !h-10">Supplier catalog</Link>
-        <Link href="/console/uploads/new" className="btn btn-ink !h-10">Upload a list</Link>
+        {user.role === "admin" && <Link href="/console/uploads/new" className="btn btn-ink !h-10">Upload a list</Link>}
       </PageHead>
 
-      {rows.some(r => r.price_source === "demo-model") && <Panel className="mb-4 p-4">
-        <h2 className="font-semibold">Generated inventory data</h2>
-        <p className="mt-2 text-sm text-stone">This view includes generated stock quantities and model prices, labelled demo. These records do not confirm supplier availability. Replace them with a supplier-provided list before operational use.</p>
-        <Link className="mt-2 inline-block text-sm text-accent underline" href="/console/uploads/new">Upload a supplier-provided list</Link>
-      </Panel>}
       {view === "pricing" && <PricingNotes cfr={!!f.port} volume />}
       <Panel className="mb-4 p-3">
         <form className="flex flex-wrap items-center gap-2">
@@ -50,12 +47,12 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
           <select name="location" defaultValue={f.location ?? ""} className={sel}><option value="">Any location</option>{ORIGIN_CITIES.map((x) => <option key={x}>{x}</option>)}</select>
           <select name="status" defaultValue={f.status ?? "online"} className={sel}>{["online", "reserved", "sold", "offline"].map((x) => <option key={x}>{x}</option>)}</select>
           <input name="minQty" defaultValue={f.minQty} placeholder="Min qty" className="field !min-h-[38px] !w-24 !py-1.5 text-sm" />
-          <select name="port" defaultValue={f.port ?? ""} className={sel} title="Show CFR price to this port"><option value="">Price FOB Karachi</option>{ls.map((l) => <option key={l.code} value={l.code}>CFR {l.port} (estimate)</option>)}</select>
+          {canSeeCosts && <select name="port" defaultValue={f.port ?? ""} className={sel} title="Show CFR price to this port"><option value="">Price FOB Karachi</option>{ls.map((l) => <option key={l.code} value={l.code}>CFR {l.port} (estimate)</option>)}</select>}
           <input type="hidden" name="view" value={view} />
           <button className="btn btn-ink !h-[38px] !px-4 text-sm">Apply</button>
           <Link href="/console/inventory" className="px-2 text-sm text-stone hover:text-ink">Reset</Link>
           <span className="ml-auto flex overflow-hidden rounded-[6px] border border-line text-sm">
-            <Link href={`?${qs({ view: "pricing" })}`} className={`px-3 py-1.5 ${view === "pricing" ? "bg-ink text-white" : "bg-white"}`}>Pricing</Link>
+            {canSeeCosts && <Link href={`?${qs({ view: "pricing" })}`} className={`px-3 py-1.5 ${view === "pricing" ? "bg-ink text-white" : "bg-white"}`}>Pricing</Link>}
             <Link href={`?${qs({ view: "specs" })}`} className={`px-3 py-1.5 ${view === "specs" ? "bg-ink text-white" : "bg-white"}`}>Specs</Link>
           </span>
         </form>
@@ -102,7 +99,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
         </table>
         {view === "pricing" && <p className="border-t border-line px-4 py-3 text-[12px] text-stone">{f.port ? `${CFR_ESTIMATE_LABEL}. ` : ""}Volume assumption pending (OQ-051).</p>}
         {!rows.length && <p className="p-10 text-center text-stone">No lots match these filters.</p>}
-        {rows.length >= 500 && <p className="border-t border-line px-4 py-3 text-sm text-stone">Showing the first 500. Narrow the filters or export for the full list.</p>}
+        {rows.length >= 500 && <p className="border-t border-line px-4 py-3 text-sm text-stone">Showing the first 500. Narrow the filters to find more lots.</p>}
       </Panel>
     </>
   );

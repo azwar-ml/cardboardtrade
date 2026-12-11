@@ -25,7 +25,7 @@ type Row = { id: number; code: string; name: string; city: string; status: strin
 type Dir = { items: Row[]; total: number; page_size: number; summary: { total: number; verified: number; portal_active: number; with_verified_stock: number; awaiting_review: number; possible_duplicates: number } };
 
 export default async function Vendors({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const user = await requireUser();
+  const user = await requireUser("inventory");
   const f = await searchParams;
   const page = toInt(f.page);
   const pick = (v: string | undefined, allowed: string[]) => allowed.find((x) => x === v) ?? "";
