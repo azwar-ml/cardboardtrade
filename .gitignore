@@ -52,3 +52,6 @@ backend/storage/
 
 # Local Graphify artifacts (docs/architecture/code-graph.md)
 /graphify-out/
+.venv312/
+/deploy.txt
+/project-context-md-files.zip
