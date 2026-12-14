@@ -1,12 +1,7 @@
 # Stage 1 layout: ONE machine, several processes, each with its own role.
 # All containers share one data volume, because the system still uses one SQLite file.
 # Do NOT put this volume on network storage (NFS/SMB) and do NOT spread these
-# containers across machines: SQLite is not safe for that. Multi-machine needs PostgreSQL
-# (docs/architecture/MICROSERVICES_READINESS.md, Stage 2).
-#
-# Before the first start, the data volume must already hold trade.db (a copy of the
-# real database or a backup). The backend never creates or re-seeds it.
-# Not yet tested with Docker (2026-11-29).
+# containers across machines. Future remote services must use authenticated interfaces.
 
 x-backend: &backend
   build: ../backend
@@ -14,7 +9,11 @@ x-backend: &backend
   environment: &backend-env
     TRADE_DATA_DIR: /data
     TRADE_DEPLOYMENT_ID: ${TRADE_DEPLOYMENT_ID:?set one shared id for this deployment}
-    STOCK_EMAIL_MODE: mock
+    STOCK_EMAIL_MODE: ${STOCK_EMAIL_MODE:-mock}
+    CARDBOARD_DISABLE_PROVIDERS: ${CARDBOARD_DISABLE_PROVIDERS:-1}
+    UVICORN_ACCESS_LOG: "0"
+    DISCOVERY_ADMIN_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:3000}
+    SUPPLIER_PUBLIC_URL: ${PUBLIC_ORIGIN:-http://localhost:3000}
     CARDBOARD_CORS_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:3000}
   volumes:
     - trade-data:/data
@@ -24,7 +23,8 @@ services:
   # One-shot: runs startup migrations, then exits. See README.md for explicit upgrades.
   migrate:
     <<: *backend
-    command: ["python", "-m", "core.migrate"]
+    command: ["python", "-m", "core.initialize"]
+    healthcheck: { disable: true }
     restart: "no"
 
   # Console API: manual store and trade routes.
@@ -32,7 +32,7 @@ services:
     <<: *backend
     environment:
       <<: *backend-env
-      CARDBOARD_PROFILE: store
+      CARDBOARD_PROFILE: all
       CARDBOARD_WORKERS: none
       CARDBOARD_RUN_MIGRATIONS: "0"
       CARDBOARD_RUN_RECOVERY: "0"
@@ -69,18 +69,21 @@ services:
     build:
       context: ..
       dockerfile: frontend/Dockerfile
-    env_file: ../frontend/.env.local
+    env_file:
+      - path: ../frontend/.env.local
+        required: false
     environment:
       TRADE_DATA_DIR: /data
-      CARDBOARD_PROFILE: store
+      CARDBOARD_PROFILE: all
       TRADE_DEPLOYMENT_ID: ${TRADE_DEPLOYMENT_ID}
       BACKEND_URL: http://api:8000
+      SUPPLIER_PUBLIC_URL: ${PUBLIC_ORIGIN:-http://localhost:3000}
     volumes:
       - trade-data:/data
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      api: { condition: service_healthy }
     restart: unless-stopped
 
 volumes:

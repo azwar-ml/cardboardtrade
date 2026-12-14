@@ -422,8 +422,16 @@ try {
   await staff.getByRole("button", { name: "Record price evidence" }).click();
   const priceCard = staff.locator("article").filter({ hasText: "Buyer supplied existing supplier quote" });
   await priceCard.getByText("pending review", { exact: true }).waitFor();
-  await staff.getByLabel("Assigned staff").selectOption({ label: "QA Sales" });
-  await staff.getByRole("button", { name: "Save assignment" }).click();
+  async function assignStaff(label) {
+    await staff.getByLabel("Assigned staff").selectOption({ label });
+    const [saved] = await Promise.all([
+      staff.waitForResponse(response =>
+        response.url() === conversationUrl && response.request().method() === "POST"),
+      staff.getByRole("button", { name: "Save assignment" }).click(),
+    ]);
+    assert.equal(saved.status(), 200);
+  }
+  await assignStaff("QA Sales");
   await sales.goto(conversationUrl);
   await sales.getByRole("heading", { name: "Buyer price evidence" }).waitFor();
   const salesPriceCard = sales.locator("article").filter({ hasText: "Buyer supplied existing supplier quote" });
@@ -431,8 +439,7 @@ try {
   await salesPriceCard.getByRole("button", { name: "Approve evidence" }).click();
   await sales.getByText("approved", { exact: true }).waitFor();
   await staff.goto(conversationUrl);
-  await staff.getByLabel("Assigned staff").selectOption({ label: "QA Supplier Manager" });
-  await staff.getByRole("button", { name: "Save assignment" }).click();
+  await assignStaff("QA Supplier Manager");
   console.log("Buyer price evidence stayed staff-only, linked an approved buyer PDF, and required a second staff reviewer.");
   await buyer.getByRole("listitem").filter({ hasText: "specification.pdf" }).getByText("Changes requested", { exact: true }).waitFor();
   await manager.getByLabel("Delivery status").selectOption("In transit");

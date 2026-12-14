@@ -14,7 +14,7 @@ from agents.buyer_intent.rules import analyze
 @pytest.fixture
 def client(tmp_path,monkeypatch):
     monkeypatch.setenv('TRADE_DATA_DIR',str(tmp_path));monkeypatch.setenv('BUYER_INTENT_AI_AUTHORIZED','0')
-    schema=(Path(__file__).resolve().parents[2]/'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+    schema=(Path(__file__).resolve().parents[2]/'backend/core/console.sql').read_text(encoding='utf-8')
     with connection() as c:
         c.executescript(schema)
         c.execute("INSERT INTO users(id,name,email,initials,role,password_hash) VALUES(1,'Admin','admin@test.invalid','AD','admin','x'),(2,'Owner','owner@test.invalid','OW','sales','x'),(3,'Other','other@test.invalid','OT','sales','x')")

@@ -21,12 +21,13 @@ def workspace(stock):
 
 
 def test_workspace_requires_auth_and_reports_safe_health(workspace, monkeypatch):
+    monkeypatch.setenv("CARDBOARD_DISABLE_PROVIDERS", "1")
     monkeypatch.setenv("RESEND_API_KEY", "re_PRIVATE_TEST")
     monkeypatch.setenv("STOCK_WEBHOOK_SECRET", "whsec_PRIVATE_TEST")
     response = TestClient(app).get("/api/v1/stock/email-workspace/overview")
     assert response.status_code == 401
     data = client().get("/api/v1/stock/email-workspace/overview").json()
-    assert data["health"]["resend_key"] == "Configured"
+    assert data["health"]["resend_key"] == "Not configured"
     assert data["health"]["webhook_secret"] == "Configured"
     assert "PRIVATE" not in json.dumps(data)
     assert data["health"]["live_send"] == "Disabled"

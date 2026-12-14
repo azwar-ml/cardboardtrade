@@ -6,7 +6,7 @@ directory=root/'frontend'/'.qa-rfq-completion'
 directory.mkdir(exist_ok=True)
 os.environ['TRADE_DATA_DIR']=str(directory)
 sys.path.insert(0,str(root/'backend'))
-schema=(root/'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+schema=(root/'backend/core/console.sql').read_text(encoding='utf-8')
 with sqlite3.connect(directory/'trade.db') as c:
     c.executescript(schema)
     c.execute("INSERT OR IGNORE INTO settings VALUES('seeded','2')")

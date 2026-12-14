@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import io
 import json
+import os
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -58,10 +59,14 @@ def inbound_enabled(monkeypatch):
     monkeypatch.setenv('STOCK_WEBHOOK_SECRET','whsec_'+SECRET)
     monkeypatch.setenv('STOCK_INBOUND_AUTHORIZED','true')
     monkeypatch.setenv('RESEND_API_KEY','re_QA_MOCK_NOT_A_REAL_KEY')
+    monkeypatch.setattr(mail, 'resend_key', lambda: os.environ.get('RESEND_API_KEY', ''))
 
 
 def transport(monkeypatch,handler):
     original=HTTP_CLIENT
+    # Contract tests use synthetic keys and an in-memory transport, even when
+    # the global provider kill switch is enabled for the rest of the QA run.
+    monkeypatch.setattr(mail, 'resend_key', lambda: os.environ.get('RESEND_API_KEY', ''))
     calls=[]
     def capture(request):
         calls.append(request)

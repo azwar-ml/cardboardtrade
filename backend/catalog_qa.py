@@ -13,7 +13,7 @@ def prepare():
         raise SystemExit('TRADE_DATA_DIR must be an explicitly disposable .qa- directory')
     filename = directory / 'trade.db'
     if not filename.exists(): raise SystemExit('Run frontend/scripts/prepare-disposable-qa.mjs first')
-    schema = (Path(__file__).resolve().parents[1] / 'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+    schema = (Path(__file__).resolve().parents[1] / 'backend/core/console.sql').read_text(encoding='utf-8')
     with sqlite3.connect(filename) as conn:
         conn.executescript(schema)
         if conn.execute('SELECT count(*) FROM vendors').fetchone()[0]: raise SystemExit('Refusing to reuse populated QA data')

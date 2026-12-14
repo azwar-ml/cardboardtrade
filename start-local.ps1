@@ -9,7 +9,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
-$python = Join-Path $root 'backend\.venv\Scripts\python.exe'
+$python = Join-Path $root 'backend\.venv312\Scripts\python.exe'
+if (!(Test-Path -LiteralPath $python)) {
+    $python = Join-Path $root 'backend\.venv\Scripts\python.exe'
+}
 $node = (Get-Command node).Source
 $next = Join-Path $frontend 'node_modules\next\dist\bin\next'
 if ($Pilot -or $Setup) {
@@ -18,7 +21,9 @@ if ($Pilot -or $Setup) {
     return
 }
 if (!(Test-Path -LiteralPath $next)) { throw 'Install the existing frontend dependencies first.' }
-if (!(Test-Path -LiteralPath $python)) { throw 'The existing backend/.venv is required.' }
+if (!(Test-Path -LiteralPath $python)) { throw 'Create a Python 3.12 backend virtual environment first.' }
+& $python -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)"
+if ($LASTEXITCODE -ne 0) { throw 'The backend virtual environment must use Python 3.12.' }
 # Normal development uses the main build, never a QA build or live email mode.
 Remove-Item Env:STOCK_QA_DIST_DIR -ErrorAction SilentlyContinue
 Remove-Item Env:CATALOG_QA_DIST_DIR -ErrorAction SilentlyContinue

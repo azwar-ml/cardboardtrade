@@ -17,7 +17,10 @@ Each agent lives in its own folder under `backend/agents/`. Most agents have a r
 4. Check it: open `http://127.0.0.1:8000/health`.
 5. Use one worker only. The background loops assume a single process.
 
-The backend refuses to start if `trade.db` does not exist. The frontend creates it first. The backend never creates the base database.
+Before starting a new deployment, use `python -m core.initialize` from this
+directory with the shared `TRADE_DATA_DIR` set. It creates a fresh base schema or
+backs up and upgrades existing SQLite data. The API startup migrations still
+require an initialized database. Run the release initializer with services stopped.
 
 ## What happens at startup (`main.py` lifespan)
 In this order:

@@ -14,7 +14,7 @@ def prepare():
     if not directory.name.startswith('.qa-stock-'):raise SystemExit('Use a new .qa-stock- disposable directory')
     file=directory/'trade.db'
     if not file.exists():raise SystemExit('Run frontend/scripts/prepare-disposable-qa.mjs first')
-    schema=(Path(__file__).resolve().parents[1]/'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+    schema=(Path(__file__).resolve().parents[1]/'backend/core/console.sql').read_text(encoding='utf-8')
     with sqlite3.connect(file) as c:
         c.executescript(schema)
         if c.execute('SELECT count(*) FROM vendors').fetchone()[0]:raise SystemExit('Refusing to reuse populated QA database')

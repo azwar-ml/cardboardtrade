@@ -6,7 +6,7 @@ directory=root/'frontend'/'.qa-intent-stage4';directory.mkdir(exist_ok=True)
 os.environ['TRADE_DATA_DIR']=str(directory);os.environ['BUYER_INTENT_AI_AUTHORIZED']='0'
 sys.path.insert(0,str(root/'backend'))
 from agents.supplier_discovery.storage import connection,now
-schema=(root/'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+schema=(root/'backend/core/console.sql').read_text(encoding='utf-8')
 with connection() as c:
     c.executescript(schema);c.execute("INSERT OR IGNORE INTO settings VALUES('seeded','2')")
     c.execute("INSERT OR IGNORE INTO users(id,name,email,initials,role,password_hash) VALUES(1,'Intent QA Admin','intent@example.invalid','QA','admin','disabled'),(2,'QA Sales Owner','owner@example.invalid','OW','sales','disabled'),(3,'QA Other Sales','other@example.invalid','OT','sales','disabled')")

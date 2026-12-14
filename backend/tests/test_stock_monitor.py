@@ -355,6 +355,9 @@ def test_resend_adapter_contract_is_mocked(stock,monkeypatch):
     def handle(request):captured.append(request);return httpx.Response(200,json={'id':'fixture-provider-id'})
     real_client=httpx.Client
     monkeypatch.setattr(httpx,'Client',lambda **kw:real_client(transport=httpx.MockTransport(handle),**kw))
+    # The real key reader stays disabled in QA. This test supplies a fake key
+    # only after installing the in-memory transport above.
+    monkeypatch.setattr(mail, 'resend_key', lambda: 'fixture-not-real')
     result=mail.ResendOutbound().send({'id':1,'recipient':'supplier@fixture.invalid','subject':'Stock check','body':'Please confirm stock.'},'fixture-token','SEND LIVE')
     assert result['id']=='fixture-provider-id' and captured[0].headers['idempotency-key']=='stock-message-1-'+hashlib.sha256(b'fixture-token').hexdigest()[:32]
 

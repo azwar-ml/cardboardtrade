@@ -1,8 +1,12 @@
 .venv/
+.venv*/
 .env
+.env.*
 **/__pycache__/
 .pytest_cache/
 storage/
 tests/
 *.bak
 *.db
+*.db-*
+*.sqlite*

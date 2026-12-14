@@ -1,6 +1,7 @@
 # Deploy
 
-Last verified: 2026-11-29 (the files exist. **They have not been run with Docker yet.**)
+The release targets Python 3.12 and Node.js 24. Docker execution still requires
+acceptance on the Linux target. See the [deployment handover](../deliverables/deployment/DEPLOYMENT_HANDOVER.md).
 
 | File | What it is |
 |---|---|
@@ -25,7 +26,7 @@ For a disposable rehearsal, point `CARDBOARD_PILOT_BASE` at a separate launcher 
 
 | Container | Runs | Key settings |
 |---|---|---|
-| `migrate` | Startup schema migrations once, then exits | `python -m core.migrate` |
+| `migrate` | Verify a backup if the DB exists, initialize and migrate, check integrity, then exit | `python -m core.initialize` |
 | `api` | Store and trade routes, no background workers | `CARDBOARD_WORKERS=none`, `CARDBOARD_RUN_RECOVERY=0` |
 | `research-worker` | Optional supplier and buyer research and qualification workers | `CARDBOARD_SERVICES=none` |
 | `trade-worker` | Catalog, stock monitor and matching workers | `CARDBOARD_SERVICES=none` |

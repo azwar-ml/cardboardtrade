@@ -14,6 +14,9 @@ Small shared pieces that more than one agent needs, so they do not live inside o
 | `services.py` | Reads `CARDBOARD_SERVICES`, `CARDBOARD_WORKERS`, flags and CORS origins. |
 | `profit_policy.py` | Fixed owner pricing policy (D-009): gross margin, band 7-12%. `read(conn)` returns it and reports `settings_conflict` if the old `profit_*` rows in `settings` disagree (those rows are ignored). `effective_minimum(x)` lets an Operations minimum raise the floor inside 7-12, and returns a warning if it is outside. Used by export quotes and Operations. |
 | `migrate.py` | `run_migrations()` and the `python -m core.migrate` command. |
+| `initialize.py` | Stopped-host release initializer. Verifies a backup of any existing database, applies console/schema and explicit role/portal/export migrations, and checks final integrity. |
+| `console.sql` | Shared console base schema used by the release initializer, Next.js and backend QA fixtures. |
+| `document_archive.py` | Optional operator command for authenticated Cloudinary archival and verified restore of explicitly selected accepted files. |
 
 ## Current console roles (partly verified 2026-12-09)
 

@@ -81,7 +81,8 @@ function Start-WindowsPilot {
             $py = (Get-Command py.exe -ErrorAction Stop).Source
             Invoke-PilotCommand $py @('-3.12', '-m', 'venv', (Join-Path $backend '.venv'))
         }
-        Invoke-PilotCommand $python @('-m', 'pip', 'install', '-r', (Join-Path $backend 'requirements-dev.txt'))
+        Invoke-PilotCommand $python @('-c', 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)')
+        Invoke-PilotCommand $python @('-m', 'pip', 'install', '--require-hashes', '-r', (Join-Path $backend 'requirements-lock.txt'))
         if (!(Test-Path -LiteralPath $consoleEnv)) {
             $bootstrap = @'
 from pathlib import Path
@@ -97,10 +98,7 @@ with Path("frontend/.env.local").open("x", encoding="utf-8") as env:
         }
         Push-Location $backend
         try {
-            Invoke-PilotCommand $python @('-m', 'core.migrate')
-            foreach ($module in @('core.role_migration','agents.supplier_discovery.portal_migration','agents.export_quotes.migration')) {
-                Invoke-PilotCommand $python @('-m', $module, '--database', $database)
-            }
+            Invoke-PilotCommand $python @('-m', 'core.initialize')
         } finally { Pop-Location }
         Push-Location $frontend
         try { Invoke-PilotCommand ((Get-Command npm.cmd).Source) @('ci') }

@@ -11,7 +11,7 @@ The repo holds two apps that share one SQLite database (`frontend/data/trade.db`
 
 ```powershell
 # one-time setup
-python -m venv backend\.venv
+py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\python -m pip install -r backend\requirements-dev.txt
 cd frontend; npm ci; cd ..
 
@@ -21,6 +21,11 @@ cd frontend; npm run dev                            # site and console on http:/
 ```
 
 `start-local.ps1` runs both apps with safety checks. It needs an existing `trade.db` and will never create or replace it.
+
+For a fresh installation or a stopped, backed-up deployment, set the same absolute
+`TRADE_DATA_DIR` in both services and run `python -m core.initialize` from
+`backend/` before starting either service. See the
+[deployment handover](deliverables/deployment/DEPLOYMENT_HANDOVER.md).
 
 ## Where to read next
 
