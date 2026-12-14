@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import sqlite3
 from pathlib import Path
 from unittest.mock import patch
@@ -22,7 +23,7 @@ def database(tmp_path, monkeypatch):
     monkeypatch.setenv('DISCOVERY_SCHEDULE_SECONDS', '0')
     monkeypatch.setenv('DISCOVERY_SEARCH_PROVIDER', 'seeds')
     monkeypatch.setenv('DISCOVERY_SEED_URLS', 'https://fixture.invalid/')
-    schema = (Path(__file__).resolve().parents[2] / 'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+    schema = (Path(__file__).resolve().parents[2] / 'backend/core/console.sql').read_text(encoding='utf-8')
     conn = sqlite3.connect(tmp_path / 'trade.db')
     conn.executescript(schema)
     conn.execute("INSERT INTO users(id,name,email,initials,role,password_hash) VALUES(1,'Admin','admin@test.invalid','AD','admin','unused'),(2,'Sales','sales@test.invalid','SL','sales','unused')")
@@ -267,6 +268,9 @@ def mock_duckduckgo(monkeypatch, status=200, body=None):
     monkeypatch.setenv('DISCOVERY_SEARCH_PROVIDER', 'duckduckgo')
     monkeypatch.setenv('DISCOVERY_SOURCE_POLICY', 'public')
     monkeypatch.setenv('SERPAPI_API_KEY', 'isolated-fake-search-token')
+    # Replace credential lookup as well as HTTP: the QA provider kill switch must
+    # remain enabled while this adapter exercises only synthetic credentials.
+    monkeypatch.setattr(providers, 'credential', lambda: os.environ.get('SERPAPI_API_KEY', ''))
     requests = []
     def handler(request):
         requests.append(request)
@@ -330,6 +334,8 @@ def test_search_empty_results_are_genuine_zero_and_allowlist_is_enforced(databas
 
 def test_new_backend_file_key_is_detected_without_restart(monkeypatch):
     from agents.supplier_discovery import providers
+    # Configuration-only test: all file contents below are in-memory fixtures.
+    monkeypatch.setenv('CARDBOARD_DISABLE_PROVIDERS', '0')
     monkeypatch.delenv('SERPAPI_API_KEY', raising=False)
     monkeypatch.setenv('DISCOVERY_SEARCH_PROVIDER', 'duckduckgo')
     monkeypatch.setenv('DISCOVERY_SOURCE_POLICY', 'public')
@@ -466,6 +472,7 @@ def test_exhausted_account_never_searches(database, monkeypatch):
     import httpx
     from agents.supplier_discovery import providers
     monkeypatch.setenv('SERPAPI_API_KEY', 'fake-only')
+    monkeypatch.setattr(providers, 'credential', lambda: 'fake-only')
     requests = []
     def handler(request):
         requests.append(request)

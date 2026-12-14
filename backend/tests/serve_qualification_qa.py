@@ -18,7 +18,7 @@ def main():
     root = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(root / 'backend'))
     os.environ.update(TRADE_DATA_DIR=str(directory), DISCOVERY_SCHEDULE_SECONDS='0', SERPAPI_API_KEY='', DISCOVERY_SEED_URLS='')
-    schema = (root / 'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+    schema = (root / 'backend/core/console.sql').read_text(encoding='utf-8')
     with sqlite3.connect(directory / 'trade.db') as conn:
         conn.executescript(schema)
     from agents.supplier_discovery import storage as discovery, providers

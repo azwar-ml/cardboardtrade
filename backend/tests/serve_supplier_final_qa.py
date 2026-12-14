@@ -33,7 +33,7 @@ def main():
     from agents.supplier_catalog_intake import storage as catalog
     from agents.supplier_stock_monitor import storage as stock
     from agents.supplier_qualification.models import Evidence
-    schema = (ROOT / 'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+    schema = (ROOT / 'backend/core/console.sql').read_text(encoding='utf-8')
     with sqlite3.connect(directory / 'trade.db') as conn:
         conn.executescript(schema)
     discovery.migrate(); qualification.migrate(); catalog.migrate(); stock.migrate()

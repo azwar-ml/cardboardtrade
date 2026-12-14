@@ -183,6 +183,7 @@ def test_one_search_can_supply_eleven_organic_manufacturers(database, monkeypatc
 def test_all_provider_http_blocked_even_with_real_transport(database, monkeypatch):
     import httpx
     monkeypatch.setenv('SERPAPI_API_KEY', 'never-send-this')
+    monkeypatch.setattr(providers, 'credential', lambda: 'never-send-this')
     with pytest.raises(AssertionError, match='forbidden'):
         asyncio.run(providers.verify_account())
     with httpx.Client() as client:

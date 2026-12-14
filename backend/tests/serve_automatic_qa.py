@@ -19,7 +19,7 @@ def main():
         raise SystemExit('Refusing non-QA or uninitialised data. Use prepare-disposable-qa.mjs with a new .qa- directory.')
     root = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(root / 'backend'))
-    schema = (root / 'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+    schema = (root / 'backend/core/console.sql').read_text(encoding='utf-8')
     with sqlite3.connect(directory / 'trade.db') as conn:
         conn.executescript(schema)
     os.environ.update(TRADE_DATA_DIR=str(directory), DISCOVERY_SEARCH_PROVIDER='duckduckgo', DISCOVERY_SOURCE_POLICY='public',

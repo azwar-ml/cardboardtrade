@@ -123,3 +123,22 @@ For any manual or QA run, set `CARDBOARD_DISABLE_PROVIDERS=1`. It blanks every p
 - No test clearly covers export quote request matching (the `verified_quote_ids` list).
 - `test_export_quotes.py` mixes export quote tests with buyer discovery tests. Splitting it would make it easier to find things.
 - `test_email_drafts.py` has only one test.
+
+## Provider-disabled audit (2026-12-14)
+
+The pre-deployment audit completed all 781 unique tests on Python 3.12.6 using
+three non-overlapping batches and targeted retests. Latest results all passed;
+this was not one uninterrupted final invocation. Evidence and superseded failures
+are in `docs/qa/pre-deployment/` (local and ignored by Git).
+
+Mocked search and Resend adapters now substitute synthetic credential readers
+alongside their in-memory HTTP transports. This lets contract tests exercise
+provider responses with `CARDBOARD_DISABLE_PROVIDERS=1` still set. The shared
+real-provider HTTP guard remains active. The file-key refresh test is
+configuration-only and uses in-memory dotenv data; it explicitly overrides the
+kill switch for that test. Email workspace health explicitly tests that the kill
+switch reports a configured-but-disabled key as unavailable.
+
+On restricted Windows runs, pytest temporary-lock creation and Node worker
+spawning may require an approved execution context. Use a new dedicated
+`--basetemp` directory for each run; do not reuse or delete unrelated temp data.

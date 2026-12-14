@@ -15,6 +15,7 @@ export function sourceFingerprint(root) {
   }
   for (const directory of ['app', 'components', 'lib', 'public']) visit(directory);
   for (const file of ['package.json', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'scripts/console-build.mjs']) visit(file);
+  for (const file of ['../backend/core/console.sql', '../backend/agents/supplier_discovery/schema.sql']) visit(file);
   const hash = createHash('sha256');
   for (const file of files.sort()) hash.update(file.replaceAll('\\', '/') + '\0').update(fs.readFileSync(path.join(root, file))).update('\0');
   return hash.digest('hex');

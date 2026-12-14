@@ -29,7 +29,9 @@ Prefix: `/api/v1/export-quotes`. Guard: `admin` (imported from `agents/buyer_int
 | `POST /records/{kind}/{id}/review` | Approve, verify or reject a record |
 
 ## Background work
-None. `backend/main.py` only mounts the router. It does not run the migration at startup either.
+None. `backend/main.py` mounts the router. The release initializer
+`python -m core.initialize` runs the explicit export migration before services
+start. The standalone command remains available for controlled maintenance.
 
 ## Data it owns
 Created by `migration.py` (not by the app at startup):

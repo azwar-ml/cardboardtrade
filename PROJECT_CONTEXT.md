@@ -1,6 +1,65 @@
 # Cardboard Package / Cardboard Trade — Project Context
 
-Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-09 (decisions through D-040) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
+Shared, curated project knowledge for Codex, Claude, Antigravity, and human contributors. Updated 2026-12-14 (decisions through D-040) from the local working tree. This file is not a chat transcript and does not sync conversations between tools. Read the [as-built design](docs/architecture/AS_BUILT_SYSTEM_DESIGN.md) for implemented architecture, the [three-server growth plan](docs/architecture/THREE_SERVER_GROWTH_PLAN.md) for the proposed architecture, and module READMEs for details. Code and current runtime evidence take precedence over documentation. Older observations below are dated; do not treat prior test results as a current production check.
+
+## Single-host release remediation (2026-12-14)
+
+The deployment phase uses one authoritative SQLite database on local storage.
+Future scraper and agent hosts must use authenticated interfaces to the owner
+host. No external database is required or introduced in this phase.
+
+`python -m core.initialize` is the stopped-host deployment entry point. It
+shares the console schema with Next.js, verifies an existing backup and applies
+the portal, export and role migrations. Fresh and upgrade copies passed repeated
+initialization. All 141 canonical table contents remained unchanged.
+
+The Python 3.12 release lock scanned with zero reported advisories. The clean
+Node 24 lock reduced npm's 16 reported entries to five moderate entries in one
+glob dependency chain. The original 781 backend tests and two new archive tests
+passed, as did the 16-case browser regression, lint, production build and nine
+Node tests. Target Linux container execution remains unverified.
+
+Live free tests established a private Cloudinary archive/upload/restore cycle
+with four synthetic fixtures and two bounded discovery searches with no
+accepted leads. Gemini authenticated and counted synthetic input tokens for
+two enabled workloads. Free generation and actual Resend delivery remain
+unverified. Resend domain metadata authenticated. Public production and
+distributed deployment remain **NO-GO**. Private single-host staging is
+**CONDITIONAL GO** with the gates in the
+[release handover](deliverables/deployment/DEPLOYMENT_HANDOVER.md).
+
+## Pre-deployment audit (verified locally 2026-12-14)
+
+At `6c196d1` on Windows/Python 3.12.6/Node 24.13.0, the provider-disabled audit
+completed 781 unique backend tests with passing latest results, combining three
+complete batches and targeted retests. Three QA fixture defect groups were fixed;
+production provider controls and business policy were unchanged. Lint, TypeScript,
+isolated production build, eight Node tests, the existing public enquiry and
+supplier/buyer/Finance/shipment browser workflows, and 67 page/access checks passed.
+The older general browser regression still has 10 failures out of 16 assertions;
+it contains obsolete demo expectations and selectors and is not a clean gate.
+
+The consistent SQLite backup was healthy, and the final logical comparison found
+all 141 canonical tables unchanged. Fresh QA bootstrap needs the explicit supplier
+portal and export migrations in addition to ordinary startup migrations. The 168
+pending review units reconcile to saved queues; the saved 12.1% Operations minimum
+and quarantined incoming message were preserved. No live provider, delivery,
+payment or real commercial completion is certified. PostgreSQL/shared object
+storage and multi-host job coordination remain proposed.
+
+The local dependency scan reports 16 advisories across six installed Python
+packages; applicability needs review. npm audit reports none. Docker is unavailable
+here, and the backend image still names Python 3.9. Private single-host native QA
+staging is **CONDITIONAL GO** with isolated data, providers off and mock email;
+production and three-server deployment are **NO-GO**. See the local
+[master report](docs/qa/pre-deployment/MASTER_QA_REPORT.md) and
+[handover](docs/qa/pre-deployment/SHEHRYAR_HANDOVER.md).
+
+Documentation availability: several architecture/acceptance/decision files linked
+below are absent from this checkout, and `/docs/` is ignored. Historical copies
+were read from Git at `897c08fcd9cd` as dated context, not current acceptance.
+Preserve the local QA pack separately; no new business or architecture decision
+was made by this audit.
 
 ## Current decisions and status (2026-11-29)
 

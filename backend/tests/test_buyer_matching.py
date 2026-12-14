@@ -16,7 +16,7 @@ from agents.buyer_matching import storage,inventory,normalization as norm,engine
 from agents.buyer_matching.models import Requirement,Settings
 
 def setup(directory):
-    schema=(Path(__file__).resolve().parents[2]/'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+    schema=(Path(__file__).resolve().parents[2]/'backend/core/console.sql').read_text(encoding='utf-8')
     with connection() as c:
         c.executescript(schema);c.execute("INSERT OR IGNORE INTO settings VALUES('seeded','2')")
         c.execute("INSERT OR IGNORE INTO users(id,name,email,initials,role,password_hash) VALUES(1,'Match QA Admin','match@example.invalid','QA','admin','disabled'),(2,'Match Sales','owner@example.invalid','OW','sales','disabled'),(3,'Other Sales','other@example.invalid','OT','sales','disabled')")

@@ -4,7 +4,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[2];directory=root/'frontend'/'.qa-buyer-v2';directory.mkdir(exist_ok=True)
 os.environ['TRADE_DATA_DIR']=str(directory);os.environ['BUYER_DISCOVERY_LIVE_ENABLED']='0';os.environ['BUYER_DISCOVERY_AI_AUTHORIZED']='0'
 sys.path.insert(0,str(root/'backend'))
-schema=(root/'frontend/lib/trade/db.ts').read_text(encoding='utf-8').split('const SCHEMA = `')[1].split('`;')[0]
+schema=(root/'backend/core/console.sql').read_text(encoding='utf-8')
 with sqlite3.connect(directory/'trade.db') as c:
     c.executescript(schema);c.execute("INSERT OR IGNORE INTO settings VALUES('seeded','2')")
     c.execute("INSERT OR IGNORE INTO users(id,name,email,initials,role,password_hash) VALUES(1,'V2 QA Admin','qa@example.invalid','QA','admin','disabled')")

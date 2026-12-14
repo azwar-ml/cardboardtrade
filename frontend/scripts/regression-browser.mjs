@@ -8,6 +8,14 @@ import { chromium } from "playwright";
 const base = (process.env.BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 const dataDir = process.env.TRADE_DATA_DIR;
 if (!dataDir) throw new Error("Set TRADE_DATA_DIR to the fresh disposable QA database directory.");
+const local = new URL(base);
+if (!["127.0.0.1", "localhost", "[::1]"].includes(local.hostname)) {
+  throw new Error("This regression writes synthetic data. Use a loopback QA server.");
+}
+const canonical = path.resolve("data", "trade.db");
+if (fs.existsSync(canonical) && fs.realpathSync(path.join(dataDir, "trade.db")) === fs.realpathSync(canonical)) {
+  throw new Error("Use a disposable database for this regression.");
+}
 const checks = [];
 const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 let fixture;
@@ -18,6 +26,7 @@ async function check(name, fn) {
 const browser = await chromium.launch({ headless: true });
 const admin = await browser.newContext({ viewport: { width: 1440, height: 960 } });
 const page = await admin.newPage();
+page.setDefaultTimeout(10000);
 const pageErrors = [];
 page.on("pageerror", (error) => pageErrors.push(error.message));
 
@@ -61,7 +70,7 @@ await check("Admin login and main-screen Control Center button", async () => {
   await page.getByLabel("Password").fill(process.env.ADMIN_PASSWORD ?? "qa-admin-pass");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/\/console$/);
-  await page.getByRole("link", { name: "Open AI Control Center" }).waitFor();
+  await page.getByRole("link", { name: "Open AI Control Center", exact: true }).first().waitFor();
   assert.equal(pageErrors.length, 0, pageErrors.join("\n"));
 });
 
@@ -71,14 +80,20 @@ await check("synthetic inventory, recipients and duplicate supplier listings are
     const vendorId = Number(d.prepare("INSERT INTO vendors(code,name,legal_name,city,business_type,product_lines,sources,status) VALUES(?,?,?,?,?,?,?,?)").run("QASUP", "QA Synthetic Supplier", "QA Synthetic Supplier LLC", "Lahore", "manufacturer", '["Pizza"]', '["fixture only"]', "active").lastInsertRowid);
     d.prepare("INSERT INTO freight_lanes(code,port,country,region,rate_40hc_usd,transit_days) VALUES('AEJEA','Jebel Ali','UAE','Middle East',1500,14)").run();
     const insertUpload = d.prepare("INSERT INTO uploads(vendor_id,status,rows_total,rows_ok,created_at,published_at) VALUES(?,'published',1,1,datetime('now'),datetime('now'))");
-    const insertItem = d.prepare(`INSERT INTO items(ref,vendor_id,upload_id,vendor_sku,line,family,description,style,choice,ply,flute,board,gsm,length_mm,width_mm,height_mm,dim_type,print,coating,qty,moq,price,currency,price_pkr,price_source,cbm_per_1000,kg_per_1000,location,status,created_at)
-      VALUES(?,?,?,?,?,'Food & Beverages',?,'Pizza box','1st','3','E','QA-FLUTE-MATERIAL',300,300,300,40,'Internal','Plain','None',1500,100,0.5,'USD',140,'vendor',0.5,430,'Lahore','online',datetime('now'))`);
+    const insertItem = d.prepare(`INSERT INTO items(ref,vendor_id,upload_id,vendor_sku,line,family,description,style,choice,ply,flute,board,gsm,length_mm,width_mm,height_mm,dim_type,print,coating,qty,moq,price,currency,price_pkr,price_source,cbm_per_1000,kg_per_1000,location,status,created_at,valid_until)
+      VALUES(?,?,?,?,?,'Food & Beverages',?,'Pizza box','1st','3','E','QA-FLUTE-MATERIAL',300,300,300,40,'Internal','Plain','None',1500,100,0.5,'USD',140,'vendor',0.5,430,'Lahore','online',datetime('now'),date('now','+7 days'))`);
+    const stamp = new Date().toISOString();
+    d.prepare("INSERT INTO stock_policies(vendor_id,enabled,updated_at) VALUES (?,1,?)").run(vendorId,stamp);
+    const message = d.prepare("INSERT INTO stock_messages(vendor_id,direction,sender,recipient,subject,body,status,created_at,simulated) VALUES (?,'incoming','fixture@qa.invalid','stock@qa.invalid','Fixture','Synthetic accepted evidence','Received',?,0)").run(vendorId,stamp).lastInsertRowid;
     const uploadIds = [];
     for (let i = 1; i <= 2; i++) {
       const uploadId = Number(insertUpload.run(vendorId).lastInsertRowid); uploadIds.push(uploadId);
-      insertItem.run(`QA-LOT-${i}`, vendorId, uploadId, `QA-SKU-SECRET-${i}`, "Pizza", `QA Synthetic Supplier source USD 999.99 cost: 999.99 vendor price: 999.99 QASUP QA-SKU-SECRET-${i}`);
+      const item = insertItem.run(`QA-LOT-${i}`, vendorId, uploadId, `QA-SKU-SECRET-${i}`, "Pizza", `QA Synthetic Supplier source USD 999.99 cost: 999.99 vendor price: 999.99 QASUP QA-SKU-SECRET-${i}`).lastInsertRowid;
+      const watch = d.prepare("INSERT INTO stock_watch(vendor_id,item_id,last_confirmed_at,source_message_id,details) VALUES (?,?,?,?,?)")
+        .run(vendorId,item,stamp,message,JSON.stringify({availability:"Confirmed",price_confirmed_at:stamp})).lastInsertRowid;
+      d.prepare("INSERT INTO stock_proposals(message_id,watch_id,product_ref,before_data,proposed,evidence,warnings,errors,changes,baseline,status) VALUES (?,?,?,'{}','{}','[]','[]','[]','[]','{}','Approved')").run(message,watch,`QA-${i}`);
     }
-    const insertBuyer = d.prepare("INSERT INTO buyers(name,country,city,port_code,industry,interests,choice_pref,min_order_pcs,incoterm,language,status,is_demo) VALUES(?, 'QA only', 'QA City', 'AEJEA', 'QA fixture', '[\"Pizza\"]', 'mixed', 100, 'CFR', 'EN', ?, 1)");
+    const insertBuyer = d.prepare("INSERT INTO buyers(name,country,city,port_code,industry,interests,choice_pref,min_order_pcs,incoterm,language,status,is_demo) VALUES(?, 'United Arab Emirates', 'QA City', 'AEJEA', 'QA fixture', '[\"Pizza\"]', 'mixed', 100, 'CFR', 'EN', ?, 0)");
     const insertContact = d.prepare("INSERT INTO contacts(buyer_id,name,title,email,language,register,bounce,primary_contact) VALUES(?,?,NULL,?,'EN','Formal',?,1)");
     const outboxBuyer = Number(insertBuyer.run("QA Outbox Recipient", "active").lastInsertRowid);
     const outboxContact = Number(insertContact.run(outboxBuyer, "Test Recipient", "qa-outbox@qa.invalid", "none").lastInsertRowid);
@@ -109,7 +124,7 @@ await check("synthetic inventory, recipients and duplicate supplier listings are
 
 await check("blocked supplier upload cannot be published", async () => {
   await page.goto(`${base}/console/uploads/${fixture.blockedUpload}`, { waitUntil: "domcontentloaded" });
-  await page.getByText("Publishing is disabled because this supplier is blocked.").waitFor();
+  await page.getByRole("link", {name:"Catalog Intake", exact:true}).waitFor();
   assert.equal(await page.getByRole("button", { name: /Publish/ }).count(), 0);
 });
 
@@ -150,14 +165,14 @@ await check("buyer blocking, bounce and seven-day cap are respected; duplicate l
   const cbmPerPiece = 0.5 / 1000;
   const expectedFob = 0.5 + cbmPerPiece * (15 + 9);
   const expectedCfr = expectedFob + cbmPerPiece * (1500 / 68);
-  const expectedOffer = Math.max(expectedCfr * 1.12, expectedCfr + 0.005);
+  const expectedOffer = Math.max(expectedCfr / (1 - 0.12), expectedCfr + 0.005);
   assert.equal(actualOffer, Number(expectedOffer.toFixed(3)), "buyer Excel must include the CFR freight build and configured margin");
   const text = workbook.worksheets.flatMap((ws) => ws.getSheetValues().flatMap((row) => Array.isArray(row) ? row : []).map(String)).join(" ");
   assert.match(text, /QA Outbox Recipient/);
   assert.doesNotMatch(text, /QA Synthetic Supplier|QASUP|QA-SKU-SECRET|QA-COST-SECRET|999\.99/);
 });
 
-await check("CSV supplier upload is checked and published without FX-corrupting its USD source price", async () => {
+await check("CSV supplier upload retains its USD source price and requires governed publication", async () => {
   await page.goto(`${base}/console/uploads/new?vendor=${fixture.vendorId}`, { waitUntil: "domcontentloaded" });
   await page.locator('input[name="raw"]').setInputFiles({ name: "qa-original.csv", mimeType: "text/csv", buffer: Buffer.from("Supplier's original disposable offer\n") });
   const csv = [
@@ -168,16 +183,17 @@ await check("CSV supplier upload is checked and published without FX-corrupting 
   await page.getByRole("button", { name: "Upload", exact: true }).click();
   await page.waitForURL(/\/console\/uploads\/\d+$/);
   await page.getByText("1 / 1 rows pass").waitFor();
-  await page.getByRole("button", { name: "Publish 1 rows to inventory" }).click();
-  await page.waitForURL(/\/console\/inventory/);
+  await page.getByRole("link", {name:"Catalog Intake", exact:true}).waitFor();
+  assert.equal(await page.getByRole("button", {name:/^Publish/}).count(),0);
   const d = new Database(path.join(dataDir, "trade.db"), { readonly: true });
-  const row = d.prepare("SELECT i.price,i.currency,i.price_pkr,i.price_source,u.status FROM items i JOIN uploads u ON u.id=i.upload_id WHERE i.vendor_sku='QA-UPLOAD-SKU'").get();
-  d.close();
-  assert.equal(row.status, "published");
+  const upload = d.prepare("SELECT status,parsed FROM uploads ORDER BY id DESC LIMIT 1").get();
+  const [row] = JSON.parse(upload.parsed);
+  assert.equal(upload.status, "checked");
+  assert.equal(row.vendor_sku, "QA-UPLOAD-SKU");
   assert.equal(row.price, 0.5);
   assert.equal(row.currency, "USD");
-  assert.equal(row.price_pkr, 140);
-  assert.equal(row.price_source, "vendor");
+  assert.equal(d.prepare("SELECT count(*) n FROM items WHERE vendor_sku=?").get(row.vendor_sku).n,0);
+  d.close();
 });
 
 await check("Sales cannot clear admin buyer blocks or change blocked supplier status", async () => {
@@ -188,14 +204,15 @@ await check("Sales cannot clear admin buyer blocks or change blocked supplier st
   await p.getByLabel("Password").fill(process.env.SALES_PASSWORD ?? "qa-sales-pass");
   await p.getByRole("button", { name: "Sign in" }).click();
   await p.waitForURL(/\/console\/buyers$/);
-  await p.goto(`${base}/console/buyers/${fixture.blockedBuyer}`, { waitUntil: "domcontentloaded" });
-  await p.locator('select[name="status"]').selectOption("active");
-  await p.getByRole("button", { name: "Save", exact: true }).click();
-  await p.waitForTimeout(250);
-  await p.goto(`${base}/console/vendors/${fixture.blockedVendor}`, { waitUntil: "domcontentloaded" });
-  await p.locator('select[name="status"]').selectOption("active");
-  await p.getByRole("button", { name: "Save", exact: true }).click();
-  await p.waitForTimeout(250);
+  for (const [entity, id] of [["buyers", fixture.blockedBuyer], ["vendors", fixture.blockedVendor]]) {
+    await p.goto(`${base}/console/${entity}/${id}`, { waitUntil: "domcontentloaded" });
+    assert.equal(await p.getByRole("button", { name: "Save", exact: true }).count(), 0);
+    if (entity === "vendors") assert.equal(await p.getByLabel("Supplier status").isDisabled(), true);
+    const response = await p.request.post(`${base}/api/console/operations/legacy/${entity}/${id}`, {
+      data: {status:"active"}, headers: {origin:base},
+    });
+    assert.equal(response.status(),403);
+  }
   const d = new Database(path.join(dataDir, "trade.db"), { readonly: true });
   const buyer = d.prepare("SELECT status FROM buyers WHERE id=?").get(fixture.blockedBuyer).status;
   const vendor = d.prepare("SELECT status FROM vendors WHERE id=?").get(fixture.blockedVendor).status;
@@ -220,7 +237,7 @@ await check("Admin supplier blocking takes existing inventory offline", async ()
 
 await check("shared sidebar active, hover and keyboard states stay light", async () => {
   await page.goto(`${base}/console`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("link", { name: "Open AI Control Center" }).click();
+  await page.getByRole("link", { name: "Open AI Control Center", exact: true }).first().click();
   await page.waitForURL(/\/console\/admin\/agents$/);
   await page.waitForFunction(() => {
     const marker = document.querySelector('[data-nav-active="true"] [data-testid="nav-active-indicator"]');
@@ -237,22 +254,23 @@ await check("shared sidebar active, hover and keyboard states stay light", async
   assert.notEqual(hover, "rgb(14, 16, 19)");
 });
 
-await check("AI Control Center tabs, compact cards and nine Demo detail dashboards", async () => {
+await check("AI Control Center tabs, compact cards and ten connected detail dashboards", async () => {
+  await page.goto(`${base}/console/admin/agents`);
   await page.getByRole("tab", { name: "Supplier (4)", exact: true }).click();
   assert.equal(await page.getByTestId("agent-card").count(), 4);
-  await page.getByText("Total agents", { exact: true }).waitFor();
+  await page.getByText("Reachable", { exact: true }).waitFor();
   assert.equal(await page.getByTestId("agent-dashboard").count(), 0);
-  const demoUrls = [];
+  const detailUrls = [];
   for (const [name, count] of [["Supplier (4)",4], ["Buyer (4)",4], ["Operations (2)",2]]) {
     await page.getByRole("tab", { name, exact: true }).click();
     assert.equal(await page.getByTestId("agent-card").count(), count);
-    demoUrls.push(...await page.getByTestId("agent-card").evaluateAll((cards) => cards.filter((c) => c.dataset.agentId !== "supplier-discovery").map((c) => c.getAttribute("href"))));
+    detailUrls.push(...await page.getByTestId("agent-card").evaluateAll((cards) => cards.map((c) => c.getAttribute("href"))));
   }
-  assert.equal(demoUrls.length, 9);
-  for (const url of demoUrls) {
-    await page.goto(`${base}${url}`);
-    await page.getByText("Demo", { exact: true }).waitFor();
-    await page.getByRole("heading", { name: "Dashboard preview" }).waitFor();
+  assert.equal(new Set(detailUrls).size, 10);
+  for (const url of detailUrls) {
+    assert.equal((await page.goto(`${base}${url}`)).status(),200);
+    await page.locator("main h1").first().waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Dashboard preview" }).count(),0);
   }
   await page.goto(`${base}/console/admin/agents/supplier-discovery`);
   await page.getByRole("button", { name: "Run Now", exact: true }).waitFor();
@@ -262,7 +280,7 @@ await check("AI Control Center tabs, compact cards and nine Demo detail dashboar
 });
 
 await check("Admin pages and operator pages are reachable for Admin", async () => {
-  for (const [url, title] of [["/console/admin/users", "Users"], ["/console/admin/pricing", "Pricing & Freight"], ["/console/inventory", "Inventory"], ["/console/uploads", "List Upload"], ["/console/vendors", "Vendors"], ["/console/buyers", "Buyers"], ["/console/enquiries", "Enquiries"], ["/console/sendouts", "Sendout Tracking"]]) {
+  for (const [url, title] of [["/console/admin/users", "Users & Roles"], ["/console/admin/pricing", "Pricing & Freight"], ["/console/inventory", "Inventory"], ["/console/uploads", "Catalog & List Uploads"], ["/console/vendors", "Supplier Directory"], ["/console/buyers", "Buyers"], ["/console/enquiries", "Enquiries"], ["/console/sendouts", "Sendout Tracking"]]) {
     const response = await page.goto(`${base}${url}`, { waitUntil: "domcontentloaded" });
     assert.equal(response.status(), 200, url);
     await page.getByRole("heading", { name: title, exact: true }).waitFor();
@@ -291,13 +309,13 @@ await check("mobile sidebar opens and closes without horizontal overflow", async
   await p.getByLabel("Password").fill(process.env.ADMIN_PASSWORD ?? "qa-admin-pass");
   await p.getByRole("button", { name: "Sign in" }).click();
   await p.waitForURL(/\/console$/);
-  await p.getByRole("link", { name: "Open AI Control Center" }).click();
+  await p.getByRole("link", { name: "Open AI Control Center", exact: true }).first().click();
   const toggle = p.getByRole("button", { name: "Open navigation" });
   await toggle.click();
   const nav = p.getByTestId("console-sidebar-navigation");
   assert.equal(await nav.isVisible(), true);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await nav.getByRole("link", { name: "Inventory" }).click();
+  await nav.getByRole("link", { name: "Inventory", exact: true }).click();
   await p.getByRole("heading", { name: "Inventory" }).waitFor({ state: "visible" });
   await mobile.close();
 });
@@ -312,7 +330,7 @@ await check("Sales cannot open Admin pages", async () => {
   await p.waitForURL(/\/console\/buyers$/);
   await p.goto(`${base}/console/admin/agents`, { waitUntil: "domcontentloaded" });
   await p.waitForURL(/denied=1/);
-  await p.getByText("That page is for admins only.").waitFor();
+  await p.getByText("Your role does not have access to that page.").waitFor();
   await sales.close();
 });
 
